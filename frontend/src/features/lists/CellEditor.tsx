@@ -1,5 +1,6 @@
 import { useId, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { Check, UserX } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { TextInput } from '@/shared/components/Form/TextInput';
 import { Select } from '@/shared/components/Form/Select';
 import { AnchoredPopover } from '@/shared/components/Popover/AnchoredPopover';
@@ -41,6 +42,7 @@ function TextEditor({
   onCommit,
   onCancel,
 }: EditorProps & { initialDraft: string | null }) {
+  const { t } = useTranslation('lists');
   const [draft, setDraft] = useState(initialDraft ?? draftOf(column, value));
   const [error, setError] = useState<string | null>(null);
   const done = useRef(false);
@@ -93,7 +95,7 @@ function TextEditor({
         const parsed = parseDraft(column.kind, draft);
         done.current = true;
         if ('error' in parsed) {
-          toast.error(`${column.name}: ${parsed.error}`);
+          toast.error(t('cell.invalid', { column: column.name, error: parsed.error }));
           onCancel();
         } else {
           onCommit(parsed.value, null);
@@ -159,6 +161,7 @@ function MultiSelectEditor({
 }: EditorProps & {
   anchorRef: RefObject<HTMLElement | null>;
 }) {
+  const { t } = useTranslation('lists');
   const choices = column.options.choices ?? [];
   const [chosen, setChosen] = useState<string[]>(() =>
     Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : [],
@@ -198,9 +201,7 @@ function MultiSelectEditor({
           }
         }}
       >
-        {choices.length === 0 && (
-          <p className="px-2 py-1.5 text-sm text-muted">This column has no choices yet.</p>
-        )}
+        {choices.length === 0 && <p className="px-2 py-1.5 text-sm text-muted">{t('cell.noChoices')}</p>}
         {choices.map((choice, index) => {
           const selected = chosen.includes(choice.id);
           return (
@@ -242,6 +243,7 @@ function PersonEditor({
   people: People;
   initialDraft: string | null;
 }) {
+  const { t } = useTranslation('lists');
   const [query, setQuery] = useState(initialDraft ?? '');
   const [active, setActive] = useState(0);
   const idPrefix = useId();
@@ -256,11 +258,11 @@ function PersonEditor({
   return (
     <AnchoredPopover anchorRef={anchorRef} onClose={onCancel} align="start" className={POPOVER}>
       <TextInput
-        label={`Pick a person for ${column.name}`}
+        label={t('cell.pickPerson', { column: column.name })}
         labelHidden
         compact
         value={query}
-        placeholder="Find a person"
+        placeholder={t('cell.findPerson')}
         dataQa="cell-editor"
         role="combobox"
         aria-expanded
@@ -318,7 +320,7 @@ function PersonEditor({
             ) : (
               <>
                 <UserX className="h-4 w-4 text-muted" />
-                <span className="text-muted">Nobody</span>
+                <span className="text-muted">{t('cell.nobody')}</span>
               </>
             )}
           </div>

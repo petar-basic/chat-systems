@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { GripVertical, Maximize2, MessageSquare, Plus } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { IconButton } from '@/shared/components/IconButton/IconButton';
 import { CellContent } from './CellContent';
 import { CellEditor, type Move } from './CellEditor';
@@ -61,6 +62,7 @@ export function ListGrid({
   onOpenItem,
   onMoveItem,
 }: Props) {
+  const { t } = useTranslation('lists');
   const gridId = useId();
   const gridRef = useRef<HTMLDivElement>(null);
   const editorAnchorRef = useRef<HTMLDivElement>(null);
@@ -334,7 +336,7 @@ export function ListGrid({
               className="sticky left-0 z-10 shrink-0 border-r border-line/40 bg-surface"
               style={{ width: LEAD_WIDTH }}
             >
-              <span className="sr-only">Row</span>
+              <span className="sr-only">{t('grid.row')}</span>
             </div>
             {columns.map((column, c) => {
               const isActive = rowIndex === -1 && colIndex === c;
@@ -368,7 +370,7 @@ export function ListGrid({
             {canEdit && (
               <div className="flex w-11 shrink-0 items-center justify-center">
                 <IconButton
-                  label="Add column"
+                  label={t('column.add')}
                   icon={<Plus className="h-4 w-4" />}
                   tabIndex={-1}
                   disabled={!columnActions.canAdd}
@@ -439,12 +441,14 @@ export function ListGrid({
                     <button
                       type="button"
                       tabIndex={-1}
-                      aria-label={`Open row ${virtual.index + 1}, ${item.comment_count} ${
-                        item.comment_count === 1 ? 'comment' : 'comments'
-                      }`}
-                      data-tooltip={`Open row ${virtual.index + 1}, ${item.comment_count} ${
-                        item.comment_count === 1 ? 'comment' : 'comments'
-                      }`}
+                      aria-label={t('grid.openRowComments', {
+                        row: virtual.index + 1,
+                        count: item.comment_count,
+                      })}
+                      data-tooltip={t('grid.openRowComments', {
+                        row: virtual.index + 1,
+                        count: item.comment_count,
+                      })}
                       onClick={() => onOpenItem(item.id)}
                       data-qa="list-row-comments"
                       className="flex h-7 w-7 items-center justify-center gap-0.5 rounded text-2xs tabular-nums text-muted hover:bg-raised/60 hover:text-fg cursor-pointer"
@@ -454,7 +458,7 @@ export function ListGrid({
                     </button>
                   ) : (
                     <IconButton
-                      label={`Open row ${virtual.index + 1}`}
+                      label={t('grid.openRow', { row: virtual.index + 1 })}
                       icon={<Maximize2 className="h-3.5 w-3.5" />}
                       tabIndex={-1}
                       className="opacity-0 group-hover/row:opacity-100 focus:opacity-100"
@@ -518,7 +522,7 @@ export function ListGrid({
 
         {items.length === 0 && (
           <p className="sticky left-0 px-4 py-6 text-sm text-muted" data-qa="list-empty">
-            {columns.length === 0 ? 'Every column is hidden.' : emptyText}
+            {columns.length === 0 ? t('grid.allHidden') : emptyText}
           </p>
         )}
       </div>
@@ -532,7 +536,7 @@ export function ListGrid({
             className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-sm text-muted transition hover:bg-raised/50 hover:text-fg disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
           >
             <Plus className="h-4 w-4" />
-            New item
+            {t('grid.newItem')}
           </button>
         </div>
       )}

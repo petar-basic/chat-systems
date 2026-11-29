@@ -1,5 +1,6 @@
 import { useRef, useState, type ReactNode, type RefObject } from 'react';
 import { ArrowUpDown, Filter, Plus, X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { IconButton } from '@/shared/components/IconButton/IconButton';
 import { Select } from '@/shared/components/Form/Select';
 import { TextInput } from '@/shared/components/Form/TextInput';
@@ -43,6 +44,7 @@ const addButton =
   'inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-sm text-muted transition hover:bg-raised/50 hover:text-fg disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer';
 
 export function ViewControls({ kind, config, columns, people, canEdit, onChange }: Props) {
+  const { t } = useTranslation('lists');
   const sortRef = useRef<HTMLButtonElement>(null);
   const filterRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState<Panel | null>(null);
@@ -53,7 +55,7 @@ export function ViewControls({ kind, config, columns, people, canEdit, onChange 
     <div className="flex shrink-0 items-center gap-1">
       {kind === 'board' && (
         <Select
-          label="Group by"
+          label={t('filter.groupBy')}
           labelHidden
           compact
           value={config.group_by ?? ''}
@@ -62,10 +64,10 @@ export function ViewControls({ kind, config, columns, people, canEdit, onChange 
           dataQa="list-group-by"
           className="w-40"
         >
-          {!config.group_by && <option value="">Group by…</option>}
+          {!config.group_by && <option value="">{t('filter.groupByPlaceholder')}</option>}
           {groupable.map((column) => (
             <option key={column.id} value={column.id}>
-              By {column.name}
+              {t('filter.groupByColumn', { column: column.name })}
             </option>
           ))}
         </Select>
@@ -73,7 +75,7 @@ export function ViewControls({ kind, config, columns, people, canEdit, onChange 
       <ToolbarButton
         anchorRef={sortRef}
         icon={<ArrowUpDown className="h-3.5 w-3.5" />}
-        label="Sort"
+        label={t('sort.button')}
         count={config.sort.length}
         open={open === 'sort'}
         onClick={() => toggle('sort')}
@@ -82,7 +84,7 @@ export function ViewControls({ kind, config, columns, people, canEdit, onChange 
       <ToolbarButton
         anchorRef={filterRef}
         icon={<Filter className="h-3.5 w-3.5" />}
-        label="Filter"
+        label={t('filter.button')}
         count={config.filters.length}
         open={open === 'filter'}
         onClick={() => toggle('filter')}
@@ -170,17 +172,18 @@ function SortPanel({
   canEdit: boolean;
   onChange: (sort: SortRule[]) => void;
 }) {
+  const { t } = useTranslation('lists');
   const used = new Set(sort.map((rule) => rule.column_id));
   const free = columns.filter((column) => !used.has(column.id));
   const replace = (index: number, rule: SortRule) => onChange(sort.map((r, i) => (i === index ? rule : r)));
 
   return (
-    <fieldset disabled={!canEdit} className="space-y-2" aria-label="Sort">
-      {sort.length === 0 && <p className="text-sm text-muted">Items keep the list's own order.</p>}
+    <fieldset disabled={!canEdit} className="space-y-2" aria-label={t('sort.button')}>
+      {sort.length === 0 && <p className="text-sm text-muted">{t('sort.none')}</p>}
       {sort.map((rule, index) => (
         <div key={index} className="flex items-center gap-2" data-qa="list-sort-rule">
           <Select
-            label={index === 0 ? 'Sort by' : 'Then by'}
+            label={index === 0 ? t('sort.by') : t('sort.thenBy')}
             labelHidden
             compact
             data-autofocus={index === 0 || undefined}
@@ -198,7 +201,7 @@ function SortPanel({
               ))}
           </Select>
           <Select
-            label="Direction"
+            label={t('sort.direction')}
             labelHidden
             compact
             value={rule.direction ?? 'asc'}
@@ -208,11 +211,11 @@ function SortPanel({
             dataQa="list-sort-direction"
             className="w-36"
           >
-            <option value="asc">Ascending</option>
-            <option value="desc">Descending</option>
+            <option value="asc">{t('sort.asc')}</option>
+            <option value="desc">{t('sort.desc')}</option>
           </Select>
           <IconButton
-            label="Remove sort"
+            label={t('sort.remove')}
             icon={<X className="h-4 w-4" />}
             onClick={() => onChange(sort.filter((_, i) => i !== index))}
             data-qa="list-sort-remove"
@@ -227,7 +230,7 @@ function SortPanel({
         className={addButton}
       >
         <Plus className="h-4 w-4" />
-        Add sort
+        {t('sort.add')}
       </button>
     </fieldset>
   );
@@ -246,11 +249,12 @@ function FilterPanel({
   canEdit: boolean;
   onChange: (filters: FilterRule[]) => void;
 }) {
+  const { t } = useTranslation('lists');
   const [draft, setDraft] = useState<FilterRule[]>(filters);
   const byId = new Map(columns.map((column) => [column.id, column]));
   const presets = [
-    { label: 'Only mine', rule: onlyMine(columns), qa: 'list-filter-mine' },
-    { label: 'Due this week', rule: dueThisWeek(columns), qa: 'list-filter-week' },
+    { label: t('filter.mine'), rule: onlyMine(columns), qa: 'list-filter-mine' },
+    { label: t('filter.dueThisWeek'), rule: dueThisWeek(columns), qa: 'list-filter-week' },
   ].flatMap(({ rule, ...preset }) => (rule ? [{ ...preset, rule }] : []));
 
   const update = (next: FilterRule[]) => {
@@ -261,7 +265,7 @@ function FilterPanel({
   const replace = (index: number, rule: FilterRule) => update(draft.map((r, i) => (i === index ? rule : r)));
 
   return (
-    <fieldset disabled={!canEdit} className="space-y-3" aria-label="Filter">
+    <fieldset disabled={!canEdit} className="space-y-3" aria-label={t('filter.button')}>
       {presets.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {presets.map(({ label, rule, qa }) => {
@@ -285,7 +289,7 @@ function FilterPanel({
           })}
         </div>
       )}
-      {draft.length === 0 && <p className="text-sm text-muted">Every item is shown.</p>}
+      {draft.length === 0 && <p className="text-sm text-muted">{t('filter.none')}</p>}
       {draft.map((rule, index) => {
         const column = byId.get(rule.column_id);
         if (!column) return null;
@@ -296,7 +300,7 @@ function FilterPanel({
             data-qa="list-filter-rule"
           >
             <Select
-              label="Column"
+              label={t('filter.column')}
               labelHidden
               compact
               value={rule.column_id}
@@ -314,7 +318,7 @@ function FilterPanel({
               ))}
             </Select>
             <Select
-              label="Condition"
+              label={t('filter.condition')}
               labelHidden
               compact
               value={rule.op}
@@ -346,7 +350,7 @@ function FilterPanel({
               />
             )}
             <IconButton
-              label="Remove filter"
+              label={t('filter.remove')}
               icon={<X className="h-4 w-4" />}
               className="col-start-4"
               onClick={() => update(draft.filter((_, i) => i !== index))}
@@ -363,7 +367,7 @@ function FilterPanel({
         className={addButton}
       >
         <Plus className="h-4 w-4" />
-        Add filter
+        {t('filter.add')}
       </button>
     </fieldset>
   );
@@ -380,6 +384,7 @@ function FilterValue({
   people: People;
   onChange: (value: unknown) => void;
 }) {
+  const { t } = useTranslation('lists');
   const initial = typeof rule.value === 'string' || typeof rule.value === 'number' ? String(rule.value) : '';
   const [text, setText] = useState(initial);
 
@@ -387,11 +392,11 @@ function FilterValue({
     const current = Array.isArray(rule.value) && typeof rule.value[0] === 'string' ? rule.value[0] : '';
     const options =
       column.kind === 'person'
-        ? [{ id: ME, label: 'Me' }, ...people.eligible.map((p) => ({ id: p.id, label: p.name }))]
+        ? [{ id: ME, label: t('filter.me') }, ...people.eligible.map((p) => ({ id: p.id, label: p.name }))]
         : (column.options.choices ?? []).map((c) => ({ id: c.id, label: c.label }));
     return (
       <Select
-        label="Value"
+        label={t('filter.value')}
         labelHidden
         compact
         value={current}
@@ -399,7 +404,7 @@ function FilterValue({
         dataQa="list-filter-value"
         className="min-w-0"
       >
-        {current === '' && <option value="">Choose…</option>}
+        {current === '' && <option value="">{t('filter.choose')}</option>}
         {options.map((option) => (
           <option key={option.id} value={option.id}>
             {option.label}
@@ -412,7 +417,7 @@ function FilterValue({
   if (column.kind === 'date') {
     return (
       <TextInput
-        label="Date"
+        label={t('filter.date')}
         labelHidden
         compact
         type="date"
@@ -438,12 +443,12 @@ function FilterValue({
   };
   return (
     <TextInput
-      label="Value"
+      label={t('filter.value')}
       labelHidden
       compact
       type={column.kind === 'number' ? 'number' : 'text'}
       value={text}
-      placeholder={column.kind === 'number' ? 'Number' : 'Text'}
+      placeholder={column.kind === 'number' ? t('filter.number') : t('filter.text')}
       autoFocus={initial === ''}
       onChange={(e) => setText(e.target.value)}
       onBlur={commit}

@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { Eye, Hash, Lock, Menu, MoreHorizontal, Table2, Trash2 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import type { Channel, WorkspaceMember } from '@/stores/workspace';
 import { Spinner } from '@/shared/components/Spinner/Spinner';
 import { IconButton } from '@/shared/components/IconButton/IconButton';
@@ -59,6 +60,7 @@ export function ListView({
   onOpenChannel,
   onOpenNav,
 }: Props) {
+  const { t } = useTranslation('lists');
   const detail = useListDetail(listId, instanceUrl);
   const items = useListItems(listId, instanceUrl);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -110,7 +112,7 @@ export function ListView({
 
   if (detail.isLoading || (items.isLoading && !detail.isError)) {
     return (
-      <main className="flex-1 flex items-center justify-center" aria-label="List">
+      <main className="flex-1 flex items-center justify-center" aria-label={t('list.label')}>
         <Spinner className="text-accent" />
       </main>
     );
@@ -120,11 +122,11 @@ export function ListView({
     return (
       <main
         className="flex-1 flex flex-col items-center justify-center gap-3 px-6 text-center text-muted"
-        aria-label="List"
+        aria-label={t('list.label')}
       >
         <Table2 className="h-12 w-12 text-faint" />
         <p className="text-lg font-medium" data-qa="list-missing">
-          This list doesn't exist, or you can't see it.
+          {t('list.missing')}
         </p>
       </main>
     );
@@ -200,11 +202,15 @@ export function ListView({
 
   return (
     <div className="flex-1 flex min-w-0">
-      <main className="flex-1 flex flex-col min-w-0" aria-label={`List ${list.title}`} data-qa="list-view">
+      <main
+        className="flex-1 flex flex-col min-w-0"
+        aria-label={t('list.labelNamed', { title: list.title })}
+        data-qa="list-view"
+      >
         <div className="h-14 px-4 flex items-center gap-2 border-b border-line/50 bg-surface/30 shrink-0">
           {onOpenNav && (
             <IconButton
-              label="Open navigation"
+              label={t('list.openNavigation')}
               icon={<Menu className="w-5 h-5" />}
               size="md"
               className="lg:hidden -ml-1"
@@ -214,7 +220,7 @@ export function ListView({
           <Table2 className="w-4 h-4 text-muted shrink-0" />
           {renaming !== null ? (
             <TextInput
-              label="List title"
+              label={t('list.titleLabel')}
               labelHidden
               compact
               autoFocus
@@ -238,7 +244,7 @@ export function ListView({
                 onClick={() => canEdit && setRenaming(list.title)}
                 disabled={!canEdit}
                 data-qa="list-title"
-                data-tooltip={canEdit ? 'Rename the list' : undefined}
+                data-tooltip={canEdit ? t('list.rename') : undefined}
                 className="max-w-full truncate rounded px-1 font-semibold text-fg enabled:cursor-text enabled:hover:bg-raised/50"
               >
                 {list.title}
@@ -248,12 +254,12 @@ export function ListView({
           {channel && (
             <button
               onClick={() => onOpenChannel(channel.id)}
-              aria-label={`Open ${channel.name}`}
-              data-tooltip={`Open ${channel.name}`}
+              aria-label={t('list.openChannel', { channel: channel.name })}
+              data-tooltip={t('list.openChannel', { channel: channel.name })}
               data-qa="list-channel"
               className="max-sm:hidden shrink-0 flex items-center gap-0.5 px-1.5 py-0.5 rounded text-xs text-muted hover:text-fg hover:bg-raised/50 cursor-pointer"
             >
-              in
+              {t('list.in')}
               {channel.channel_type === 'private' ? (
                 <Lock className="w-3 h-3" />
               ) : (
@@ -263,8 +269,9 @@ export function ListView({
             </button>
           )}
           <span className="text-xs text-subtle tabular-nums shrink-0" data-qa="list-count">
-            {shown.length === total ? '' : `${shown.length} of `}
-            {total} {total === 1 ? 'item' : 'items'}
+            {shown.length === total
+              ? t('list.count', { count: total })
+              : t('list.countShown', { shown: shown.length, count: total })}
           </span>
 
           <div className="ml-auto flex items-center gap-1">
@@ -277,13 +284,13 @@ export function ListView({
                 className="flex items-center gap-1 px-2 py-1 rounded-md text-xs text-muted hover:text-fg hover:bg-raised/50 cursor-pointer"
               >
                 <Eye className="w-3.5 h-3.5" />
-                {hidden.length} hidden
+                {t('list.hidden', { count: hidden.length })}
               </button>
             )}
             {canDelete && (
               <div ref={menuRef}>
                 <IconButton
-                  label="List actions"
+                  label={t('list.actions')}
                   icon={<MoreHorizontal className="w-4 h-4" />}
                   size="md"
                   onClick={() => setMenuOpen((v) => !v)}
@@ -356,7 +363,7 @@ export function ListView({
               canEdit={canEdit}
               reorderable={config.sort.length === 0 && config.filters.length === 0}
               canAdd={canAddItem}
-              emptyText={total === 0 ? 'No items yet.' : 'No items match this view.'}
+              emptyText={total === 0 ? t('list.noItems') : t('list.noMatches')}
               people={people}
               openItemId={openItemId}
               columnActions={{
@@ -426,7 +433,7 @@ export function ListView({
               className="w-full px-3 py-2 text-left text-sm text-fg-dim rounded hover:bg-raised flex items-center gap-2 cursor-pointer disabled:cursor-default"
             >
               <Eye className="w-4 h-4 text-muted" />
-              <span className="truncate">Show {column.name}</span>
+              <span className="truncate">{t('list.showColumn', { column: column.name })}</span>
             </button>
           ))}
         </AnchoredPopover>
@@ -448,7 +455,7 @@ export function ListView({
             className="w-full px-3 py-2 text-left text-sm text-danger rounded hover:bg-raised flex items-center gap-2 cursor-pointer"
           >
             <Trash2 className="w-4 h-4" />
-            Delete list
+            {t('list.delete')}
           </button>
         </AnchoredPopover>
       )}
@@ -463,9 +470,9 @@ export function ListView({
 
       {deletingColumn && (
         <ConfirmDialog
-          title={`Delete ${deletingColumn.name}?`}
-          description="The column and every value in it will be removed for everyone."
-          confirmLabel="Delete column"
+          title={t('column.deleteTitle', { name: deletingColumn.name })}
+          description={t('column.deleteDescription')}
+          confirmLabel={t('column.delete')}
           onConfirm={() => columnActions.remove.mutateAsync(deletingColumn.id).then(() => undefined)}
           onClose={() => setDeletingColumn(null)}
           dataQa="list-column-delete-confirm"
@@ -474,9 +481,9 @@ export function ListView({
 
       {deletingView && (
         <ConfirmDialog
-          title={`Delete the ${deletingView.name} view?`}
-          description="The view is removed for everyone. Items stay in the list."
-          confirmLabel="Delete view"
+          title={t('views.deleteTitle', { name: deletingView.name })}
+          description={t('views.deleteDescription')}
+          confirmLabel={t('views.delete')}
           onConfirm={async () => {
             if (deletingView.id === view.id) {
               selectView(views.find((v) => v.id !== deletingView.id)?.id ?? '');
@@ -490,9 +497,9 @@ export function ListView({
 
       {confirmDeleteList && (
         <ConfirmDialog
-          title={`Delete ${list.title}?`}
-          description="The list and all of its items will be removed for everyone."
-          confirmLabel="Delete list"
+          title={t('list.deleteTitle', { title: list.title })}
+          description={t('list.deleteDescription')}
+          confirmLabel={t('list.delete')}
           onConfirm={async () => {
             await deleteList.mutateAsync();
             if (channel) onOpenChannel(channel.id);

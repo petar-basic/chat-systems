@@ -1,5 +1,6 @@
 import { useRef, useState, type KeyboardEvent } from 'react';
 import { ArrowLeft, ArrowRight, Kanban, MoreHorizontal, Pencil, Plus, Table2, Trash2 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { IconButton } from '@/shared/components/IconButton/IconButton';
 import { TextInput } from '@/shared/components/Form/TextInput';
 import { AnchoredPopover } from '@/shared/components/Popover/AnchoredPopover';
@@ -39,6 +40,7 @@ export function ViewTabs({
   onMove,
   onDelete,
 }: Props) {
+  const { t } = useTranslation('lists');
   const menuRef = useRef<HTMLButtonElement>(null);
   const addRef = useRef<HTMLButtonElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -84,7 +86,7 @@ export function ViewTabs({
     <div className="flex min-w-0 items-center gap-0.5">
       <div
         role="tablist"
-        aria-label="Views"
+        aria-label={t('views.label')}
         onKeyDown={onKeyDown}
         className="flex min-w-0 items-center gap-0.5 overflow-x-auto"
       >
@@ -94,7 +96,7 @@ export function ViewTabs({
             return (
               <TextInput
                 key={view.id}
-                label="View name"
+                label={t('views.nameLabel')}
                 labelHidden
                 compact
                 autoFocus
@@ -139,7 +141,7 @@ export function ViewTabs({
       {canEdit && active && (
         <IconButton
           ref={menuRef}
-          label={`${active.name} view actions`}
+          label={t('views.actions', { name: active.name })}
           icon={<MoreHorizontal className="h-4 w-4" />}
           aria-haspopup="menu"
           aria-expanded={menuOpen}
@@ -150,7 +152,7 @@ export function ViewTabs({
       {canEdit && (
         <IconButton
           ref={addRef}
-          label="Add view"
+          label={t('views.add')}
           icon={<Plus className="h-4 w-4" />}
           aria-haspopup="menu"
           aria-expanded={adding}
@@ -168,31 +170,31 @@ export function ViewTabs({
           dataQa="list-view-actions"
           className="w-48 bg-surface border border-line rounded-lg shadow-xl p-1"
         >
-          <div role="menu" aria-label={`${active.name} view`} onKeyDown={roveMenu}>
+          <div role="menu" aria-label={t('views.menu', { name: active.name })} onKeyDown={roveMenu}>
             <MenuItem
               first
               icon={<Pencil className="h-4 w-4" />}
-              label="Rename"
+              label={t('views.rename')}
               onSelect={run(() => setRenaming(active.name))}
               qa="list-view-rename"
             />
             <MenuItem
               icon={<ArrowLeft className="h-4 w-4" />}
-              label="Move left"
+              label={t('views.moveLeft')}
               disabled={index === 0}
               onSelect={run(() => onMove(active.id, -1))}
               qa="list-view-left"
             />
             <MenuItem
               icon={<ArrowRight className="h-4 w-4" />}
-              label="Move right"
+              label={t('views.moveRight')}
               disabled={index === views.length - 1}
               onSelect={run(() => onMove(active.id, 1))}
               qa="list-view-right"
             />
             <MenuItem
               icon={<Trash2 className="h-4 w-4" />}
-              label="Delete view"
+              label={t('views.delete')}
               danger
               disabled={views.length === 1}
               onSelect={run(() => onDelete(active.id))}
@@ -210,11 +212,11 @@ export function ViewTabs({
           dataQa="list-view-add-menu"
           className="w-44 bg-surface border border-line rounded-lg shadow-xl p-1"
         >
-          <div role="menu" aria-label="Add view" onKeyDown={roveMenu}>
+          <div role="menu" aria-label={t('views.add')} onKeyDown={roveMenu}>
             <MenuItem
               first
               icon={<Table2 className="h-4 w-4" />}
-              label="Table"
+              label={t('views.table')}
               onSelect={() => {
                 setAdding(false);
                 onCreate('table');
@@ -223,7 +225,7 @@ export function ViewTabs({
             />
             <MenuItem
               icon={<Kanban className="h-4 w-4" />}
-              label="Board"
+              label={t('views.board')}
               onSelect={() => {
                 setAdding(false);
                 onCreate('board');

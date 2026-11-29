@@ -17,6 +17,7 @@ import {
   Type,
   User,
 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { AnchoredPopover } from '@/shared/components/Popover/AnchoredPopover';
 import type { ColumnKind, ListColumn } from './listModel';
 import { MenuItem } from './MenuItem';
@@ -55,6 +56,7 @@ interface Props {
 }
 
 export function ColumnMenu({ column, index, count, canEdit, open, onOpen, onClose, actions }: Props) {
+  const { t } = useTranslation('lists');
   const anchorRef = useRef<HTMLButtonElement>(null);
   const run = (action: () => void) => () => {
     onClose();
@@ -81,7 +83,7 @@ export function ColumnMenu({ column, index, count, canEdit, open, onOpen, onClos
             className="shrink-0 rounded bg-accent/15 px-1 text-3xs font-semibold text-accent"
             data-qa="list-column-due"
           >
-            Due
+            {t('column.due')}
           </span>
         )}
         {canEdit && <ChevronDown className="ml-auto h-3 w-3 shrink-0" />}
@@ -96,7 +98,7 @@ export function ColumnMenu({ column, index, count, canEdit, open, onOpen, onClos
         >
           <div
             role="menu"
-            aria-label={`${column.name} column`}
+            aria-label={t('column.menu', { name: column.name })}
             onKeyDown={(e) => {
               if (e.key === 'Escape') {
                 e.preventDefault();
@@ -110,48 +112,48 @@ export function ColumnMenu({ column, index, count, canEdit, open, onOpen, onClos
             <MenuItem
               first
               icon={<Pencil className="h-4 w-4" />}
-              label="Edit column…"
+              label={t('column.edit')}
               onSelect={run(() => actions.onEdit(column))}
               qa="list-column-edit"
             />
             <MenuItem
               icon={<ArrowLeft className="h-4 w-4" />}
-              label="Move left"
+              label={t('column.moveLeft')}
               disabled={index === 0}
               onSelect={run(() => actions.onMove(column, -1))}
               qa="list-column-left"
             />
             <MenuItem
               icon={<ArrowRight className="h-4 w-4" />}
-              label="Move right"
+              label={t('column.moveRight')}
               disabled={index === count - 1}
               onSelect={run(() => actions.onMove(column, 1))}
               qa="list-column-right"
             />
             <MenuItem
               icon={<EyeOff className="h-4 w-4" />}
-              label="Hide column"
+              label={t('column.hide')}
               onSelect={run(() => actions.onHide(column))}
               qa="list-column-hide"
             />
             {column.kind === 'date' && (
               <MenuItem
                 icon={<AlarmClock className="h-4 w-4" />}
-                label={column.due ? 'Stop using as due date' : 'Use as due date'}
+                label={column.due ? t('column.stopUsingAsDue') : t('column.useAsDue')}
                 onSelect={run(() => actions.onToggleDue(column))}
                 qa="list-column-due-toggle"
               />
             )}
             <MenuItem
               icon={<Plus className="h-4 w-4" />}
-              label="Add column"
+              label={t('column.add')}
               disabled={!actions.canAdd}
               onSelect={run(actions.onAdd)}
               qa="list-column-add-from-menu"
             />
             <MenuItem
               icon={<Trash2 className="h-4 w-4" />}
-              label="Delete column"
+              label={t('column.delete')}
               danger
               onSelect={run(() => actions.onDelete(column))}
               qa="list-column-delete"

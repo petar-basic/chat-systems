@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Plus, Table2 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { AnchoredPopover } from '@/shared/components/Popover/AnchoredPopover';
 import { ROUTES } from '@/shared/constants';
 import { NewListModal } from './NewListModal';
@@ -14,6 +15,7 @@ interface Props {
 }
 
 export function ChannelListsMenu({ workspaceId, channelId, instanceUrl, canCreate }: Props) {
+  const { t } = useTranslation('lists');
   const navigate = useNavigate();
   const anchorRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -37,7 +39,7 @@ export function ChannelListsMenu({ workspaceId, channelId, instanceUrl, canCreat
         className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-xs text-muted hover:text-fg hover:bg-raised/50 transition cursor-pointer"
       >
         <Table2 className="w-3 h-3" />
-        Lists
+        {t('channelMenu.button')}
         {count > 0 && <span className="tabular-nums text-subtle">{count}</span>}
       </button>
       {open && (
@@ -48,7 +50,7 @@ export function ChannelListsMenu({ workspaceId, channelId, instanceUrl, canCreat
           dataQa="channel-lists-menu"
           className="w-64 bg-surface border border-line rounded-lg shadow-xl py-1"
         >
-          <div role="menu" aria-label="Lists">
+          <div role="menu" aria-label={t('channelMenu.button')}>
             {lists.data?.map((list) => (
               <button
                 key={list.id}
@@ -62,7 +64,7 @@ export function ChannelListsMenu({ workspaceId, channelId, instanceUrl, canCreat
               </button>
             ))}
             {count === 0 && !lists.isLoading && (
-              <p className="px-3 py-2 text-sm text-muted">No lists in this channel yet.</p>
+              <p className="px-3 py-2 text-sm text-muted">{t('channelMenu.empty')}</p>
             )}
             {canCreate && (
               <button
@@ -76,7 +78,7 @@ export function ChannelListsMenu({ workspaceId, channelId, instanceUrl, canCreat
                 className="w-full px-3 py-2 text-left text-sm text-fg-dim hover:bg-raised flex items-center gap-2 cursor-pointer border-t border-line/50"
               >
                 <Plus className="w-4 h-4 text-muted shrink-0" />
-                New list
+                {t('channelMenu.new')}
               </button>
             )}
           </div>
