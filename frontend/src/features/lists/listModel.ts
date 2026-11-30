@@ -1,4 +1,5 @@
 import type { components } from '@/api/schema';
+import i18n from '@/lib/i18n';
 
 export type List = components['schemas']['List'];
 export type ListColumn = components['schemas']['ListColumn'];
@@ -11,16 +12,18 @@ export type NewColumn = components['schemas']['NewColumn'];
 export type CellValues = ListItem['values'];
 export type ListComment = components['schemas']['ListComment'];
 
-export const KIND_LABELS: Record<ColumnKind, string> = {
-  text: 'Text',
-  number: 'Number',
-  select: 'Select',
-  multi_select: 'Multi-select',
-  person: 'Person',
-  date: 'Date',
-  checkbox: 'Checkbox',
-  link: 'Link',
-};
+export const COLUMN_KINDS: ColumnKind[] = [
+  'text',
+  'number',
+  'select',
+  'multi_select',
+  'person',
+  'date',
+  'checkbox',
+  'link',
+];
+
+export const kindLabel = (kind: ColumnKind) => i18n.t(`lists:kinds.${kind}`);
 
 export const CHOICE_COLORS: ChoiceColor[] = [
   'gray',
@@ -181,7 +184,7 @@ export function cellText(column: ListColumn, value: unknown, nameOf: (userId: st
     case 'date':
       return typeof value === 'string' ? formatDate(value) : '';
     case 'checkbox':
-      return value === true ? 'Yes' : 'No';
+      return value === true ? i18n.t('lists:cell.yes') : i18n.t('lists:cell.no');
     default:
       return typeof value === 'string' ? value : String(value);
   }
@@ -201,12 +204,12 @@ export function parseDraft(kind: ColumnKind, draft: string): Parsed {
   switch (kind) {
     case 'number': {
       const n = Number(text.replace(/,/g, ''));
-      return Number.isFinite(n) ? { value: n } : { error: 'Enter a number' };
+      return Number.isFinite(n) ? { value: n } : { error: i18n.t('lists:cell.enterNumber') };
     }
     case 'link':
       return { value: /^https?:\/\//i.test(text) ? text : `https://${text}` };
     case 'date':
-      return /^\d{4}-\d{2}-\d{2}$/.test(text) ? { value: text } : { error: 'Pick a date' };
+      return /^\d{4}-\d{2}-\d{2}$/.test(text) ? { value: text } : { error: i18n.t('lists:cell.pickDate') };
     default:
       return { value: draft };
   }

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
 import { MessageSquare, Plus } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { CellContent, ChoiceChip } from './CellContent';
 import { cellText, choiceOf, type Choice, type ListColumn, type ListItem } from './listModel';
 import type { People } from './people';
@@ -55,6 +56,7 @@ export function ListBoard({
   onSetGroup,
   onAddItem,
 }: Props) {
+  const { t } = useTranslation('lists');
   const boardRef = useRef<HTMLDivElement>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
@@ -78,9 +80,7 @@ export function ListBoard({
         className="flex flex-1 items-center justify-center px-6 text-center text-sm text-muted"
         data-qa="list-board-ungrouped"
       >
-        {hasGroupable
-          ? 'Pick a single-select column to group this board by.'
-          : 'Add a single-select column, like Status, to group this board by.'}
+        {hasGroupable ? t('board.pickGroup') : t('board.addGroup')}
       </div>
     );
   }
@@ -143,17 +143,17 @@ export function ListBoard({
     <div
       ref={boardRef}
       role="region"
-      aria-label={`${label}, grouped by ${group.name}`}
+      aria-label={t('board.label', { list: label, column: group.name })}
       data-qa="list-board"
       className="flex min-h-0 flex-1 gap-3 overflow-x-auto p-3"
     >
       {lanes.map((lane, laneIndex) => {
         const limit = shown[lane.key] ?? LANE_PAGE;
-        const laneName = lane.choice?.label ?? `No ${group.name}`;
+        const laneName = lane.choice?.label ?? t('board.noValue', { column: group.name });
         return (
           <section
             key={lane.key}
-            aria-label={`${laneName}, ${lane.items.length} ${lane.items.length === 1 ? 'item' : 'items'}`}
+            aria-label={t('board.lane', { lane: laneName, count: lane.items.length })}
             data-qa="list-lane"
             data-lane={laneName}
             data-lane-index={laneIndex}
@@ -214,7 +214,7 @@ export function ListBoard({
                         className={`block truncate text-sm ${name ? 'text-fg' : 'text-subtle'}`}
                         data-qa="list-card-title"
                       >
-                        {name || 'Untitled'}
+                        {name || t('board.untitled')}
                       </span>
                       {filled.length > 0 && (
                         <span className="mt-1.5 flex flex-col gap-1 text-xs text-fg-soft">
@@ -240,7 +240,7 @@ export function ListBoard({
                           <MessageSquare className="h-3 w-3" aria-hidden />
                           {item.comment_count}
                           <span className="sr-only">
-                            {item.comment_count === 1 ? ' comment' : ' comments'}
+                            {t('board.comments', { count: item.comment_count })}
                           </span>
                         </span>
                       )}
@@ -255,20 +255,20 @@ export function ListBoard({
                 data-qa="list-lane-more"
                 className="mx-2 mb-2 rounded-md px-2 py-1 text-xs text-muted hover:bg-raised/50 hover:text-fg cursor-pointer"
               >
-                Show {Math.min(LANE_PAGE, lane.items.length - limit)} more
+                {t('board.more', { count: Math.min(LANE_PAGE, lane.items.length - limit) })}
               </button>
             )}
             {canEdit && (
               <button
                 onClick={() => onAddItem(lane.choice?.id ?? null)}
                 disabled={!canAdd}
-                aria-label={`New item in ${laneName}`}
-                data-tooltip={`New item in ${laneName}`}
+                aria-label={t('board.newIn', { lane: laneName })}
+                data-tooltip={t('board.newIn', { lane: laneName })}
                 data-qa="list-lane-add"
                 className="mx-2 mb-2 inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-sm text-muted transition hover:bg-raised/50 hover:text-fg disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
               >
                 <Plus className="h-4 w-4" />
-                New
+                {t('board.new')}
               </button>
             )}
           </section>

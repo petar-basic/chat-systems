@@ -1,4 +1,5 @@
 import { Check } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { Avatar } from '@/shared/components/Avatar/Avatar';
 import { CHOICE_STYLES, cellText, choiceOf, type Choice, type ListColumn } from './listModel';
 import type { People } from './people';
@@ -20,10 +21,11 @@ export function ChoiceChip({ choice }: { choice: Choice }) {
 }
 
 export function CheckMark({ checked }: { checked: boolean }) {
+  const { t } = useTranslation('lists');
   return (
     <span
       role="img"
-      aria-label={checked ? 'Checked' : 'Not checked'}
+      aria-label={checked ? t('cell.checked') : t('cell.notChecked')}
       className={`flex h-4 w-4 items-center justify-center rounded border ${
         checked ? 'border-purple-600 bg-purple-600 text-white' : 'border-line-strong bg-raised/50'
       }`}
