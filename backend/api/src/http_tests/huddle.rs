@@ -599,8 +599,22 @@ async fn a_ring_delivered_twice_rings_once_and_a_stale_ring_not_at_all(pool: PgP
         }),
     );
 
-    notify_ring(&state.notification_repo, &mut conn, &ring).await;
-    notify_ring(&state.notification_repo, &mut conn, &ring).await;
+    notify_ring(
+        &state,
+        &state.notification_repo,
+        &state.push_sender,
+        &mut conn,
+        &ring,
+    )
+    .await;
+    notify_ring(
+        &state,
+        &state.notification_repo,
+        &state.push_sender,
+        &mut conn,
+        &ring,
+    )
+    .await;
 
     let rows: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM notifications WHERE user_id = $1 AND data ->> 'huddle_id' = $2",
@@ -622,7 +636,14 @@ async fn a_ring_delivered_twice_rings_once_and_a_stale_ring_not_at_all(pool: PgP
         }),
     );
     stale.timestamp -= RING_MAX_AGE + chrono::Duration::seconds(1);
-    notify_ring(&state.notification_repo, &mut conn, &stale).await;
+    notify_ring(
+        &state,
+        &state.notification_repo,
+        &state.push_sender,
+        &mut conn,
+        &stale,
+    )
+    .await;
 
     let stale_rows: i64 =
         sqlx::query_scalar("SELECT COUNT(*) FROM notifications WHERE user_id = $1")

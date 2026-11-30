@@ -45,6 +45,7 @@ keyring-core = "1"
 tauri-plugin-auth-session = "0.2"
 tauri-plugin-notification = "2"
 tauri-plugin-huddle = { path = "plugins/huddle" }
+tauri-plugin-push = { path = "plugins/push" }
 
 [target.'cfg(target_os = "android")'.dependencies]
 android-native-keyring-store = "1"

@@ -698,7 +698,24 @@ reaches the Mac's `localhost`; the Android emulator needs `adb reverse tcp:8080 
       app's speech-bubble icon. Tapping it opens the message on iOS; on Android it only brings
       the app forward (tauri-apps/plugins-workspace#3550). *Preferences → Notifications*
       says *Notifications while the app is open*, and says they are off in the phone's settings
-      when they are. With the app closed nothing arrives until the push relay (CS-145).
+      when they are.
+- [ ] **Push with the app closed.** On a server with `PUSH_RELAY_URL` and `PUSH_RELAY_KEY`,
+      sign in on the phone, allow notifications and close the app. A direct message from another
+      account shows on the phone with who sent it and what they said, and tapping it opens the
+      app at that message, on that server. The relay's log has one line for it, with no token
+      and no text. Remove the server from the app: the next message pushes nothing. On a server
+      without a relay, the app still signs in and notifies while open, and nothing else changes.
+      Without the publisher's accounts, check iOS on the simulator with a stand-in APNs that
+      hands each push to `xcrun simctl push` (the relay's `APNS_ENDPOINT` pointed at it). The
+      simulator does not run a Notification Service Extension for `simctl push`, so there the
+      banner keeps the stand-in *Chat Systems / New message*; the extension needs a real APNs
+      push (sandbox to the simulator, or an iPhone). With the app in the background, one
+      message makes one banner, not one from the push and one from the page.
+- [ ] **Ring with the app closed.** Start a huddle with this account from another device: the
+      phone rings as a call (CallKit on iOS, a full-screen call on Android). *Answer* opens the
+      app in the huddle; *Decline*, or 45 seconds, ends it. This needs a real iPhone with the
+      paid team's push entitlement, or an Android phone or emulator with Firebase; the
+      simulator has no VoIP push.
 - [ ] **Huddle.** Join a huddle with someone on another device. The phone asks for the
       microphone once. On Android an ongoing *In a huddle* notification with a headset icon
       stays while in it, tapping it returns to the app, and it goes when the huddle is left.

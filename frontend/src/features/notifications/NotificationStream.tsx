@@ -8,6 +8,7 @@ import { useInstanceStore } from '@/stores/instances';
 import { flattenMentions } from '@/lib/mentions';
 import { useNotificationPrefs } from '@/stores/notificationPrefs';
 import { showNotification, playMessageSound } from '@/lib/notifications';
+import { pushedInstead } from '@/lib/phonePush';
 import { QUERY_KEYS, ROUTES } from '@/shared/constants';
 import { useOpenMessage } from '@/features/messaging';
 import { NotificationType } from '@/shared/models/enums';
@@ -80,6 +81,7 @@ export function NotificationStream() {
         readOnScreen(queryClient, channel_id);
         return;
       }
+      if (pushedInstead(instanceUrl)) return;
       playMessageSound();
 
       if (desktopEnabled) {

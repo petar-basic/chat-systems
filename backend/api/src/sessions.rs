@@ -55,6 +55,10 @@ pub async fn revoke(
         );
     }
 
+    if let Err(e) = state.push_repo.delete_devices_for_user(user_id).await {
+        tracing::warn!("failed to forget the phones of user {}: {}", user_id, e);
+    }
+
     let record = RevocationRecord {
         at: Utc::now().timestamp(),
         except_jti: survivor,
