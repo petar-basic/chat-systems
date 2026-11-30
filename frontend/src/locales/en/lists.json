@@ -206,5 +206,67 @@
     "column": "Couldn't change that column",
     "view": "Couldn't change that view",
     "comment": "Couldn't save the comment"
+  },
+  "templates": {
+    "blank": {
+      "label": "Blank",
+      "description": "One text column; add the rest as you go.",
+      "title": "Untitled list",
+      "columns": {
+        "title": "Title"
+      }
+    },
+    "project": {
+      "label": "Project tracker",
+      "description": "Tasks with a status, an owner and a due date.",
+      "columns": {
+        "task": "Task",
+        "status": "Status",
+        "owner": "Owner",
+        "due": "Due",
+        "priority": "Priority"
+      },
+      "status": {
+        "notStarted": "Not started",
+        "inProgress": "In progress",
+        "blocked": "Blocked",
+        "done": "Done"
+      },
+      "priority": {
+        "low": "Low",
+        "medium": "Medium",
+        "high": "High"
+      }
+    },
+    "bugs": {
+      "label": "Bug intake",
+      "description": "Reports with a severity, an assignee and a link.",
+      "columns": {
+        "summary": "Summary",
+        "severity": "Severity",
+        "status": "Status",
+        "reporter": "Reporter",
+        "assignee": "Assignee",
+        "reported": "Reported",
+        "link": "Link"
+      },
+      "status": {
+        "new": "New",
+        "triaged": "Triaged",
+        "fixing": "Fixing",
+        "fixed": "Fixed"
+      }
+    },
+    "oncall": {
+      "label": "On-call rota",
+      "description": "Who is primary and secondary, week by week.",
+      "columns": {
+        "weekOf": "Week of",
+        "primary": "Primary",
+        "secondary": "Secondary",
+        "confirmed": "Confirmed",
+        "notes": "Notes"
+      }
+    }
   }
 }

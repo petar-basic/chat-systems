@@ -198,5 +198,67 @@
     "column": "列を変更できませんでした",
     "view": "ビューを変更できませんでした",
     "comment": "コメントを保存できませんでした"
+  },
+  "templates": {
+    "blank": {
+      "label": "空のリスト",
+      "description": "テキストの列 1 つから始めて、必要に応じて足していきます。",
+      "title": "無題のリスト",
+      "columns": {
+        "title": "タイトル"
+      }
+    },
+    "project": {
+      "label": "プロジェクト管理",
+      "description": "状況、担当者、期限つきのタスク。",
+      "columns": {
+        "task": "タスク",
+        "status": "状況",
+        "owner": "担当者",
+        "due": "期限",
+        "priority": "優先度"
+      },
+      "status": {
+        "notStarted": "未着手",
+        "inProgress": "進行中",
+        "blocked": "停滞中",
+        "done": "完了"
+      },
+      "priority": {
+        "low": "低",
+        "medium": "中",
+        "high": "高"
+      }
+    },
+    "bugs": {
+      "label": "不具合の受付",
+      "description": "重要度、担当者、リンクつきの報告。",
+      "columns": {
+        "summary": "概要",
+        "severity": "重要度",
+        "status": "状況",
+        "reporter": "報告者",
+        "assignee": "担当者",
+        "reported": "報告日",
+        "link": "リンク"
+      },
+      "status": {
+        "new": "新規",
+        "triaged": "仕分け済み",
+        "fixing": "修正中",
+        "fixed": "修正済み"
+      }
+    },
+    "oncall": {
+      "label": "当番表",
+      "description": "週ごとの正と副の当番。",
+      "columns": {
+        "weekOf": "週の開始日",
+        "primary": "正担当",
+        "secondary": "副担当",
+        "confirmed": "確認済み",
+        "notes": "メモ"
+      }
+    }
   }
 }

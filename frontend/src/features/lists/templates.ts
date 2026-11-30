@@ -1,3 +1,4 @@
+import i18n from '@/lib/i18n';
 import type { ChoiceColor, NewColumn } from './listModel';
 
 export type TemplateId = 'blank' | 'project' | 'bugs' | 'oncall';
@@ -14,74 +15,91 @@ const choices = (...entries: Array<[string, ChoiceColor]>) => ({
   choices: entries.map(([label, color]) => ({ label, color })),
 });
 
-export const LIST_TEMPLATES: ListTemplate[] = [
-  {
-    id: 'blank',
-    label: 'Blank',
-    description: 'One text column; add the rest as you go.',
-    title: 'Untitled list',
-    columns: [{ name: 'Title', kind: 'text' }],
-  },
-  {
-    id: 'project',
-    label: 'Project tracker',
-    description: 'Tasks with a status, an owner and a due date.',
-    title: 'Project tracker',
-    columns: [
-      { name: 'Task', kind: 'text' },
-      {
-        name: 'Status',
-        kind: 'select',
-        options: choices(
-          ['Not started', 'gray'],
-          ['In progress', 'blue'],
-          ['Blocked', 'red'],
-          ['Done', 'green'],
-        ),
-      },
-      { name: 'Owner', kind: 'person' },
-      { name: 'Due', kind: 'date' },
-      {
-        name: 'Priority',
-        kind: 'select',
-        options: choices(['Low', 'gray'], ['Medium', 'yellow'], ['High', 'red']),
-      },
-    ],
-  },
-  {
-    id: 'bugs',
-    label: 'Bug intake',
-    description: 'Reports with a severity, an assignee and a link.',
-    title: 'Bug intake',
-    columns: [
-      { name: 'Summary', kind: 'text' },
-      {
-        name: 'Severity',
-        kind: 'select',
-        options: choices(['S1', 'red'], ['S2', 'orange'], ['S3', 'yellow'], ['S4', 'gray']),
-      },
-      {
-        name: 'Status',
-        kind: 'select',
-        options: choices(['New', 'blue'], ['Triaged', 'purple'], ['Fixing', 'yellow'], ['Fixed', 'green']),
-      },
-      { name: 'Reporter', kind: 'person' },
-      { name: 'Assignee', kind: 'person' },
-      { name: 'Reported', kind: 'date' },
-      { name: 'Link', kind: 'link' },
-    ],
-  },
-  {
-    id: 'oncall',
-    label: 'On-call rota',
-    description: 'Who is primary and secondary, week by week.',
-    title: 'On-call rota',
-    columns: [
-      { name: 'Week of', kind: 'date' },
-      { name: 'Primary', kind: 'person' },
-      { name: 'Secondary', kind: 'person' },
-      { name: 'Confirmed', kind: 'checkbox' },
-      { name: 'Notes', kind: 'text' },
-    ],
-  },
-];
+export function listTemplate(id: TemplateId): ListTemplate {
+  const all = listTemplates();
+  return all.find((option) => option.id === id) ?? all[0];
+}
+
+export function listTemplates(): ListTemplate[] {
+  const t = i18n.getFixedT(null, 'lists', 'templates');
+  return [
+    {
+      id: 'blank',
+      label: t('blank.label'),
+      description: t('blank.description'),
+      title: t('blank.title'),
+      columns: [{ name: t('blank.columns.title'), kind: 'text' }],
+    },
+    {
+      id: 'project',
+      label: t('project.label'),
+      description: t('project.description'),
+      title: t('project.label'),
+      columns: [
+        { name: t('project.columns.task'), kind: 'text' },
+        {
+          name: t('project.columns.status'),
+          kind: 'select',
+          options: choices(
+            [t('project.status.notStarted'), 'gray'],
+            [t('project.status.inProgress'), 'blue'],
+            [t('project.status.blocked'), 'red'],
+            [t('project.status.done'), 'green'],
+          ),
+        },
+        { name: t('project.columns.owner'), kind: 'person' },
+        { name: t('project.columns.due'), kind: 'date' },
+        {
+          name: t('project.columns.priority'),
+          kind: 'select',
+          options: choices(
+            [t('project.priority.low'), 'gray'],
+            [t('project.priority.medium'), 'yellow'],
+            [t('project.priority.high'), 'red'],
+          ),
+        },
+      ],
+    },
+    {
+      id: 'bugs',
+      label: t('bugs.label'),
+      description: t('bugs.description'),
+      title: t('bugs.label'),
+      columns: [
+        { name: t('bugs.columns.summary'), kind: 'text' },
+        {
+          name: t('bugs.columns.severity'),
+          kind: 'select',
+          options: choices(['S1', 'red'], ['S2', 'orange'], ['S3', 'yellow'], ['S4', 'gray']),
+        },
+        {
+          name: t('bugs.columns.status'),
+          kind: 'select',
+          options: choices(
+            [t('bugs.status.new'), 'blue'],
+            [t('bugs.status.triaged'), 'purple'],
+            [t('bugs.status.fixing'), 'yellow'],
+            [t('bugs.status.fixed'), 'green'],
+          ),
+        },
+        { name: t('bugs.columns.reporter'), kind: 'person' },
+        { name: t('bugs.columns.assignee'), kind: 'person' },
+        { name: t('bugs.columns.reported'), kind: 'date' },
+        { name: t('bugs.columns.link'), kind: 'link' },
+      ],
+    },
+    {
+      id: 'oncall',
+      label: t('oncall.label'),
+      description: t('oncall.description'),
+      title: t('oncall.label'),
+      columns: [
+        { name: t('oncall.columns.weekOf'), kind: 'date' },
+        { name: t('oncall.columns.primary'), kind: 'person' },
+        { name: t('oncall.columns.secondary'), kind: 'person' },
+        { name: t('oncall.columns.confirmed'), kind: 'checkbox' },
+        { name: t('oncall.columns.notes'), kind: 'text' },
+      ],
+    },
+  ];
+}
