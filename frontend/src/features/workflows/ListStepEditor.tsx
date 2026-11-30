@@ -5,7 +5,7 @@ import { TextInput } from '@/shared/components/Form/TextInput';
 import { Spinner } from '@/shared/components/Spinner/Spinner';
 import { displayNameOf } from '@/lib/userHelpers';
 import type { WorkspaceMember } from '@/stores/workspace';
-import { KIND_LABELS, type ListColumn, useListDetail, useWorkspaceLists } from '@/features/lists';
+import { kindLabel, type ListColumn, useListDetail, useWorkspaceLists } from '@/features/lists';
 import {
   MAX_CELLS,
   TEXT_MAX,
@@ -206,7 +206,7 @@ function CellField({
   disabled: boolean;
   onChange: (value: string) => void;
 }) {
-  const label = `${column.name} · ${KIND_LABELS[column.kind]}`;
+  const label = `${column.name} · ${kindLabel(column.kind)}`;
 
   if (column.kind === 'select' || column.kind === 'person' || column.kind === 'checkbox') {
     const fixed =

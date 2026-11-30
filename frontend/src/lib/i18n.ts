@@ -7,6 +7,7 @@ import enChannel from '@/locales/en/channel.json';
 import enCommon from '@/locales/en/common.json';
 import enMessages from '@/locales/en/messages.json';
 import enHuddle from '@/locales/en/huddle.json';
+import enLists from '@/locales/en/lists.json';
 import enNotifications from '@/locales/en/notifications.json';
 import enPolls from '@/locales/en/polls.json';
 import enProfile from '@/locales/en/profile.json';
@@ -20,6 +21,7 @@ import jaChannel from '@/locales/ja/channel.json';
 import jaCommon from '@/locales/ja/common.json';
 import jaMessages from '@/locales/ja/messages.json';
 import jaHuddle from '@/locales/ja/huddle.json';
+import jaLists from '@/locales/ja/lists.json';
 import jaNotifications from '@/locales/ja/notifications.json';
 import jaPolls from '@/locales/ja/polls.json';
 import jaProfile from '@/locales/ja/profile.json';
@@ -45,6 +47,7 @@ export const resources = {
     channel: enChannel,
     common: enCommon,
     huddle: enHuddle,
+    lists: enLists,
     messages: enMessages,
     notifications: enNotifications,
     polls: enPolls,
@@ -60,6 +63,7 @@ export const resources = {
     channel: jaChannel,
     common: jaCommon,
     huddle: jaHuddle,
+    lists: jaLists,
     messages: jaMessages,
     notifications: jaNotifications,
     polls: jaPolls,
@@ -137,6 +141,7 @@ export const i18nOptions = {
     'channel',
     'common',
     'huddle',
+    'lists',
     'messages',
     'notifications',
     'polls',
