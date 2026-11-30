@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM push_devices WHERE user_id = $1 AND token = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0ee6d34321cbd182cea02f0a3fbf6245baf1a4be900bb36983ac271e88ee1a0c"
+}

@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/mobile-schema.json",
   "identifier": "phone",
-  "description": "On a phone the app's own copy of the web client may open a link in the browser, the mail app or the phone app, keep each server's session in the Keychain or the Keystore, sign in on a server's page in the system's sign-in sheet, read the chat-systems:// links that open it, show a notification and hear it tapped, and on Android hold a huddle in the background, and nothing else.",
+  "description": "On a phone the app's own copy of the web client may open a link in the browser, the mail app or the phone app, keep each server's session in the Keychain or the Keystore, sign in on a server's page in the system's sign-in sheet, read the chat-systems:// links that open it, show a notification and hear it tapped, register the phone for push and hear which push or ring opened it, and on Android hold a huddle in the background, and nothing else.",
   "platforms": ["iOS", "android"],
   "windows": ["main"],
   "permissions": [
@@ -20,6 +20,7 @@
     "notification:allow-create-channel",
     "notification:allow-register-listener",
     "notification:allow-remove-listener",
-    "huddle:default"
+    "huddle:default",
+    "push:default"
   ]
 }

@@ -718,6 +718,7 @@ dependencies = [
  "chacha20poly1305",
  "chrono",
  "dotenvy",
+ "ece",
  "futures-util",
  "garde",
  "hmac 0.13.0",
@@ -762,6 +763,29 @@ dependencies = [
  "webauthn-authenticator-rs",
  "webauthn-rs",
  "zip",
+]
+
+[[package]]
+name = "chat-push-relay"
+version = "1.0.0"
+dependencies = [
+ "anyhow",
+ "aws-lc-rs",
+ "axum",
+ "base64 0.23.1",
+ "dashmap",
+ "hmac 0.13.0",
+ "jsonwebtoken",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "shared-common",
+ "tokio",
+ "tower",
+ "tracing",
+ "tracing-subscriber",
+ "uuid",
 ]
 
 [[package]]
@@ -4173,6 +4197,7 @@ dependencies = [
  "base64 0.22.1",
  "bytes",
  "futures-core",
+ "h2",
  "http 1.5.0",
  "http-body",
  "http-body-util",

@@ -4539,3 +4539,58 @@ without its id (tauri-apps/plugins-workspace#3550). And the Android web view fre
 that has been hidden for about five minutes with nothing playing. If nobody in the huddle makes
 a sound for that long, the frozen page cannot reconnect when its sign-in token runs out, so the
 phone drops out of the huddle until the screen comes on, and then it rejoins within seconds.
+
+### [CS-145] A push relay for the phone apps ✅ shipped
+Apple and Google take a push only from the publisher of an app, so a self-hosted server cannot
+reach a closed phone app by itself. The publisher now runs `chat-push-relay` (`backend/relay`),
+a small axum service that sends to APNs over HTTP/2 with an ES256 provider token and to FCM
+over HTTP v1 with an OAuth token from a service account. It keeps no list of servers: a key is
+`<server id>.<HMAC of RELAY_SECRET>`, `issue-key` prints one, and `RELAY_REVOKED_SERVERS` turns
+one off. It limits each server to `RELAY_PUSHES_PER_MINUTE`, answers `410` for a token APNs or
+FCM calls dead, `503` for a platform it has no credentials for and `502` for anything else, and
+logs the server, platform, kind and outcome, never a token or a payload. It runs under the
+`relay` compose profile; an instance only gets `PUSH_RELAY_URL` and `PUSH_RELAY_KEY`.
+
+An instance with those set says `relay: true` in `GET /push/key`, and the phone app registers
+with `POST /push/devices`: the APNs token (and on an iPhone the PushKit VoIP token) or, on
+Android, the Firebase Installation ID, with a P-256 key and auth secret it made for this server
+alone. The worker sends a phone the push a browser would get, under the same rules, sealed with
+RFC 8291 `aes128gcm` under that key, so the relay carries ciphertext, the token and an expiry
+(fifteen minutes for a message, one for a ring) and nothing it could read. On iOS the
+`PushService` Notification Service Extension opens it with the key the app left in a shared
+keychain group; on Android the app's `FirebaseMessagingService` does. A huddle ring that finds
+nobody active goes out as a VoIP push to CallKit on iOS and a high-priority data message to a
+self-managed `ConnectionService` on Android, which falls back to a full-screen call notification
+when the system refuses the call. Both come through the app's own `tauri-plugin-push`, and the
+page's `PhonePush` registers every signed-in server at start, when the app comes forward and
+when notifications are first allowed, and opens the message or joins the huddle a tapped push
+or an answered ring names, from a cold start too. A phone is forgotten when it signs out, when
+any session of its owner is revoked, on erasure and when the relay answers `410`.
+
+QA found these faults in the change itself. The relay's log of a failed send held the device
+token, which APNs carries in the URL, so errors now drop the URL. The first push after APNs
+closed an idle connection failed, so a send that fails before any answer is tried once more.
+The api's call to the relay had no timeout; it now has fifteen seconds. `docker compose build
+api worker` stopped on the relay's required `RELAY_SECRET`, which now defaults to empty.
+Regenerating the Xcode project dropped the `chat-systems://` link scheme, so `project.yml`
+declares it. A message that came while the app was in the background showed twice, once from
+the push and once from the page, so the page leaves a hidden phone app to the push when its
+server has a relay. Firebase 26 deprecates the registration token, so Android registers with
+`FirebaseMessaging.register()` and FCM sends to the `fid`.
+
+Checked against the local stack with the relay on the Mac and a stand-in APNs that hands each
+push to `xcrun simctl push`: on the iOS 27.2 simulator the app registered with its key and no
+VoIP token; a direct message reached the relay, which sent a JWT-signed push with
+`mutable-content` and only ciphertext, and nothing of the message reached either log; with the
+app closed the banner came, and tapping it opened the exact message; in the background one
+message made one banner; signing out deleted the device before the session, and the next
+message pushed nothing. The relay answered `410`, `401`, `400` and `503` where it should. The
+Swift and the Kotlin openers both opened payloads the server's sealer made, Unicode, a thread
+path and a huddle, and refused a tampered one and a wrong key. The Android 16 emulator build
+carries the push service, and without Firebase settings the app starts and registers nothing.
+
+Not checked yet: the simulator does not run a Notification Service Extension for `simctl push`,
+so the extension opening a real push waits for an APNs sandbox push and the paid Apple account
+in CS-146, with the iPhone build signed with the extension and the keychain group. The
+simulator has no VoIP token, so the CallKit ring waits for an iPhone. Android end to end, the
+push and the `ConnectionService` ring, waits for the Firebase project.

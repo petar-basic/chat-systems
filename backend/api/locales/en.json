@@ -9,7 +9,8 @@
     "message": "{{sender}} in #{{channel}}",
     "listAssigned": "{{sender}} assigned you to {{item}}",
     "listMentioned": "{{sender}} mentioned you on {{item}}",
-    "listIn": "in {{list}}"
+    "listIn": "in {{list}}",
+    "call": "Incoming huddle"
   },
   "email": {
     "mentioned": "You were mentioned",

@@ -28,3 +28,6 @@ docker/data/
 .claude/settings.json
 .claude/settings.local.json
 __pycache__/
+
+/relay-credentials/
+google-services.json

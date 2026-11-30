@@ -20,3 +20,4 @@ keystore.properties
 /tauri.settings.gradle
 .kotlin
 
+firebase.properties

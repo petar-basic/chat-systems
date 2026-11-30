@@ -58,8 +58,14 @@ targets:
           - UIInterfaceOrientationLandscapeRight
         CFBundleShortVersionString: 0.1.0
         CFBundleVersion: "0.1.0"
+        CFBundleURLTypes:
+          - CFBundleURLSchemes: [chat-systems]
+            CFBundleURLName: $(PRODUCT_BUNDLE_IDENTIFIER).chat-systems
     entitlements:
       path: chat-systems-desktop_iOS/chat-systems-desktop_iOS.entitlements
+      properties:
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)com.chatsystems.mobile.push
     scheme:
       environmentVariables:
         RUST_BACKTRACE: full
@@ -73,8 +79,10 @@ targets:
         LIBRARY_SEARCH_PATHS[arch=arm64]: $(inherited) $(PROJECT_DIR)/Externals/arm64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME) $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift-5.0/$(PLATFORM_NAME)
         ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES: true
         EXCLUDED_ARCHS[sdk=iphoneos*]: x86_64
+        CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]: chat-systems-desktop_iOS/simulator.entitlements
       groups: [app]
     dependencies:
+      - target: PushService
       - framework: libapp.a
         embed: false
       - sdk: CoreGraphics.framework
@@ -92,3 +100,32 @@ targets:
         outputFiles:
           - $(SRCROOT)/Externals/x86_64/${CONFIGURATION}/libapp.a
           - $(SRCROOT)/Externals/arm64/${CONFIGURATION}/libapp.a
+  PushService:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: PushService
+      - path: ../../plugins/push/ios/Sources/PushKeys.swift
+        group: PushService
+      - path: ../../plugins/push/ios/Sources/PushCrypto.swift
+        group: PushService
+    info:
+      path: PushService/Info.plist
+      properties:
+        CFBundleDisplayName: Chat Systems
+        CFBundleShortVersionString: 0.1.0
+        CFBundleVersion: "0.1.0"
+        PushKeychainGroup: $(AppIdentifierPrefix)com.chatsystems.mobile.push
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
+    entitlements:
+      path: PushService/PushService.entitlements
+      properties:
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)com.chatsystems.mobile.push
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.chatsystems.mobile.PushService
+        ARCHS: [arm64]
+        EXCLUDED_ARCHS[sdk=iphoneos*]: x86_64

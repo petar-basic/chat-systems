@@ -5,6 +5,7 @@ members = [
     "test-macros",
     "api",
     "realtime",
+    "relay",
 ]
 resolver = "2"
 
@@ -47,6 +48,7 @@ sha2 = "0.11"
 totp-rs = { version = "6", features = ["gen_secret", "otpauth"] }
 chacha20poly1305 = "0.11"
 web-push = { version = "0.11", default-features = false }
+ece = "2.4"
 openidconnect = { version = "4", default-features = false, features = ["reqwest", "rustls-tls"] }
 
 # Serialization

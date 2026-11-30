@@ -17,6 +17,7 @@ pub fn run() {
         .plugin(tauri_plugin_auth_session::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_huddle::init())
+        .plugin(tauri_plugin_push::init())
         .invoke_handler(tauri::generate_handler![
             session::load_session,
             session::save_session,

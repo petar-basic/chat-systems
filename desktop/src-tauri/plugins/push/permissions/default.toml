@@ -1,0 +1,9 @@
+[default]
+description = "Lets the page register the phone for push with its server, forget it when signing out, and hear which notification or ring opened the app."
+permissions = [
+    "allow-register",
+    "allow-forget",
+    "allow-take-opened",
+    "allow-register-listener",
+    "allow-remove-listener",
+]

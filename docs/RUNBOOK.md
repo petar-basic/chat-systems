@@ -1552,6 +1552,53 @@ The load test talks to LiveKit directly with the API key, so it measures the SFU
 the gateway moves a huddle and the browsers follow is checked with two browsers and
 `HUDDLE_SFU_THRESHOLD=1` (`docs/manual-qa.md`, 9.7).
 
+## Phone push (the relay)
+
+Apple and Google take a push only from the publisher of an app, so a phone app with the
+app closed hears about a message only through `chat-push-relay`, which the publisher of the
+phone apps runs. An instance does not run it: it is handed a URL and a key.
+
+**On an instance.** Set `PUSH_RELAY_URL` and `PUSH_RELAY_KEY` on both `chat-api` and
+`chat-worker` (the api tells the app the relay is there and stores the phones, the worker
+sends). Without them nothing changes: the phone apps notify only while they are open, and
+browsers keep Web Push. The relay sees a device token and a payload sealed with a key the
+phone gave this instance only, never who wrote what. Nothing is pushed to someone with an
+active session, in DND or in a muted channel, the same as Web Push. A phone is forgotten on
+sign-out, when any of its owner's sessions is revoked (the phone still signed in registers
+again when it opens), on erasure, and when the relay reports its token dead. Watch
+`phone_push_failed_total` on the worker: a steady rise is a relay that is down or refuses
+the key.
+
+**Running the relay.** Only for whoever publishes the apps:
+
+```
+docker compose --profile relay up -d push-relay
+```
+
+It needs `RELAY_SECRET` (32 characters or more; keys are signed with it, so changing it
+invalidates every key handed out) and, per platform, credentials mounted read-only from
+`RELAY_CREDENTIALS_DIR` at `/credentials`:
+
+- **APNs:** `APNS_KEY_FILE` (the `.p8` auth key from the Apple Developer account),
+  `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_TOPIC` (the app's bundle id). Use
+  `APNS_ENDPOINT=https://api.sandbox.push.apple.com` for development builds.
+- **FCM:** `FCM_SERVICE_ACCOUNT_FILE`, a service-account JSON of the Firebase project with
+  the *Firebase Cloud Messaging API* on.
+
+A platform without credentials answers `503`, so the relay can start with one of the two.
+A key for an instance is printed by
+
+```
+docker compose --profile relay run --rm push-relay issue-key
+```
+
+and is `<server id>.<HMAC>`: the relay keeps no list of instances. To cut one off, add its
+server id (the part before the dot) to `RELAY_REVOKED_SERVERS`, comma-separated, and
+restart. `RELAY_PUSHES_PER_MINUTE` (600) caps one instance; past it the relay answers `429`
+and the instance drops that push. The log has one line per push with the server, platform,
+kind and outcome, never a token or a payload. Put it behind TLS like the rest; it serves
+`POST /v1/push` and `/livez` on `:3100`.
+
 ## Importing a Slack export
 
 Slack gives you a ZIP. **The ordinary way is the app**: as a workspace admin, *Workspace settings
@@ -1818,7 +1865,8 @@ on `:3004`). At minimum, alert on:
 Useful series exposed today: `http_requests_total`,
 `http_request_duration_seconds` (api); `realtime_ws_connections`,
 `realtime_consumer_heartbeat_age_seconds`, `realtime_events_total` (realtime);
-`file_text_backlog`, `file_text_extraction_total` (worker, on `:3005`). A
+`file_text_backlog`, `file_text_extraction_total`, `phone_push_sent_total`,
+`phone_push_failed_total`, `phone_push_devices_pruned_total` (worker, on `:3005`). A
 `file_text_backlog` that stops falling while files are being posted means the
 extractor is stuck.
 A rising `realtime_consumer_heartbeat_age_seconds` is the early signal that
