@@ -10,6 +10,7 @@ import { ListGrid } from './ListGrid';
 import { ColumnDialog } from './ColumnDialog';
 import { ViewControls } from './ViewControls';
 import { ChannelListsMenu } from './ChannelListsMenu';
+import { NewListModal } from './NewListModal';
 import { peopleFrom } from './people';
 import type { ColumnActions } from './ColumnMenu';
 import type { ListColumn, ListDetail, ListItem } from './listModel';
@@ -157,6 +158,16 @@ const S = {
     cancel: 'Cancel',
     channelMenu: ['Lists', 'No lists in this channel yet.', 'New list'],
     newList: ['New list', 'Title', 'Start from', 'Create list', "Couldn't create the list"],
+    templates: [
+      ['Blank', 'One text column; add the rest as you go.'],
+      ['Project tracker', 'Tasks with a status, an owner and a due date.'],
+      ['Bug intake', 'Reports with a severity, an assignee and a link.'],
+      ['On-call rota', 'Who is primary and secondary, week by week.'],
+    ],
+    untitledList: 'Untitled list',
+    blankColumns: ['Title'],
+    projectColumns: ['Task', 'Status', 'Owner', 'Due', 'Priority'],
+    projectStatus: ['Not started', 'In progress', 'Blocked', 'Done'],
     loading: 'List',
     missing: "This list doesn't exist, or you can't see it.",
     main: `List ${HOSTILE}`,
@@ -289,6 +300,16 @@ const S = {
     cancel: 'キャンセル',
     channelMenu: ['リスト', 'このチャンネルにはまだリストがありません。', '新しいリスト'],
     newList: ['新しいリスト', 'タイトル', 'ひな形', 'リストを作成', 'リストを作成できませんでした'],
+    templates: [
+      ['空のリスト', 'テキストの列 1 つから始めて、必要に応じて足していきます。'],
+      ['プロジェクト管理', '状況、担当者、期限つきのタスク。'],
+      ['不具合の受付', '重要度、担当者、リンクつきの報告。'],
+      ['当番表', '週ごとの正と副の当番。'],
+    ],
+    untitledList: '無題のリスト',
+    blankColumns: ['タイトル'],
+    projectColumns: ['タスク', '状況', '担当者', '期限', '優先度'],
+    projectStatus: ['未着手', '進行中', '停滞中', '完了'],
     loading: 'リスト',
     missing: 'このリストは存在しないか、表示する権限がありません。',
     main: `リスト ${HOSTILE}`,
@@ -481,6 +502,38 @@ describe.each(['en', 'ja'] as const)('lists in %s', (language) => {
     expect(await within(dialog).findByText(failed)).toBeInTheDocument();
   });
 
+  it('offers each template and creates the list with its columns in the language in use', () => {
+    render(<NewListModal workspaceId="ws-1" channelId="ch-1" onCreated={vi.fn()} onClose={vi.fn()} />);
+    const dialog = screen.getByTestId('new-list-dialog');
+    for (const [label, description] of s.templates) {
+      expect(within(dialog).getByRole('radio', { name: label })).toHaveAccessibleDescription(description);
+    }
+    const title = within(dialog).getByLabelText(s.newList[1]);
+    expect(title).toHaveAttribute('placeholder', s.untitledList);
+
+    fireEvent.click(screen.getByTestId('new-list-submit'));
+    expect(hooks.createList).toHaveBeenLastCalledWith(
+      { title: s.untitledList, channel_id: 'ch-1', columns: [{ name: s.blankColumns[0], kind: 'text' }] },
+      expect.anything(),
+    );
+
+    fireEvent.click(within(dialog).getByRole('radio', { name: s.templates[1][0] }));
+    expect(title).toHaveAttribute('placeholder', s.templates[1][0]);
+    fireEvent.click(screen.getByTestId('new-list-submit'));
+    const [project] = hooks.createList.mock.lastCall!;
+    expect(project.title).toBe(s.templates[1][0]);
+    expect(project.columns.map((c: { name: string }) => c.name)).toEqual(s.projectColumns);
+    expect(project.columns[1].options.choices.map((c: { label: string }) => c.label)).toEqual(
+      s.projectStatus,
+    );
+
+    fireEvent.change(title, { target: { value: HOSTILE } });
+    fireEvent.click(screen.getByTestId('new-list-submit'));
+    expect(hooks.createList.mock.lastCall![0].title).toBe(HOSTILE);
+    expect(title).toHaveValue(HOSTILE);
+    noInjectedMarkup();
+  });
+
   it('says while a list loads, and when it cannot be seen', () => {
     hooks.detail = { data: undefined, isLoading: true, isError: false };
     const { unmount } = render(
@@ -650,6 +703,29 @@ describe.each(['en', 'ja'] as const)('lists in %s', (language) => {
     fireEvent.click(screen.getByRole('button', { name: s.viewActions }));
     fireEvent.click(screen.getByTestId('list-view-rename'));
     expect(screen.getByLabelText(s.viewName)).toHaveValue(HOSTILE);
+    noInjectedMarkup();
+  });
+
+  it('names a view it adds in the language in use', () => {
+    hooks.detail = {
+      data: detailOf([view('v-1', HOSTILE), view('v-2', s.table)]),
+      isLoading: false,
+      isError: false,
+    };
+    hooks.items = { data: [], isLoading: false };
+    renderList();
+    fireEvent.click(screen.getByRole('button', { name: s.addView }));
+    fireEvent.click(screen.getByTestId('list-view-add-table'));
+    expect(hooks.mutate).toHaveBeenLastCalledWith(
+      expect.objectContaining({ name: `${s.table} 2`, kind: 'table' }),
+      expect.anything(),
+    );
+    fireEvent.click(screen.getByRole('button', { name: s.addView }));
+    fireEvent.click(screen.getByTestId('list-view-add-board'));
+    expect(hooks.mutate).toHaveBeenLastCalledWith(
+      expect.objectContaining({ name: s.board, kind: 'board' }),
+      expect.anything(),
+    );
     noInjectedMarkup();
   });
 

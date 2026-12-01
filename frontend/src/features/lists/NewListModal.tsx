@@ -5,7 +5,7 @@ import { Button } from '@/shared/components/Button/Button';
 import { TextInput } from '@/shared/components/Form/TextInput';
 import { RadioCards } from '@/shared/components/Form/RadioCards';
 import { toUserMessage } from '@/lib/errors';
-import { LIST_TEMPLATES, type TemplateId } from './templates';
+import { listTemplate, listTemplates, type TemplateId } from './templates';
 import { useCreateList } from './useLists';
 import type { ListDetail } from './listModel';
 
@@ -25,13 +25,14 @@ export function NewListModal({ workspaceId, channelId, instanceUrl, onCreated, o
   const [title, setTitle] = useState('');
   const [error, setError] = useState<string | null>(null);
   const create = useCreateList(workspaceId, instanceUrl);
-  const chosen = LIST_TEMPLATES.find((option) => option.id === template) ?? LIST_TEMPLATES[0];
+  const chosen = listTemplate(template);
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     setError(null);
+    const picked = listTemplate(template);
     create.mutate(
-      { title: title.trim() || chosen.title, channel_id: channelId, columns: chosen.columns },
+      { title: title.trim() || picked.title, channel_id: channelId, columns: picked.columns },
       {
         onSuccess: (detail) => {
           onCreated(detail);
@@ -71,7 +72,7 @@ export function NewListModal({ workspaceId, channelId, instanceUrl, onCreated, o
           label={t('newList.startFrom')}
           value={template}
           onChange={setTemplate}
-          options={LIST_TEMPLATES.map((option) => ({
+          options={listTemplates().map((option) => ({
             value: option.id,
             label: option.label,
             description: option.description,

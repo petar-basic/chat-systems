@@ -164,6 +164,21 @@ describe('presets and drafts', () => {
     expect(nextViewName([view('Table')], 'board')).toBe('Board');
     expect(nextViewName([view('Table'), view('Table 2')], 'table')).toBe('Table 3');
   });
+
+  it('names a new view in the language in use', async () => {
+    const view = (name: string) => ({ name }) as SavedView;
+    const hostile = '<img src=x onerror="alert(1)"> {{name}}';
+    await i18n.changeLanguage('ja');
+    try {
+      expect(nextViewName([view('Table'), view(hostile)], 'table')).toBe('表');
+      expect(nextViewName([view('表'), view('表 2')], 'table')).toBe('表 3');
+      expect(nextViewName([view('Board')], 'board')).toBe('ボード');
+      expect(nextViewName([view('ボード')], 'board')).toBe('ボード 2');
+    } finally {
+      await i18n.changeLanguage('en');
+    }
+    expect(nextViewName([view(hostile)], 'board')).toBe('Board');
+  });
 });
 
 describe.each([
