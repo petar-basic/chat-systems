@@ -248,7 +248,7 @@ export const sameRule = (a: FilterRule, b: FilterRule) =>
   JSON.stringify(a.value ?? null) === JSON.stringify(b.value ?? null);
 
 export function nextViewName(views: SavedView[], kind: ViewKind): string {
-  const base = kind === 'board' ? 'Board' : 'Table';
+  const base = kind === 'board' ? i18n.t('lists:views.board') : i18n.t('lists:views.table');
   const taken = new Set(views.map((view) => view.name));
   if (!taken.has(base)) return base;
   let n = 2;
