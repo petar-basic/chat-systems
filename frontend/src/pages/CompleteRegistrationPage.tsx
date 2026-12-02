@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, type FormEvent } from 'react';
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 import { Spinner } from '@/shared/components/Spinner/Spinner';
 import { Button } from '@/shared/components/Button/Button';
 import { TextInput } from '@/shared/components/Form/TextInput';
@@ -12,7 +12,6 @@ import { instanceManager } from '@/lib/instances';
 import { QUERY_KEYS, PENDING_INVITE_KEY } from '@/shared/constants';
 import { SsoInviteButton } from '@/features/instance/SsoInviteButton';
 import type { components } from '@/api/schema';
-import { Trans } from '@/shared/components/Trans/Trans';
 
 type InviteInfo = components['schemas']['InvitePreview'];
 

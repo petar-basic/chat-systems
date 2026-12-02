@@ -1,6 +1,5 @@
 import { useState, useCallback, useRef, useEffect, type ReactNode } from 'react';
-import { useTranslation } from 'react-i18next';
-import { Trans } from '@/shared/components/Trans/Trans';
+import { Trans, useTranslation } from 'react-i18next';
 import { Spinner } from '@/shared/components/Spinner/Spinner';
 import { PanelHeader } from '@/shared/components/PanelHeader/PanelHeader';
 import { toUserMessage } from '@/lib/errors';
