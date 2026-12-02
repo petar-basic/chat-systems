@@ -52,12 +52,9 @@ pub fn access_token(
             can_publish_data: false,
         },
     };
-    let token = jsonwebtoken::encode(
-        &Header::new(Algorithm::HS256),
-        &claims,
-        &EncodingKey::from_secret(config.livekit_api_secret.as_bytes()),
-    )
-    .map_err(|e| AppError::Internal(format!("Could not sign the SFU token: {e}")))?;
+    let token = EncodingKey::from_secret(config.livekit_api_secret.as_bytes())
+        .and_then(|key| jsonwebtoken::encode(&Header::new(Algorithm::HS256), &claims, &key))
+        .map_err(|e| AppError::Internal(format!("Could not sign the SFU token: {e}")))?;
     Ok((token, expires_at))
 }
 
@@ -85,7 +82,7 @@ mod tests {
         validation.set_issuer(&["APIkey"]);
         let claims = jsonwebtoken::decode::<serde_json::Value>(
             &token,
-            &DecodingKey::from_secret("s".repeat(32).as_bytes()),
+            &DecodingKey::from_secret("s".repeat(32).as_bytes()).expect("key"),
             &validation,
         )
         .expect("signed with the API secret")

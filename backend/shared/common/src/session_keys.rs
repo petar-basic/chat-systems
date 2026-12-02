@@ -252,7 +252,7 @@ mod tests {
         let hs = jsonwebtoken::encode(
             &header,
             &claims(),
-            &EncodingKey::from_secret(b"a-shared-secret-of-thirty-two-bytes"),
+            &EncodingKey::from_secret(b"a-shared-secret-of-thirty-two-bytes").expect("key"),
         )
         .expect("encode");
         assert!(keys(A).verifying().decode::<Claims>(&hs).is_err());
