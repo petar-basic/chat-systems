@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { render } from '@testing-library/react';
 import i18n from '@/lib/i18n';
-import { Trans } from './Trans';
+import { Trans } from 'react-i18next';
 
 const HOSTILE = [
   '<img src=x onerror="alert(1)">',

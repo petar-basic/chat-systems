@@ -1,7 +1,6 @@
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 import { Download, Share, X } from 'lucide-react';
 import { Button } from '@/shared/components/Button/Button';
-import { Trans } from '@/shared/components/Trans/Trans';
 import { usePwaInstall } from '@/stores/pwaInstall';
 
 export default function InstallAppBanner() {

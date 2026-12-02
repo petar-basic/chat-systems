@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { useTranslation } from 'react-i18next';
-import { Trans } from '@/shared/components/Trans/Trans';
+import { Trans, useTranslation } from 'react-i18next';
 import { ConfirmDialog } from '@/shared/components/ConfirmDialog/ConfirmDialog';
 import { TextInput } from '@/shared/components/Form/TextInput';
 

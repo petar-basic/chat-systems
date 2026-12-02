@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 import {
   Bell,
   CalendarDays,
@@ -12,7 +12,6 @@ import {
   UserRound,
 } from 'lucide-react';
 import { SectionedModal, type ModalSection } from '@/shared/components/Modal/SectionedModal';
-import { Trans } from '@/shared/components/Trans/Trans';
 import {
   PushNotificationsPanel,
   DesktopNotificationsPanel,

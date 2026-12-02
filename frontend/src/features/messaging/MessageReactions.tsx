@@ -1,10 +1,9 @@
 import { HoverCard } from '@/shared/components/Popover/HoverCard';
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 import { ReactionEmoji } from '@/shared/components/ReactionEmoji';
 import type { Message } from '@/stores/workspace';
 import { useUserCache } from '@/stores/users';
 import { displayNameOf } from '@/lib/userHelpers';
-import { Trans } from '@/shared/components/Trans/Trans';
 import { joinReactors, reactorNames, type ReactionGroup } from './reactionSummary';
 
 function groupReactions(message: Message, currentUserId: string): ReactionGroup[] {
