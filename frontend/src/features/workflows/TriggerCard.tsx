@@ -178,7 +178,12 @@ function ScheduleFields({
   readOnly: boolean;
   onChange: (trigger: Trigger) => void;
 }) {
-  const repeat = repeatOf(trigger.days);
+  const [choosingDays, setChoosingDays] = useState(() => repeatOf(trigger.days) === 'custom');
+  const repeat: Repeat = choosingDays ? 'custom' : repeatOf(trigger.days);
+  const chooseRepeat = (next: Repeat) => {
+    setChoosingDays(next === 'custom');
+    onChange({ ...trigger, days: daysFor(next, trigger.days) });
+  };
   return (
     <>
       <div className="grid gap-4 sm:grid-cols-3">
@@ -186,7 +191,7 @@ function ScheduleFields({
           label="Repeats"
           value={repeat}
           disabled={readOnly}
-          onChange={(e) => onChange({ ...trigger, days: daysFor(e.target.value as Repeat, trigger.days) })}
+          onChange={(e) => chooseRepeat(e.target.value as Repeat)}
           dataQa="workflow-schedule-repeat"
         >
           <option value="daily">Every day</option>
