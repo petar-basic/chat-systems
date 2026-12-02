@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { History, PenLine, Plus, Power, Trash2, UserCheck } from 'lucide-react';
 import { Modal } from '@/shared/components/Modal/Modal';
 import { Button } from '@/shared/components/Button/Button';
@@ -50,6 +51,7 @@ export function WorkflowEditor({
   canBuild,
   onClose,
 }: Props) {
+  const { t } = useTranslation(['workflows', 'common']);
   const postable = channels.filter(
     (c) => (c.channel_type === 'public' || c.channel_type === 'private') && !c.is_archived,
   );
@@ -105,28 +107,28 @@ export function WorkflowEditor({
 
   const handleSave = (e: FormEvent) => {
     e.preventDefault();
-    void run(save, "Couldn't save the workflow");
+    void run(save, t('editor.failed.save'));
   };
 
   const handleEnable = () =>
     run(async () => {
       if (workflow) setWorkflow(await actions.enable.mutateAsync(workflow.id));
-    }, "Couldn't turn the workflow on");
+    }, t('editor.failed.enable'));
 
   const handleDisable = () =>
     run(async () => {
       if (workflow) setWorkflow(await actions.disable.mutateAsync(workflow.id));
-    }, "Couldn't turn the workflow off");
+    }, t('editor.failed.disable'));
 
   const handleTakeOver = () =>
     run(async () => {
       if (workflow) setWorkflow(await actions.takeOver.mutateAsync(workflow.id));
-    }, "Couldn't take the workflow over");
+    }, t('editor.failed.takeOver'));
 
   const handleRotate = () =>
     run(async () => {
       if (workflow) setWorkflow(await actions.rotate.mutateAsync(workflow.id));
-    }, "Couldn't make a new URL");
+    }, t('editor.failed.rotate'));
 
   const flat = flatten(definition.steps);
   const full = flat.length >= MAX_STEPS;
@@ -135,14 +137,8 @@ export function WorkflowEditor({
 
   return (
     <Modal
-      title={workflow ? workflow.name : 'New workflow'}
-      description={
-        workflow
-          ? workflow.enabled
-            ? 'On: it runs whenever its trigger fires.'
-            : 'Off: it won’t run until you turn it on.'
-          : 'Pick what starts it, then what it does. It runs as soon as you create it.'
-      }
+      title={workflow ? workflow.name : t('new.title')}
+      description={workflow ? (workflow.enabled ? t('editor.on') : t('editor.off')) : t('editor.intro')}
       size="full"
       onClose={onClose}
       onSubmit={readOnly ? undefined : handleSave}
@@ -156,7 +152,7 @@ export function WorkflowEditor({
             onClick={() => setView(view === 'edit' ? 'history' : 'edit')}
             data-qa="workflow-history-toggle"
           >
-            {view === 'edit' ? 'Run history' : 'Back to the workflow'}
+            {view === 'edit' ? t('editor.history') : t('editor.back')}
           </Button>
         )
       }
@@ -169,11 +165,11 @@ export function WorkflowEditor({
             disabled={busy}
             data-qa="workflow-delete"
           >
-            Delete
+            {t('editor.delete')}
           </Button>
         )
       }
-      dismissLabel="Close"
+      dismissLabel={t('common:close')}
       actions={
         <>
           {workflow?.enabled && (
@@ -184,7 +180,7 @@ export function WorkflowEditor({
               disabled={busy}
               data-qa="workflow-disable"
             >
-              Turn off
+              {t('editor.turnOff')}
             </Button>
           )}
           {workflow && !mine && workflow.creator_gone && (
@@ -195,7 +191,7 @@ export function WorkflowEditor({
               disabled={busy}
               data-qa="workflow-take-over"
             >
-              Take over
+              {t('editor.takeOver')}
             </Button>
           )}
           {workflow && !workflow.enabled && !readOnly && (
@@ -206,7 +202,7 @@ export function WorkflowEditor({
               disabled={busy}
               data-qa="workflow-enable"
             >
-              Turn on
+              {t('editor.turnOn')}
             </Button>
           )}
           {!readOnly && (
@@ -217,7 +213,7 @@ export function WorkflowEditor({
               disabled={busy}
               data-qa="workflow-save"
             >
-              {workflow ? 'Save changes' : 'Create workflow'}
+              {workflow ? t('editor.save') : t('editor.create')}
             </Button>
           )}
         </>
@@ -229,17 +225,17 @@ export function WorkflowEditor({
         <div className="space-y-4 py-3">
           <div className="grid gap-4 sm:grid-cols-2">
             <TextInput
-              label="Name"
+              label={t('editor.name')}
               value={name}
               maxLength={NAME_MAX}
               disabled={readOnly}
-              placeholder="Daily standup reminder"
+              placeholder={t('editor.namePlaceholder')}
               onChange={(e) => setName(e.target.value)}
               dataQa="workflow-name"
               data-autofocus
             />
             <TextArea
-              label="Description"
+              label={t('editor.description')}
               optional
               rows={1}
               value={description}
@@ -280,16 +276,16 @@ export function WorkflowEditor({
               }
               data-qa="workflow-step-add"
             >
-              Add a step
+              {t('editor.addStep')}
             </Button>
           )}
           {readOnly && (
             <p className="text-xs text-muted" data-qa="workflow-read-only">
               {mine
-                ? 'Only admins can build workflows in this workspace.'
+                ? t('panel.adminsOnly')
                 : workflow?.creator_gone
-                  ? 'The person who built this workflow left or was suspended. Take it over to change it or turn it back on.'
-                  : 'Only the person who built this workflow can change it.'}
+                  ? t('editor.creatorGone')
+                  : t('editor.notYours')}
             </p>
           )}
           {error && (
@@ -305,9 +301,9 @@ export function WorkflowEditor({
       )}
       {confirmDelete && workflow && (
         <ConfirmDialog
-          title={`Delete ${workflow.name}?`}
-          description="It stops running and its history goes with it."
-          confirmLabel="Delete workflow"
+          title={t('editor.confirmDelete.title', { name: workflow.name })}
+          description={t('editor.confirmDelete.description')}
+          confirmLabel={t('editor.confirmDelete.confirm')}
           onConfirm={async () => {
             await actions.remove.mutateAsync(workflow.id);
             onClose();

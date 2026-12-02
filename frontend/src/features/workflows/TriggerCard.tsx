@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Clock, Plus, RefreshCw, SmilePlus, Trash2, UserPlus, Webhook, Zap } from 'lucide-react';
 import { EmojiPicker } from '@/features/messaging';
 import { ReactionEmoji } from '@/shared/components/ReactionEmoji';
@@ -19,7 +20,9 @@ import {
   repeatOf,
   timezones,
   toggleDay,
+  triggerTypeLabel,
   variableNameError,
+  weekdayLabel,
   type Repeat,
   type Trigger,
 } from './workflowModel';
@@ -51,24 +54,25 @@ export function TriggerCard({
   onRotate,
   rotating,
 }: Props) {
+  const { t } = useTranslation('workflows');
   const Icon = ICONS[trigger.type];
   return (
     <section className="rounded-xl border border-line bg-raised/30 p-4" data-qa="workflow-trigger">
       <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-fg">
         <Icon className="h-4 w-4" />
-        Starts
+        {t('trigger.heading')}
       </h3>
       <div className="space-y-4">
         <Select
-          label="Trigger"
+          label={t('trigger.type')}
           value={trigger.type}
           disabled={readOnly}
           onChange={(e) => onChange(blankTrigger(e.target.value as Trigger['type'], channels[0]?.id))}
           dataQa="workflow-trigger-type"
         >
-          {TRIGGER_TYPES.map(({ type, label }) => (
+          {TRIGGER_TYPES.map((type) => (
             <option key={type} value={type}>
-              {label}
+              {triggerTypeLabel(type)}
             </option>
           ))}
         </Select>
@@ -99,12 +103,6 @@ type Schedule = Extract<Trigger, { type: 'schedule' }>;
 type Hook = Extract<Trigger, { type: 'webhook' }>;
 type ChannelEvent = Extract<Trigger, { type: 'reaction_added' | 'member_joined' | 'shortcut' }>;
 
-const CHANNEL_LABEL: Record<ChannelEvent['type'], string> = {
-  reaction_added: 'In',
-  member_joined: 'Joins',
-  shortcut: 'Shortcut in',
-};
-
 function EventFields({
   trigger,
   channels,
@@ -116,19 +114,20 @@ function EventFields({
   readOnly: boolean;
   onChange: (trigger: Trigger) => void;
 }) {
+  const { t } = useTranslation('workflows');
   const anchor = useRef<HTMLSpanElement>(null);
   const [picking, setPicking] = useState(false);
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       <Select
-        label={CHANNEL_LABEL[trigger.type]}
+        label={t(`trigger.channel.${trigger.type}`)}
         value={trigger.channel_id}
         disabled={readOnly}
         onChange={(e) => onChange({ ...trigger, channel_id: e.target.value })}
         dataQa="workflow-trigger-channel"
       >
         <option value="" disabled>
-          Pick a channel
+          {t('trigger.pickChannel')}
         </option>
         {channels.map((channel) => (
           <option key={channel.id} value={channel.id}>
@@ -137,7 +136,7 @@ function EventFields({
         ))}
       </Select>
       {trigger.type === 'reaction_added' && (
-        <Field label="Emoji">
+        <Field label={t('trigger.emoji')}>
           {(control) => (
             <span ref={anchor} className="inline-block">
               <Button
@@ -151,7 +150,7 @@ function EventFields({
                     <ReactionEmoji emoji={trigger.emoji} />
                   </span>
                 ) : (
-                  'Pick an emoji'
+                  t('trigger.pickEmoji')
                 )}
               </Button>
               {picking && (
@@ -178,6 +177,7 @@ function ScheduleFields({
   readOnly: boolean;
   onChange: (trigger: Trigger) => void;
 }) {
+  const { t } = useTranslation(['workflows', 'notifications']);
   const [choosingDays, setChoosingDays] = useState(() => repeatOf(trigger.days) === 'custom');
   const repeat: Repeat = choosingDays ? 'custom' : repeatOf(trigger.days);
   const chooseRepeat = (next: Repeat) => {
@@ -188,18 +188,18 @@ function ScheduleFields({
     <>
       <div className="grid gap-4 sm:grid-cols-3">
         <Select
-          label="Repeats"
+          label={t('trigger.repeats')}
           value={repeat}
           disabled={readOnly}
           onChange={(e) => chooseRepeat(e.target.value as Repeat)}
           dataQa="workflow-schedule-repeat"
         >
-          <option value="daily">Every day</option>
-          <option value="weekdays">Weekdays</option>
-          <option value="custom">Chosen days</option>
+          <option value="daily">{t('notifications:schedule.everyDay')}</option>
+          <option value="weekdays">{t('notifications:schedule.weekdays')}</option>
+          <option value="custom">{t('trigger.chosenDays')}</option>
         </Select>
         <TextInput
-          label="At"
+          label={t('trigger.at')}
           type="time"
           value={trigger.time}
           disabled={readOnly}
@@ -207,7 +207,7 @@ function ScheduleFields({
           dataQa="workflow-schedule-time"
         />
         <Select
-          label="Timezone"
+          label={t('trigger.timezone')}
           value={trigger.timezone}
           disabled={readOnly}
           onChange={(e) => onChange({ ...trigger, timezone: e.target.value })}
@@ -222,11 +222,11 @@ function ScheduleFields({
       </div>
       {repeat === 'custom' && (
         <fieldset className="flex flex-wrap gap-x-4 gap-y-2" data-qa="workflow-schedule-days">
-          <legend className="sr-only">Days</legend>
-          {WEEKDAYS.map(({ day, label }) => (
+          <legend className="sr-only">{t('trigger.days')}</legend>
+          {WEEKDAYS.map((day) => (
             <Checkbox
               key={day}
-              label={label}
+              label={weekdayLabel(day)}
               checked={trigger.days.includes(day)}
               disabled={readOnly}
               onChange={() => onChange({ ...trigger, days: toggleDay(trigger.days, day) })}
@@ -254,12 +254,13 @@ function WebhookFields({
   onRotate?: () => void;
   rotating?: boolean;
 }) {
+  const { t } = useTranslation('workflows');
   const setVariables = (variables: string[]) => onChange({ ...trigger, variables });
   return (
     <div className="space-y-3">
       {webhookUrl ? (
         <div className="space-y-2">
-          <CopyField label="Webhook URL" value={webhookUrl} valueQa="workflow-webhook-url" />
+          <CopyField label={t('trigger.webhookUrl')} value={webhookUrl} valueQa="workflow-webhook-url" />
           {onRotate && (
             <Button
               size="sm"
@@ -267,23 +268,21 @@ function WebhookFields({
               onClick={onRotate}
               loading={rotating}
               disabled={rotating}
-              data-tooltip="The old URL stops working at once"
+              data-tooltip={t('trigger.newUrlHint')}
               data-qa="workflow-rotate"
             >
-              New URL
+              {t('trigger.newUrl')}
             </Button>
           )}
         </div>
       ) : (
-        <p className="text-xs text-muted">Save the workflow to get its URL.</p>
+        <p className="text-xs text-muted">{t('trigger.saveForUrl')}</p>
       )}
-      <p className="text-xs text-muted">
-        POST a JSON object to it. Each variable below is read from the key with the same name.
-      </p>
+      <p className="text-xs text-muted">{t('trigger.post')}</p>
       {trigger.variables.map((name, index) => (
         <div key={index} className="flex items-start gap-2" data-qa="workflow-variable">
           <TextInput
-            label={`Variable ${index + 1}`}
+            label={t('trigger.variable', { n: index + 1 })}
             labelHidden
             className="flex-1"
             value={name}
@@ -297,7 +296,7 @@ function WebhookFields({
           />
           {!readOnly && (
             <IconButton
-              label={`Remove ${name || `variable ${index + 1}`}`}
+              label={name ? t('trigger.remove', { name }) : t('trigger.removeVariable', { n: index + 1 })}
               icon={<Trash2 className="h-4 w-4" />}
               tone="danger"
               size="md"
@@ -315,7 +314,7 @@ function WebhookFields({
           onClick={() => setVariables([...trigger.variables, ''])}
           data-qa="workflow-variable-add"
         >
-          Add variable
+          {t('trigger.addVariable')}
         </Button>
       )}
     </div>
