@@ -1,0 +1,109 @@
+{
+  "panel": {
+    "title": "Workflows",
+    "new": "New",
+    "empty": "No workflows yet. Post a standup reminder on a schedule, welcome people who join a channel, or turn a webhook call into a message.",
+    "adminsOnly": "Only admins can build workflows in this workspace.",
+    "on": "On",
+    "off": "Off",
+    "lastRun": {
+      "pending": "Queued",
+      "running": "Running",
+      "succeeded": "Last run succeeded",
+      "failed": "Last run failed",
+      "waiting": "Waiting for a form",
+      "expired": "Last run expired"
+    },
+    "builtBy": "Built by {{name}}",
+    "creatorGone": " · no longer here"
+  },
+  "new": {
+    "title": "New workflow",
+    "description": "Start from scratch or from a template you can change before publishing.",
+    "startFrom": "Start from",
+    "continue": "Continue"
+  },
+  "editor": {
+    "on": "On: it runs whenever its trigger fires.",
+    "off": "Off: it won’t run until you turn it on.",
+    "intro": "Pick what starts it, then what it does. It runs as soon as you create it.",
+    "history": "Run history",
+    "back": "Back to the workflow",
+    "delete": "Delete",
+    "turnOff": "Turn off",
+    "takeOver": "Take over",
+    "turnOn": "Turn on",
+    "save": "Save changes",
+    "create": "Create workflow",
+    "name": "Name",
+    "namePlaceholder": "Daily standup reminder",
+    "description": "Description",
+    "addStep": "Add a step",
+    "notYours": "Only the person who built this workflow can change it.",
+    "creatorGone": "The person who built this workflow left or was suspended. Take it over to change it or turn it back on.",
+    "confirmDelete": {
+      "title": "Delete {{name}}?",
+      "description": "It stops running and its history goes with it.",
+      "confirm": "Delete workflow"
+    },
+    "failed": {
+      "save": "Couldn't save the workflow",
+      "enable": "Couldn't turn the workflow on",
+      "disable": "Couldn't turn the workflow off",
+      "takeOver": "Couldn't take the workflow over",
+      "rotate": "Couldn't make a new URL"
+    }
+  },
+  "trigger": {
+    "heading": "Starts",
+    "type": "Trigger",
+    "types": {
+      "schedule": "On a schedule",
+      "webhook": "When a webhook is called",
+      "reaction_added": "When a reaction is added",
+      "member_joined": "When someone joins a channel",
+      "shortcut": "From a shortcut in a channel"
+    },
+    "channel": {
+      "reaction_added": "In",
+      "member_joined": "Joins",
+      "shortcut": "Shortcut in"
+    },
+    "pickChannel": "Pick a channel",
+    "emoji": "Emoji",
+    "pickEmoji": "Pick an emoji",
+    "repeats": "Repeats",
+    "chosenDays": "Chosen days",
+    "at": "At",
+    "timezone": "Timezone",
+    "days": "Days",
+    "webhookUrl": "Webhook URL",
+    "newUrl": "New URL",
+    "newUrlHint": "The old URL stops working at once",
+    "saveForUrl": "Save the workflow to get its URL.",
+    "post": "POST a JSON object to it. Each variable below is read from the key with the same name.",
+    "variable": "Variable {{n}}",
+    "remove": "Remove {{name}}",
+    "removeVariable": "Remove variable {{n}}",
+    "addVariable": "Add variable",
+    "variableName": {
+      "pattern": "Lowercase letters, digits and _, starting with a letter",
+      "tooLong": "At most {{max}} characters"
+    }
+  },
+  "summary": {
+    "webhook": "Webhook",
+    "shortcut": "Shortcut in {{where}}",
+    "shortcutAnywhere": "Shortcut in a channel",
+    "reaction": "When {{emoji}} is added in {{where}}",
+    "reactionAnywhere": "When {{emoji}} is added in a channel",
+    "joined": "When someone joins {{where}}",
+    "joinedAnywhere": "When someone joins a channel",
+    "schedule": "{{when}} at {{time}}",
+    "daySeparator": ", "
+  },
+  "shortcut": {
+    "started": "Started “{{name}}”",
+    "failed": "Couldn't start “{{name}}”"
+  }
+}
