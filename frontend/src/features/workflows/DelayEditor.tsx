@@ -1,12 +1,9 @@
+import { useTranslation } from 'react-i18next';
 import { Select } from '@/shared/components/Form/Select';
 import { TextInput } from '@/shared/components/Form/TextInput';
 import { MAX_DELAY_DAYS, blankWait, timezones, type DelayStep, type DelayUnit } from './workflowModel';
 
-const UNITS: { unit: DelayUnit; label: string }[] = [
-  { unit: 'minutes', label: 'Minutes' },
-  { unit: 'hours', label: 'Hours' },
-  { unit: 'days', label: 'Days' },
-];
+const UNITS: DelayUnit[] = ['minutes', 'hours', 'days'];
 
 interface Props {
   step: DelayStep;
@@ -15,26 +12,27 @@ interface Props {
 }
 
 export function DelayEditor({ step, readOnly, onChange }: Props) {
+  const { t } = useTranslation('workflows');
   const wait = step.wait;
   return (
     <div className="space-y-3">
       <Select
-        label="Wait"
+        label={t('steps.delay.wait')}
         value={wait.kind}
         disabled={readOnly}
         onChange={(e) => onChange({ ...step, wait: blankWait(e.target.value as typeof wait.kind) })}
         dataQa="workflow-delay-kind"
       >
-        <option value="for">For a while</option>
-        <option value="until">Until a date and time</option>
+        <option value="for">{t('steps.delay.for')}</option>
+        <option value="until">{t('steps.delay.until')}</option>
       </Select>
       {wait.kind === 'for' ? (
         <div className="grid gap-4 sm:grid-cols-2">
           <TextInput
-            label="How long"
+            label={t('steps.delay.howLong')}
             type="number"
             min={1}
-            hint={`At most ${MAX_DELAY_DAYS} days.`}
+            hint={t('steps.delay.atMost', { max: MAX_DELAY_DAYS })}
             value={wait.amount || ''}
             disabled={readOnly}
             onChange={(e) =>
@@ -46,15 +44,15 @@ export function DelayEditor({ step, readOnly, onChange }: Props) {
             dataQa="workflow-delay-amount"
           />
           <Select
-            label="Unit"
+            label={t('steps.delay.unit')}
             value={wait.unit}
             disabled={readOnly}
             onChange={(e) => onChange({ ...step, wait: { ...wait, unit: e.target.value as DelayUnit } })}
             dataQa="workflow-delay-unit"
           >
-            {UNITS.map(({ unit, label }) => (
+            {UNITS.map((unit) => (
               <option key={unit} value={unit}>
-                {label}
+                {t(`steps.delay.units.${unit}`)}
               </option>
             ))}
           </Select>
@@ -62,7 +60,7 @@ export function DelayEditor({ step, readOnly, onChange }: Props) {
       ) : (
         <div className="grid gap-4 sm:grid-cols-3">
           <TextInput
-            label="Date"
+            label={t('steps.delay.date')}
             type="date"
             value={wait.date}
             disabled={readOnly}
@@ -70,7 +68,7 @@ export function DelayEditor({ step, readOnly, onChange }: Props) {
             dataQa="workflow-delay-date"
           />
           <TextInput
-            label="Time"
+            label={t('steps.delay.time')}
             type="time"
             value={wait.time}
             disabled={readOnly}
@@ -78,7 +76,7 @@ export function DelayEditor({ step, readOnly, onChange }: Props) {
             dataQa="workflow-delay-time"
           />
           <Select
-            label="Timezone"
+            label={t('trigger.timezone')}
             value={wait.timezone}
             disabled={readOnly}
             onChange={(e) => onChange({ ...step, wait: { ...wait, timezone: e.target.value } })}
