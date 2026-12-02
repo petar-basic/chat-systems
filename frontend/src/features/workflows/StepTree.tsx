@@ -1,4 +1,5 @@
 import { Plus } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { Button } from '@/shared/components/Button/Button';
 import type { Channel, WorkspaceMember } from '@/stores/workspace';
 import { StepCard } from './StepCard';
@@ -31,9 +32,10 @@ export interface TreeProps {
 }
 
 export function StepTree({ lane, ...props }: TreeProps & { lane: Lane | null }) {
+  const { t } = useTranslation('workflows');
   const nodes = inLane(props.flat, lane);
   return (
-    <ol className="space-y-3" aria-label={lane ? 'Steps on this path' : 'Steps'}>
+    <ol className="space-y-3" aria-label={lane ? t('steps.tree.lane') : t('steps.tree.steps')}>
       {nodes.map((node) => (
         <li key={node.position}>
           <StepCard
@@ -64,19 +66,24 @@ export function StepTree({ lane, ...props }: TreeProps & { lane: Lane | null }) 
 }
 
 function BranchLane({ lane, ...props }: TreeProps & { lane: Lane }) {
+  const { t } = useTranslation('workflows');
   const [branch, matched] = lane;
-  const title = matched ? 'If it matches' : 'Otherwise';
+  const title = matched ? t('steps.tree.then') : t('steps.tree.otherwise');
   const empty = inLane(props.flat, lane).length === 0;
   return (
     <section
       className="space-y-3 border-l-2 border-accent/40 pl-4"
-      aria-label={`Step ${branch + 1}: ${title.toLowerCase()}`}
+      aria-label={
+        matched
+          ? t('steps.tree.thenLabel', { n: branch + 1 })
+          : t('steps.tree.otherwiseLabel', { n: branch + 1 })
+      }
       data-qa="workflow-lane"
       data-lane={matched ? 'then' : 'otherwise'}
     >
       <h4 className="text-xs font-semibold uppercase tracking-wide text-muted">{title}</h4>
       {empty ? (
-        <p className="text-xs text-muted">No steps: the run goes straight on.</p>
+        <p className="text-xs text-muted">{t('steps.tree.empty')}</p>
       ) : (
         <StepTree {...props} lane={lane} />
       )}
@@ -92,7 +99,7 @@ function BranchLane({ lane, ...props }: TreeProps & { lane: Lane }) {
           }
           data-qa="workflow-lane-add"
         >
-          Add a step
+          {t('editor.addStep')}
         </Button>
       )}
     </section>

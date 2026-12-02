@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach } from 'vitest';
 import i18n from '@/lib/i18n';
 import type { ListColumn } from '@/features/lists/listModel';
 import {
@@ -27,6 +27,7 @@ import {
   moveStep,
   repeatOf,
   toggleDay,
+  stepLabel,
   triggerPerson,
   triggerSummary,
   triggerTypeLabel,
@@ -41,9 +42,11 @@ import {
   appStepProblem,
   branchVariables,
   typedVariables,
+  type AppStep,
   type Definition,
   type FormStep,
   type Step,
+  type StepParamKind,
   type StepProvider,
   type Weekday,
 } from './workflowModel';
@@ -647,5 +650,234 @@ describe.each([
     expect(variableNameError(HOSTILE)).toBe(expected.pattern);
     expect(variableNameError('a'.repeat(41))).toBe(expected.tooLong);
     expect(variableNameError('a'.repeat(40))).toBeNull();
+  });
+});
+
+const STEP_TYPES: Step['type'][] = [
+  'send_message',
+  'send_dm',
+  'form',
+  'add_list_item',
+  'update_list_item',
+  'branch',
+  'delay',
+  'add_reaction',
+  'reply_in_thread',
+  'create_channel',
+  'add_to_channel',
+  'set_topic',
+  'archive_channel',
+  'app_step',
+];
+
+describe.each([
+  [
+    'en',
+    {
+      labels: [
+        'Send a message',
+        'Send a DM',
+        'Collect a form',
+        'Add a list item',
+        'Update the list item',
+        'Branch',
+        'Wait',
+        'Add a reaction',
+        'Reply in the thread',
+        'Create a channel',
+        'Add people to a channel',
+        'Set a channel topic',
+        'Archive a channel',
+        'Run a step from an app',
+      ],
+      people: ['The person who reacted', 'The person who joined', 'The person who ran it'],
+      reacted: ['Person who reacted', 'Channel', 'Message they reacted to', 'Link to that message'],
+      joined: ['Person who joined', 'Channel'],
+      ran: ['Person who ran it', 'Channel'],
+      earlier: [
+        `Answer: ${HOSTILE}`,
+        'Answer: plain',
+        'Step 3: the new channel',
+        'Step 3: link to the new channel',
+        'Step 4: link to the reply',
+        `Step 5: ${HOSTILE}`,
+      ],
+      triggerChannel: 'Pick the channel it listens to',
+      channel: 'Step 1: pick a channel',
+      person: 'Step 1: pick a person',
+      list: 'Step 1: pick a list',
+      branchValue: 'Step 1: pick what the branch tests',
+      branchSteps: 'Step 1: add a step to one of its branches',
+      emoji: 'Step 1: pick an emoji',
+      invitees: 'Step 1: pick who to add',
+      appStep: 'Step 1: pick the app step to run',
+      fillIn: `Step 1: fill in “${HOSTILE}”`,
+      needs: {
+        number: `Step 1: “${HOSTILE}” needs a number`,
+        boolean: `Step 1: “${HOSTILE}” needs true or false`,
+        person: `Step 1: “${HOSTILE}” needs a person`,
+        channel: `Step 1: “${HOSTILE}” needs a channel`,
+        date: `Step 1: “${HOSTILE}” needs a date`,
+      },
+    },
+  ],
+  [
+    'ja',
+    {
+      labels: [
+        'メッセージを送信',
+        'ダイレクトメッセージを送信',
+        'フォームで回答を集める',
+        'リストにアイテムを追加',
+        'リストのアイテムを更新',
+        '分岐',
+        '待機',
+        'リアクションを付ける',
+        'スレッドで返信',
+        'チャンネルを作成',
+        'チャンネルにメンバーを追加',
+        'チャンネルのトピックを設定',
+        'チャンネルをアーカイブ',
+        'アプリのステップを実行',
+      ],
+      people: ['リアクションした人', '参加した人', '実行した人'],
+      reacted: [
+        'リアクションした人',
+        'チャンネル',
+        'リアクションが付いたメッセージ',
+        'そのメッセージへのリンク',
+      ],
+      joined: ['参加した人', 'チャンネル'],
+      ran: ['実行した人', 'チャンネル'],
+      earlier: [
+        `回答: ${HOSTILE}`,
+        '回答: plain',
+        'ステップ 3: 作成したチャンネル',
+        'ステップ 3: 作成したチャンネルへのリンク',
+        'ステップ 4: 返信へのリンク',
+        `ステップ 5: ${HOSTILE}`,
+      ],
+      triggerChannel: 'トリガーのチャンネルを選んでください',
+      channel: 'ステップ 1: チャンネルを選んでください',
+      person: 'ステップ 1: メンバーを選んでください',
+      list: 'ステップ 1: リストを選んでください',
+      branchValue: 'ステップ 1: 分岐で調べる値を選んでください',
+      branchSteps: 'ステップ 1: どちらかの分岐にステップを追加してください',
+      emoji: 'ステップ 1: 絵文字を選んでください',
+      invitees: 'ステップ 1: 追加するメンバーを選んでください',
+      appStep: 'ステップ 1: 実行するアプリのステップを選んでください',
+      fillIn: `ステップ 1: 「${HOSTILE}」を入力してください`,
+      needs: {
+        number: `ステップ 1: 「${HOSTILE}」には数値を指定してください`,
+        boolean: `ステップ 1: 「${HOSTILE}」には true か false を指定してください`,
+        person: `ステップ 1: 「${HOSTILE}」にはメンバーを指定してください`,
+        channel: `ステップ 1: 「${HOSTILE}」にはチャンネルを指定してください`,
+        date: `ステップ 1: 「${HOSTILE}」には日付を指定してください`,
+      },
+    },
+  ],
+] as const)('step words in %s', (language, expected) => {
+  beforeEach(async () => {
+    await i18n.changeLanguage(language);
+  });
+
+  afterEach(async () => {
+    await i18n.changeLanguage('en');
+  });
+
+  const trigger = { type: 'shortcut' as const, channel_id: 'c' };
+  const problem = (step: Step) => unpicked({ trigger, steps: [step] });
+  const appStepWith = (kind: StepParamKind, value: string, required = false): AppStep => ({
+    type: 'app_step',
+    app_id: 'app-1',
+    callback_id: 'run',
+    title: 'Run',
+    inputs: [{ name: 'x', title: HOSTILE, kind, required }],
+    outputs: [],
+    values: { x: value },
+  });
+
+  it('names each kind of step, and keeps an app step’s own title', () => {
+    expect(STEP_TYPES.map((type) => stepLabel(blankStep(type)))).toEqual(expected.labels);
+    expect(stepLabel({ ...appStepWith('text', ''), title: HOSTILE })).toBe(HOSTILE);
+  });
+
+  it('names the person who set the run off', () => {
+    expect(
+      (['reaction_added', 'member_joined', 'shortcut'] as const).map((type) =>
+        triggerPerson({ type, channel_id: 'c', emoji: '🚨' }),
+      ),
+    ).toEqual(expected.people);
+    expect(triggerPerson({ type: 'webhook', variables: [] })).toBeNull();
+    expect(triggerPerson({ type: 'schedule', days: ['mon'], time: '09:00', timezone: 'UTC' })).toBeNull();
+  });
+
+  it('names what each trigger hands to the steps', () => {
+    const labels = (t: Parameters<typeof variablesOf>[0]) => variablesOf(t).map((v) => v.label);
+    expect(labels({ type: 'reaction_added', channel_id: 'c', emoji: '🚨' })).toEqual(expected.reacted);
+    expect(labels({ type: 'member_joined', channel_id: 'c' })).toEqual(expected.joined);
+    expect(labels(trigger)).toEqual(expected.ran);
+    expect(labels({ type: 'webhook', variables: [HOSTILE] })).toEqual([HOSTILE]);
+  });
+
+  it('names what earlier steps hand on, with answers and app outputs as they were typed', () => {
+    const definition: Definition = {
+      trigger,
+      steps: [
+        {
+          type: 'form',
+          to: { kind: 'trigger_user' },
+          title: 'Intake',
+          fields: [{ name: 'who', label: HOSTILE, kind: 'short_text', options: [], required: true }],
+        },
+        {
+          type: 'form',
+          to: { kind: 'trigger_user' },
+          title: 'More',
+          fields: [{ name: 'plain', label: '', kind: 'short_text', options: [], required: true }],
+        },
+        { type: 'create_channel', name: 'x', private: false },
+        { type: 'reply_in_thread', text: 'x' },
+        {
+          type: 'app_step',
+          app_id: 'app-1',
+          callback_id: 'run',
+          title: 'Run',
+          inputs: [],
+          outputs: [{ name: 'out', title: HOSTILE, kind: 'text', required: true }],
+          values: {},
+        },
+        { type: 'send_message', channel_id: 'c', text: '' },
+      ],
+    };
+    expect(
+      stepVariables(definition, 5)
+        .slice(2)
+        .map((v) => v.label),
+    ).toEqual(expected.earlier);
+  });
+
+  it('says what is missing before the workflow can be saved', () => {
+    expect(unpicked({ trigger: { ...trigger, channel_id: '' }, steps: [] })).toBe(expected.triggerChannel);
+    expect(problem({ type: 'send_message', channel_id: '', text: '' })).toBe(expected.channel);
+    expect(problem(blankStep('send_dm'))).toBe(expected.person);
+    expect(problem(blankStep('form'))).toBe(expected.person);
+    expect(problem(blankStep('add_list_item'))).toBe(expected.list);
+    expect(problem(blankStep('branch'))).toBe(expected.branchValue);
+    expect(
+      problem({ ...(blankStep('branch') as Extract<Step, { type: 'branch' }>), value: 'trigger.user' }),
+    ).toBe(expected.branchSteps);
+    expect(problem(blankStep('add_reaction'))).toBe(expected.emoji);
+    expect(problem(blankStep('archive_channel'))).toBe(expected.channel);
+    expect(problem(blankStep('add_to_channel', '', 0, { kind: 'trigger_channel' }))).toBe(expected.invitees);
+    expect(problem(blankStep('app_step'))).toBe(expected.appStep);
+  });
+
+  it('names an app step’s input as the app titled it', () => {
+    expect(problem(appStepWith('text', ' ', true))).toBe(expected.fillIn);
+    for (const kind of ['number', 'boolean', 'person', 'channel', 'date'] as const) {
+      expect(problem(appStepWith(kind, 'nope'))).toBe(expected.needs[kind]);
+    }
+    expect(problem(appStepWith('text', 'anything'))).toBeNull();
   });
 });

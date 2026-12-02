@@ -104,5 +104,140 @@
   "shortcut": {
     "started": "「{{name}}」を開始しました",
     "failed": "「{{name}}」を開始できませんでした"
+  },
+  "steps": {
+    "labels": {
+      "send_message": "メッセージを送信",
+      "send_dm": "ダイレクトメッセージを送信",
+      "form": "フォームで回答を集める",
+      "add_list_item": "リストにアイテムを追加",
+      "update_list_item": "リストのアイテムを更新",
+      "branch": "分岐",
+      "delay": "待機",
+      "add_reaction": "リアクションを付ける",
+      "reply_in_thread": "スレッドで返信",
+      "create_channel": "チャンネルを作成",
+      "add_to_channel": "チャンネルにメンバーを追加",
+      "set_topic": "チャンネルのトピックを設定",
+      "archive_channel": "チャンネルをアーカイブ",
+      "app_step": "アプリのステップを実行"
+    },
+    "actions": {
+      "send_message": "チャンネルにメッセージを送信",
+      "send_dm": "メンバーにダイレクトメッセージを送信",
+      "form": "メンバーにフォームへの回答を依頼",
+      "add_list_item": "リストにアイテムを追加",
+      "update_list_item": "前のステップで追加したアイテムを更新",
+      "branch": "条件で分岐",
+      "delay": "待機",
+      "add_reaction": "メッセージにリアクションを付ける",
+      "reply_in_thread": "メッセージのスレッドで返信",
+      "create_channel": "チャンネルを作成",
+      "add_to_channel": "チャンネルにメンバーを追加",
+      "set_topic": "チャンネルのトピックを設定",
+      "archive_channel": "チャンネルをアーカイブ"
+    },
+    "card": {
+      "name": "ステップ {{n}}",
+      "up": "ステップ {{n}} を上へ移動",
+      "down": "ステップ {{n}} を下へ移動",
+      "remove": "ステップ {{n}} を削除",
+      "action": "処理の種類",
+      "channel": "チャンネル",
+      "sendTo": "送り先",
+      "to": "宛先",
+      "pickPerson": "メンバーを選んでください",
+      "message": "メッセージ",
+      "reply": "返信",
+      "placeholder": {
+        "send_message": "10 分後に朝会です!",
+        "reply_in_thread": "対応します。知らせてくれてありがとうございます。",
+        "send_dm": "ようこそ!"
+      },
+      "summary": "メッセージの下にフォームの回答を付ける",
+      "archive": "処理がこのステップに達すると、あなたの名前でチャンネルがアーカイブされます。ただし、あなたにチャンネルをアーカイブする権限が必要です。"
+    },
+    "tree": {
+      "steps": "ステップ",
+      "lane": "この分岐のステップ",
+      "then": "条件に合うとき",
+      "otherwise": "合わないとき",
+      "thenLabel": "ステップ {{n}}: 条件に合うとき",
+      "otherwiseLabel": "ステップ {{n}}: 合わないとき",
+      "empty": "ステップはありません。そのまま次へ進みます。"
+    },
+    "delay": {
+      "wait": "待ち方",
+      "for": "一定の時間",
+      "until": "指定した日時まで",
+      "howLong": "待つ長さ",
+      "atMost": "最長 {{max}} 日です。",
+      "unit": "単位",
+      "units": {
+        "minutes": "分",
+        "hours": "時間",
+        "days": "日"
+      },
+      "date": "日付",
+      "time": "時刻"
+    },
+    "variables": {
+      "insert": "変数を挿入",
+      "insertMenu": "変数を挿入…",
+      "reacted": "リアクションした人",
+      "joined": "参加した人",
+      "ran": "実行した人",
+      "channel": "チャンネル",
+      "message": "リアクションが付いたメッセージ",
+      "messageLink": "そのメッセージへのリンク",
+      "answer": "回答: {{label}}",
+      "newChannel": "ステップ {{n}}: 作成したチャンネル",
+      "newChannelLink": "ステップ {{n}}: 作成したチャンネルへのリンク",
+      "replyLink": "ステップ {{n}}: 返信へのリンク",
+      "output": "ステップ {{n}}: {{title}}"
+    },
+    "person": {
+      "reaction_added": "リアクションした人",
+      "member_joined": "参加した人",
+      "shortcut": "実行した人"
+    },
+    "channel": {
+      "trigger": "トリガーが発動したチャンネル",
+      "fromStep": "ステップ {{n}} で作成するチャンネル",
+      "name": "チャンネル名",
+      "nameHint": "英字は小文字に、空白は - に変わります。すでにある名前だと、実行はそこで止まります。",
+      "private": "プライベートにする",
+      "topic": "トピック",
+      "topicPlaceholder": "{{token}} にリリース",
+      "people": "追加するメンバー",
+      "dontAdd": "{{name}} を追加しない",
+      "deletedGroup": "削除されたグループ",
+      "goneQuestion": "削除された質問",
+      "nobody": "まだいません。",
+      "addPeople": "メンバーを追加",
+      "addPeopleMenu": "メンバーを追加…",
+      "nobodyElse": "ほかに候補はいません",
+      "emojiHint": "トリガーになったメッセージに、あなたの名前でリアクションが付きます。"
+    },
+    "missing": {
+      "triggerChannel": "トリガーのチャンネルを選んでください",
+      "step": "ステップ {{n}}: {{problem}}",
+      "channel": "チャンネルを選んでください",
+      "person": "メンバーを選んでください",
+      "list": "リストを選んでください",
+      "branchValue": "分岐で調べる値を選んでください",
+      "branchSteps": "どちらかの分岐にステップを追加してください",
+      "emoji": "絵文字を選んでください",
+      "invitees": "追加するメンバーを選んでください",
+      "appStep": "実行するアプリのステップを選んでください",
+      "fillIn": "「{{title}}」を入力してください",
+      "needs": {
+        "number": "「{{title}}」には数値を指定してください",
+        "boolean": "「{{title}}」には true か false を指定してください",
+        "person": "「{{title}}」にはメンバーを指定してください",
+        "channel": "「{{title}}」にはチャンネルを指定してください",
+        "date": "「{{title}}」には日付を指定してください"
+      }
+    }
   }
 }
