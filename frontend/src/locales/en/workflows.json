@@ -105,5 +105,140 @@
   "shortcut": {
     "started": "Started “{{name}}”",
     "failed": "Couldn't start “{{name}}”"
+  },
+  "steps": {
+    "labels": {
+      "send_message": "Send a message",
+      "send_dm": "Send a DM",
+      "form": "Collect a form",
+      "add_list_item": "Add a list item",
+      "update_list_item": "Update the list item",
+      "branch": "Branch",
+      "delay": "Wait",
+      "add_reaction": "Add a reaction",
+      "reply_in_thread": "Reply in the thread",
+      "create_channel": "Create a channel",
+      "add_to_channel": "Add people to a channel",
+      "set_topic": "Set a channel topic",
+      "archive_channel": "Archive a channel",
+      "app_step": "Run a step from an app"
+    },
+    "actions": {
+      "send_message": "Send a message to a channel",
+      "send_dm": "Send a DM to a person",
+      "form": "Ask a person to fill in a form",
+      "add_list_item": "Add an item to a list",
+      "update_list_item": "Update the item a step added",
+      "branch": "Branch on a condition",
+      "delay": "Wait",
+      "add_reaction": "React to the message",
+      "reply_in_thread": "Reply in the message’s thread",
+      "create_channel": "Create a channel",
+      "add_to_channel": "Add people to a channel",
+      "set_topic": "Set a channel’s topic",
+      "archive_channel": "Archive a channel"
+    },
+    "card": {
+      "name": "Step {{n}}",
+      "up": "Move step {{n}} up",
+      "down": "Move step {{n}} down",
+      "remove": "Remove step {{n}}",
+      "action": "Action",
+      "channel": "Channel",
+      "sendTo": "Send it to",
+      "to": "To",
+      "pickPerson": "Pick a person",
+      "message": "Message",
+      "reply": "Reply",
+      "placeholder": {
+        "send_message": "Standup in 10 minutes!",
+        "reply_in_thread": "On it — thanks for flagging.",
+        "send_dm": "Welcome aboard!"
+      },
+      "summary": "Add the form answers below the message",
+      "archive": "It archives the channel when the run gets here, as you. You have to be allowed to archive it."
+    },
+    "tree": {
+      "steps": "Steps",
+      "lane": "Steps on this path",
+      "then": "If it matches",
+      "otherwise": "Otherwise",
+      "thenLabel": "Step {{n}}: if it matches",
+      "otherwiseLabel": "Step {{n}}: otherwise",
+      "empty": "No steps: the run goes straight on."
+    },
+    "delay": {
+      "wait": "Wait",
+      "for": "For a while",
+      "until": "Until a date and time",
+      "howLong": "How long",
+      "atMost": "At most {{max}} days.",
+      "unit": "Unit",
+      "units": {
+        "minutes": "Minutes",
+        "hours": "Hours",
+        "days": "Days"
+      },
+      "date": "Date",
+      "time": "Time"
+    },
+    "variables": {
+      "insert": "Insert variable",
+      "insertMenu": "Insert variable…",
+      "reacted": "Person who reacted",
+      "joined": "Person who joined",
+      "ran": "Person who ran it",
+      "channel": "Channel",
+      "message": "Message they reacted to",
+      "messageLink": "Link to that message",
+      "answer": "Answer: {{label}}",
+      "newChannel": "Step {{n}}: the new channel",
+      "newChannelLink": "Step {{n}}: link to the new channel",
+      "replyLink": "Step {{n}}: link to the reply",
+      "output": "Step {{n}}: {{title}}"
+    },
+    "person": {
+      "reaction_added": "The person who reacted",
+      "member_joined": "The person who joined",
+      "shortcut": "The person who ran it"
+    },
+    "channel": {
+      "trigger": "The channel it started in",
+      "fromStep": "The channel step {{n}} creates",
+      "name": "Channel name",
+      "nameHint": "It’s made lowercase, with dashes for spaces. A name that’s taken stops the run.",
+      "private": "Make it private",
+      "topic": "Topic",
+      "topicPlaceholder": "Launch on {{token}}",
+      "people": "People to add",
+      "dontAdd": "Don’t add {{name}}",
+      "deletedGroup": "A deleted group",
+      "goneQuestion": "A question that’s gone",
+      "nobody": "Nobody yet.",
+      "addPeople": "Add people",
+      "addPeopleMenu": "Add people…",
+      "nobodyElse": "Nobody else to add",
+      "emojiHint": "It reacts to the message that set it off, as you."
+    },
+    "missing": {
+      "triggerChannel": "Pick the channel it listens to",
+      "step": "Step {{n}}: {{problem}}",
+      "channel": "pick a channel",
+      "person": "pick a person",
+      "list": "pick a list",
+      "branchValue": "pick what the branch tests",
+      "branchSteps": "add a step to one of its branches",
+      "emoji": "pick an emoji",
+      "invitees": "pick who to add",
+      "appStep": "pick the app step to run",
+      "fillIn": "fill in “{{title}}”",
+      "needs": {
+        "number": "“{{title}}” needs a number",
+        "boolean": "“{{title}}” needs true or false",
+        "person": "“{{title}}” needs a person",
+        "channel": "“{{title}}” needs a channel",
+        "date": "“{{title}}” needs a date"
+      }
+    }
   }
 }
