@@ -97,7 +97,8 @@ fn ws_auth_rejects_hs256() {
     let forged = jsonwebtoken::encode(
         &header,
         &access_claims(),
-        &jsonwebtoken::EncodingKey::from_secret(b"integration-test-secret-key-0123456789-abcdef"),
+        &jsonwebtoken::EncodingKey::from_secret(b"integration-test-secret-key-0123456789-abcdef")
+            .unwrap(),
     )
     .unwrap();
     assert!(authenticate_ws(&cookie_header(&forged), &gateway_keys()).is_err());

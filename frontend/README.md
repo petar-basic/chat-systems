@@ -59,9 +59,9 @@ string to `en` only. A string missing from another language shows in English, so
 never waits on a translation.
 
 - Keys are typed from the English files, so a misspelled key fails `npx tsc -b`.
-- Text with markup inside it uses `<Trans>` with named tags (`<email>{{email}}</email>`), imported
-  from `shared/components/Trans`. It escapes the values before the tags are parsed, so a tag
-  someone types into a name stays text; lint refuses `Trans` from `react-i18next` itself.
+- Text with markup inside it uses `<Trans>` from `react-i18next` with named tags
+  (`<email>{{email}}</email>`). It escapes the values before the tags are parsed, so a tag
+  someone types into a name stays text; `src/lib/i18n.trans.test.tsx` holds it to that.
 - The language is the one picked in *Preferences → Language & region*, kept with the other preferences
   on the server so it follows the person to every device. Before sign-in, and for anyone who has
   not picked one, it follows the browser; English is the fallback. While someone is signed in,

@@ -242,7 +242,8 @@ fn an_hs256_token_is_refused() {
     let forged = jsonwebtoken::encode(
         &header,
         &claims,
-        &jsonwebtoken::EncodingKey::from_secret(b"integration-test-secret-key-0123456789-abcdef"),
+        &jsonwebtoken::EncodingKey::from_secret(b"integration-test-secret-key-0123456789-abcdef")
+            .expect("key"),
     )
     .expect("encode");
     assert!(service_config

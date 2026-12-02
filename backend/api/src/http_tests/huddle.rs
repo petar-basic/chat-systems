@@ -752,7 +752,7 @@ async fn a_member_gets_a_token_for_the_huddles_room_and_nobody_else_does(pool: P
     validation.set_issuer(&["APItest"]);
     let claims = jsonwebtoken::decode::<serde_json::Value>(
         body["token"].as_str().expect("token"),
-        &jsonwebtoken::DecodingKey::from_secret("t".repeat(32).as_bytes()),
+        &jsonwebtoken::DecodingKey::from_secret("t".repeat(32).as_bytes()).expect("key"),
         &validation,
     )
     .expect("signed with LIVEKIT_API_SECRET")
