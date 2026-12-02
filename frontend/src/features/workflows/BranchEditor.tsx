@@ -1,5 +1,6 @@
 import { X } from 'lucide-react';
 import { useQueries } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
 import { Checkbox } from '@/shared/components/Form/Checkbox';
 import { Select } from '@/shared/components/Form/Select';
 import { TextInput } from '@/shared/components/Form/TextInput';
@@ -69,6 +70,7 @@ export function BranchEditor({
   readOnly,
   onChange,
 }: Props) {
+  const { t } = useTranslation('workflows');
   const person = triggerPerson(definition.trigger);
   const { fields } = useProfileFields(person ? workspaceId : undefined, instanceUrl);
   const listSteps = listStepsBefore(definition.steps, position);
@@ -84,14 +86,14 @@ export function BranchEditor({
   const profile: Subject[] = person
     ? fields.map((field) => ({
         value: `profile.${field.id}`,
-        label: `Their profile: ${field.label}`,
+        label: t('steps.branch.profileField', { label: field.label }),
         kind: profileKind(field),
       }))
     : [];
   const columns: Subject[] = listSteps.flatMap((at, i) =>
     (lists[i]?.data?.columns ?? []).map((column) => ({
       value: `step.${at.position + 1}.column.${column.id}`,
-      label: `Step ${at.position + 1} item: ${column.name}`,
+      label: t('steps.branch.column', { n: at.position + 1, column: column.name }),
       kind: columnKind(column),
     })),
   );
@@ -108,23 +110,23 @@ export function BranchEditor({
   };
 
   const groups = [
-    { label: 'From the trigger and forms', subjects: variables },
-    { label: 'Their profile', subjects: profile },
-    { label: 'List items', subjects: columns },
+    { label: t('steps.branch.fromTrigger'), subjects: variables },
+    { label: t('steps.branch.profile'), subjects: profile },
+    { label: t('steps.branch.listItems'), subjects: columns },
   ].filter((group) => group.subjects.length > 0);
 
   return (
     <div className="space-y-3">
       <div className="grid gap-4 sm:grid-cols-2">
         <Select
-          label="It checks"
+          label={t('steps.branch.checks')}
           value={step.value}
           disabled={readOnly}
           onChange={(e) => pick(e.target.value)}
           dataQa="workflow-branch-value"
         >
           <option value="" disabled>
-            {subjects.length ? 'Pick a value' : 'Nothing to check yet'}
+            {subjects.length ? t('steps.branch.pickValue') : t('steps.branch.nothingYet')}
           </option>
           {step.value && !subject && <option value={step.value}>{step.value}</option>}
           {groups.map((group) => (
@@ -138,7 +140,7 @@ export function BranchEditor({
           ))}
         </Select>
         <Select
-          label="Condition"
+          label={t('steps.branch.condition')}
           value={step.test.op}
           disabled={readOnly}
           onChange={(e) => onChange({ ...step, test: withOp(step.test, e.target.value as TestOp) })}
@@ -158,9 +160,7 @@ export function BranchEditor({
         readOnly={readOnly}
         onChange={(test) => onChange({ ...step, test })}
       />
-      <p className="text-xs text-muted">
-        Each path runs its own steps, then the workflow carries on with the step after the branch.
-      </p>
+      <p className="text-xs text-muted">{t('steps.branch.hint')}</p>
     </div>
   );
 }
@@ -178,9 +178,10 @@ function Operands({
   readOnly: boolean;
   onChange: (test: Test) => void;
 }) {
+  const { t } = useTranslation('workflows');
   if (test.op === 'is_empty') return null;
   const nameOf = (id: string) =>
-    displayNameOf(members.find((m) => m.user_id === id)?.display_name ?? 'Someone who left');
+    displayNameOf(members.find((m) => m.user_id === id)?.display_name ?? t('steps.branch.left'));
 
   if (test.op === 'one_of') {
     const values = test.values;
@@ -188,7 +189,7 @@ function Operands({
     if (kind.kind === 'choice') {
       return (
         <fieldset className="space-y-2" data-qa="workflow-branch-values">
-          <legend className="mb-1.5 text-sm font-medium text-fg-dim">Any of</legend>
+          <legend className="mb-1.5 text-sm font-medium text-fg-dim">{t('steps.branch.anyOf')}</legend>
           {kind.options.map((option) => (
             <Checkbox
               key={option}
@@ -205,7 +206,7 @@ function Operands({
       const rest = members.filter((m) => !values.includes(m.user_id));
       return (
         <div className="space-y-2" data-qa="workflow-branch-values">
-          <ul className="flex flex-wrap gap-2" aria-label="People it matches">
+          <ul className="flex flex-wrap gap-2" aria-label={t('steps.branch.matches')}>
             {values.map((id) => (
               <li
                 key={id}
@@ -214,7 +215,7 @@ function Operands({
                 {nameOf(id)}
                 {!readOnly && (
                   <IconButton
-                    label={`Remove ${nameOf(id)}`}
+                    label={t('steps.branch.remove', { name: nameOf(id) })}
                     icon={<X className="h-3.5 w-3.5" />}
                     onClick={() => setValues(values.filter((v) => v !== id))}
                   />
@@ -224,12 +225,12 @@ function Operands({
           </ul>
           {!readOnly && values.length < MAX_TEST_VALUES && (
             <Select
-              label="Add a person"
+              label={t('steps.branch.addPerson')}
               value=""
               onChange={(e) => e.target.value && setValues([...values, e.target.value])}
               dataQa="workflow-branch-person-add"
             >
-              <option value="">Pick a person</option>
+              <option value="">{t('steps.card.pickPerson')}</option>
               {rest.map((m) => (
                 <option key={m.user_id} value={m.user_id}>
                   {displayNameOf(m.display_name)}
@@ -242,11 +243,11 @@ function Operands({
     }
     return (
       <TextInput
-        label="Any of"
-        hint="Separate them with commas."
+        label={t('steps.branch.anyOf')}
+        hint={t('steps.branch.separate')}
         value={values.join(',')}
         disabled={readOnly}
-        placeholder={kind.kind === 'date' ? '2026-12-24, 2026-12-31' : 'bug, outage'}
+        placeholder={kind.kind === 'date' ? '2026-12-24, 2026-12-31' : t('steps.branch.examples')}
         onChange={(e) => setValues(e.target.value.split(','))}
         dataQa="workflow-branch-values"
       />
@@ -257,14 +258,14 @@ function Operands({
   if (test.op === 'equals' && kind.kind === 'person') {
     return (
       <Select
-        label="Person"
+        label={t('steps.branch.person')}
         value={test.value}
         disabled={readOnly}
         onChange={(e) => setValue(e.target.value)}
         dataQa="workflow-branch-operand"
       >
         <option value="" disabled>
-          Pick a person
+          {t('steps.card.pickPerson')}
         </option>
         {members.map((m) => (
           <option key={m.user_id} value={m.user_id}>
@@ -277,14 +278,14 @@ function Operands({
   if (test.op === 'equals' && kind.kind === 'choice') {
     return (
       <Select
-        label="Choice"
+        label={t('steps.branch.choice')}
         value={kind.options.includes(test.value) ? test.value : ''}
         disabled={readOnly}
         onChange={(e) => setValue(e.target.value)}
         dataQa="workflow-branch-operand"
       >
         <option value="" disabled>
-          Pick a choice
+          {t('steps.branch.pickChoice')}
         </option>
         {kind.options.map((option) => (
           <option key={option} value={option}>
@@ -296,12 +297,18 @@ function Operands({
   }
   return (
     <TextInput
-      label={kind.kind === 'date' ? 'Date' : test.op === 'greater_than' ? 'Number or date' : 'Value'}
+      label={
+        kind.kind === 'date'
+          ? t('steps.branch.date')
+          : test.op === 'greater_than'
+            ? t('steps.branch.numberOrDate')
+            : t('steps.branch.value')
+      }
       type={kind.kind === 'date' ? 'date' : 'text'}
       value={test.value}
       maxLength={TEST_VALUE_MAX}
       disabled={readOnly}
-      placeholder={test.op === 'greater_than' ? '500' : 'urgent'}
+      placeholder={test.op === 'greater_than' ? '500' : t('steps.branch.example')}
       onChange={(e) => setValue(e.target.value)}
       dataQa="workflow-branch-operand"
     />

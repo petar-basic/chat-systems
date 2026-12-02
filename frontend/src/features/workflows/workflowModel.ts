@@ -68,13 +68,7 @@ export const MAX_INVITEES = 10;
 export const CHANNEL_NAME_MAX = 80;
 export const TOPIC_MAX = 500;
 
-export const FIELD_KINDS: { kind: FieldKind; label: string }[] = [
-  { kind: 'short_text', label: 'Short answer' },
-  { kind: 'long_text', label: 'Long answer' },
-  { kind: 'select', label: 'Choice' },
-  { kind: 'person', label: 'Person' },
-  { kind: 'date', label: 'Date' },
-];
+export const FIELD_KINDS: FieldKind[] = ['short_text', 'long_text', 'select', 'person', 'date'];
 
 export function repeatOf(days: Weekday[]): Repeat {
   const set = new Set(days);
@@ -202,10 +196,9 @@ export function offeredStep(
 export function appStepProblem(step: AppStep, providers: StepProvider[] | undefined): string | null {
   if (!providers || !step.app_id) return null;
   const { provider, offered } = offeredStep(providers, step);
-  if (!provider) return 'The app that runs this step was removed. Runs fail here until you replace the step.';
-  if (provider.problem)
-    return `${provider.problem}. Runs fail here until that's fixed or you replace the step.`;
-  if (!offered) return `${provider.name} no longer offers this step. Runs fail here until you replace it.`;
+  if (!provider) return i18n.t('workflows:steps.app.removed');
+  if (provider.problem) return i18n.t('workflows:steps.app.problem', { problem: provider.problem });
+  if (!offered) return i18n.t('workflows:steps.app.gone', { app: provider.name });
   return null;
 }
 
@@ -635,18 +628,8 @@ export function opsFor(kind: VariableKind): TestOp[] {
 }
 
 export function opLabel(op: TestOp, kind: VariableKind): string {
-  switch (op) {
-    case 'equals':
-      return 'is';
-    case 'one_of':
-      return 'is one of';
-    case 'contains':
-      return 'contains';
-    case 'greater_than':
-      return kind.kind === 'date' ? 'is after' : 'is greater than';
-    case 'is_empty':
-      return 'is empty';
-  }
+  const key = op === 'greater_than' && kind.kind === 'date' ? 'after' : op;
+  return i18n.t(`workflows:steps.branch.ops.${key}`);
 }
 
 export function operandsOf(test: Test): string[] {
