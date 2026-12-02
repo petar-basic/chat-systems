@@ -1,5 +1,6 @@
 import type { components } from '@/api/schema';
 import type { ListColumn } from '@/features/lists';
+import i18n from '@/lib/i18n';
 import { allows, ruleOf, type WhoMay } from '@/lib/workspaceRules';
 
 export type Workflow = components['schemas']['Workflow'];
@@ -36,18 +37,14 @@ export type Variable = { token: string; label: string };
 export type FormRequest = components['schemas']['FormRequest'];
 export type WorkflowShortcut = components['schemas']['Shortcut'];
 
-export const WEEKDAYS: { day: Weekday; label: string }[] = [
-  { day: 'mon', label: 'Mon' },
-  { day: 'tue', label: 'Tue' },
-  { day: 'wed', label: 'Wed' },
-  { day: 'thu', label: 'Thu' },
-  { day: 'fri', label: 'Fri' },
-  { day: 'sat', label: 'Sat' },
-  { day: 'sun', label: 'Sun' },
-];
+export const WEEKDAYS: Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+
+export function weekdayLabel(day: Weekday): string {
+  return i18n.t(`notifications:days.${day}.short`);
+}
 
 const WORK_WEEK: Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri'];
-const EVERY_DAY: Weekday[] = WEEKDAYS.map((w) => w.day);
+const EVERY_DAY: Weekday[] = [...WEEKDAYS];
 
 export type Repeat = 'daily' | 'weekdays' | 'custom';
 
@@ -107,13 +104,17 @@ export function timezones(current: string): string[] {
   return known.includes(current) ? known : [current, ...known];
 }
 
-export const TRIGGER_TYPES: { type: Trigger['type']; label: string }[] = [
-  { type: 'schedule', label: 'On a schedule' },
-  { type: 'webhook', label: 'When a webhook is called' },
-  { type: 'reaction_added', label: 'When a reaction is added' },
-  { type: 'member_joined', label: 'When someone joins a channel' },
-  { type: 'shortcut', label: 'From a shortcut in a channel' },
+export const TRIGGER_TYPES: Trigger['type'][] = [
+  'schedule',
+  'webhook',
+  'reaction_added',
+  'member_joined',
+  'shortcut',
 ];
+
+export function triggerTypeLabel(type: Trigger['type']): string {
+  return i18n.t(`workflows:trigger.types.${type}`);
+}
 
 export function blankTrigger(type: Trigger['type'], channelId = ''): Trigger {
   switch (type) {
@@ -737,10 +738,13 @@ export function insertAt(
   return { text: text.slice(0, at) + token + text.slice(until), caret: at + token.length };
 }
 
+const VARIABLE_NAME_MAX = 40;
+
 export function variableNameError(name: string): string | null {
   if (!name) return null;
-  if (!/^[a-z][a-z0-9_]*$/.test(name)) return 'Lowercase letters, digits and _, starting with a letter';
-  if (name.length > 40) return 'At most 40 characters';
+  if (!/^[a-z][a-z0-9_]*$/.test(name)) return i18n.t('workflows:trigger.variableName.pattern');
+  if (name.length > VARIABLE_NAME_MAX)
+    return i18n.t('workflows:trigger.variableName.tooLong', { max: VARIABLE_NAME_MAX });
   return null;
 }
 
@@ -748,25 +752,29 @@ export function triggerSummary(
   trigger: Trigger,
   channelName: (id: string) => string | undefined = () => undefined,
 ): string {
-  if (trigger.type === 'webhook') return 'Webhook';
+  const t = i18n.getFixedT(null, 'workflows', 'summary');
+  if (trigger.type === 'webhook') return t('webhook');
   if (trigger.type !== 'schedule') {
     const name = channelName(trigger.channel_id);
-    const where = name ? `#${name}` : 'a channel';
-    if (trigger.type === 'shortcut') return `Shortcut in ${where}`;
-    return trigger.type === 'reaction_added'
-      ? `When ${trigger.emoji} is added in ${where}`
-      : `When someone joins ${where}`;
+    const where = name ? `#${name}` : null;
+    if (trigger.type === 'shortcut') return where ? t('shortcut', { where }) : t('shortcutAnywhere');
+    if (trigger.type === 'reaction_added') {
+      return where
+        ? t('reaction', { where, emoji: trigger.emoji })
+        : t('reactionAnywhere', { emoji: trigger.emoji });
+    }
+    return where ? t('joined', { where }) : t('joinedAnywhere');
   }
   const repeat = repeatOf(trigger.days);
   const when =
     repeat === 'daily'
-      ? 'Every day'
+      ? i18n.t('notifications:schedule.everyDay')
       : repeat === 'weekdays'
-        ? 'Weekdays'
-        : WEEKDAYS.filter((w) => trigger.days.includes(w.day))
-            .map((w) => w.label)
-            .join(', ');
-  return `${when} at ${trigger.time}`;
+        ? i18n.t('notifications:schedule.weekdays')
+        : WEEKDAYS.filter((day) => trigger.days.includes(day))
+            .map(weekdayLabel)
+            .join(t('daySeparator'));
+  return t('schedule', { when, time: trigger.time });
 }
 
 const STEP_LABELS: Record<Step['type'], string> = {

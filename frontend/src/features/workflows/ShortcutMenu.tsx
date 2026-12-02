@@ -19,7 +19,7 @@ interface Props {
 export function ShortcutMenu({ channelId, instanceUrl }: Props) {
   const anchor = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
-  const { t } = useTranslation('messages');
+  const { t } = useTranslation(['messages', 'workflows']);
   const shortcuts = useWorkflowShortcuts(channelId, instanceUrl).data ?? [];
   const start = useStartWorkflow(instanceUrl);
   const workspaceId = useWorkspaceStore((s) => s.currentWorkspace?.id);
@@ -42,9 +42,9 @@ export function ShortcutMenu({ channelId, instanceUrl }: Props) {
     setOpen(false);
     try {
       await start.mutateAsync(shortcut.id);
-      toast.success(`Started “${shortcut.name}”`);
+      toast.success(t('workflows:shortcut.started', { name: shortcut.name }));
     } catch (err) {
-      toast.error(toUserMessage(err, `Couldn't start “${shortcut.name}”`));
+      toast.error(toUserMessage(err, t('workflows:shortcut.failed', { name: shortcut.name })));
     }
   };
 

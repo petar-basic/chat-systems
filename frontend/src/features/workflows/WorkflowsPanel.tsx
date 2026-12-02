@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Plus, Workflow as WorkflowIcon } from 'lucide-react';
 import { PanelHeader } from '@/shared/components/PanelHeader/PanelHeader';
 import { Button } from '@/shared/components/Button/Button';
@@ -23,15 +24,6 @@ interface Props {
   onClose: () => void;
 }
 
-const LAST_RUN: Record<NonNullable<Workflow['last_run']>['status'], string> = {
-  pending: 'Queued',
-  running: 'Running',
-  succeeded: 'Last run succeeded',
-  failed: 'Last run failed',
-  waiting: 'Waiting for a form',
-  expired: 'Last run expired',
-};
-
 export default function WorkflowsPanel({
   workspaceId,
   instanceUrl,
@@ -42,6 +34,7 @@ export default function WorkflowsPanel({
   workflowId,
   onClose,
 }: Props) {
+  const { t } = useTranslation('workflows');
   const workflows = useWorkflows(workspaceId, instanceUrl);
   const [editing, setEditing] = useState<Workflow | Starter | 'new' | null>(null);
   const [opening, setOpening] = useState(workflowId);
@@ -59,12 +52,12 @@ export default function WorkflowsPanel({
 
   return (
     <aside
-      aria-label="Workflows"
+      aria-label={t('panel.title')}
       className="w-full lg:w-96 max-lg:fixed max-lg:inset-0 max-lg:z-40 bg-surface border-l border-line/50 flex flex-col"
       data-qa="workflows-panel"
     >
       <PanelHeader
-        title="Workflows"
+        title={t('panel.title')}
         icon={<WorkflowIcon className="h-4 w-4 text-muted" />}
         onClose={onClose}
         actions={
@@ -76,7 +69,7 @@ export default function WorkflowsPanel({
               onClick={() => setEditing('new')}
               data-qa="workflow-new"
             >
-              New
+              {t('panel.new')}
             </Button>
           )
         }
@@ -88,9 +81,7 @@ export default function WorkflowsPanel({
           </div>
         ) : (workflows.data ?? []).length === 0 ? (
           <p className="px-4 py-8 text-center text-sm text-muted" data-qa="workflows-empty">
-            {canBuild
-              ? 'No workflows yet. Post a standup reminder on a schedule, welcome people who join a channel, or turn a webhook call into a message.'
-              : 'Only admins can build workflows in this workspace.'}
+            {canBuild ? t('panel.empty') : t('panel.adminsOnly')}
           </p>
         ) : (
           <ul>
@@ -111,7 +102,7 @@ export default function WorkflowsPanel({
                       }`}
                       data-qa="workflow-state"
                     >
-                      {workflow.enabled ? 'On' : 'Off'}
+                      {workflow.enabled ? t('panel.on') : t('panel.off')}
                     </span>
                   </div>
                   <div className="truncate text-xs text-muted" data-qa="workflow-trigger-summary">
@@ -122,13 +113,14 @@ export default function WorkflowsPanel({
                       className={`truncate text-xs ${workflow.last_run.status === 'failed' ? 'text-danger' : 'text-muted'}`}
                       data-qa="workflow-last-run"
                     >
-                      {LAST_RUN[workflow.last_run.status]} · {formatDateTime(workflow.last_run.started_at)}
+                      {t(`panel.lastRun.${workflow.last_run.status}`)} ·{' '}
+                      {formatDateTime(workflow.last_run.started_at)}
                     </div>
                   )}
                   {workflow.created_by !== currentUserId && (
                     <div className="truncate text-xs text-subtle" data-qa="workflow-owner">
-                      Built by {nameOf(workflow.created_by)}
-                      {workflow.creator_gone && ' · no longer here'}
+                      {t('panel.builtBy', { name: nameOf(workflow.created_by) })}
+                      {workflow.creator_gone && t('panel.creatorGone')}
                     </div>
                   )}
                 </button>

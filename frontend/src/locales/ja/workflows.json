@@ -1,0 +1,108 @@
+{
+  "panel": {
+    "title": "ワークフロー",
+    "new": "新規作成",
+    "empty": "ワークフローはまだありません。決まった時間に朝会のリマインダーを投稿する、チャンネルに参加した人を歓迎する、Webhook の呼び出しをメッセージにする、といった使い方ができます。",
+    "adminsOnly": "このワークスペースでは、管理者だけがワークフローを作成できます。",
+    "on": "オン",
+    "off": "オフ",
+    "lastRun": {
+      "pending": "実行待ち",
+      "running": "実行中",
+      "succeeded": "前回の実行は成功",
+      "failed": "前回の実行は失敗",
+      "waiting": "フォームの回答待ち",
+      "expired": "前回の実行は期限切れ"
+    },
+    "builtBy": "作成者: {{name}}",
+    "creatorGone": " · 現在はいません"
+  },
+  "new": {
+    "title": "新しいワークフロー",
+    "description": "一から作るか、ひな形から始めます。ひな形は、公開する前に自由に変えられます。",
+    "startFrom": "ひな形",
+    "continue": "次へ"
+  },
+  "editor": {
+    "on": "オン: トリガーが発動するたびに実行されます。",
+    "off": "オフ: オンにするまで実行されません。",
+    "intro": "何をきっかけに始めるかを選び、次に何をするかを決めます。作成すると、すぐに動き始めます。",
+    "history": "実行履歴",
+    "back": "ワークフローに戻る",
+    "delete": "削除",
+    "turnOff": "オフにする",
+    "takeOver": "引き継ぐ",
+    "turnOn": "オンにする",
+    "save": "変更を保存",
+    "create": "ワークフローを作成",
+    "name": "名前",
+    "namePlaceholder": "毎日の朝会リマインダー",
+    "description": "説明",
+    "addStep": "ステップを追加",
+    "notYours": "このワークフローを変更できるのは、作成した人だけです。",
+    "creatorGone": "このワークフローを作成した人は、退出したか、利用停止になっています。変更したり、もう一度オンにしたりするには、引き継いでください。",
+    "confirmDelete": {
+      "title": "{{name}} を削除しますか?",
+      "description": "実行が止まり、実行履歴も削除されます。",
+      "confirm": "ワークフローを削除"
+    },
+    "failed": {
+      "save": "ワークフローを保存できませんでした",
+      "enable": "ワークフローをオンにできませんでした",
+      "disable": "ワークフローをオフにできませんでした",
+      "takeOver": "ワークフローを引き継げませんでした",
+      "rotate": "新しい URL を発行できませんでした"
+    }
+  },
+  "trigger": {
+    "heading": "開始のきっかけ(トリガー)",
+    "type": "トリガーの種類",
+    "types": {
+      "schedule": "決まった日時に",
+      "webhook": "Webhook が呼び出されたとき",
+      "reaction_added": "リアクションが付いたとき",
+      "member_joined": "誰かがチャンネルに参加したとき",
+      "shortcut": "チャンネルのショートカットから"
+    },
+    "channel": {
+      "reaction_added": "チャンネル",
+      "member_joined": "参加するチャンネル",
+      "shortcut": "ショートカットを置くチャンネル"
+    },
+    "pickChannel": "チャンネルを選んでください",
+    "emoji": "絵文字",
+    "pickEmoji": "絵文字を選ぶ",
+    "repeats": "繰り返し",
+    "chosenDays": "曜日を選ぶ",
+    "at": "時刻",
+    "timezone": "タイムゾーン",
+    "days": "曜日",
+    "webhookUrl": "Webhook の URL",
+    "newUrl": "新しい URL",
+    "newUrlHint": "今の URL は、すぐに使えなくなります",
+    "saveForUrl": "ワークフローを保存すると、URL が発行されます。",
+    "post": "この URL に JSON オブジェクトを POST してください。下の各変数には、同じ名前のキーの値が入ります。",
+    "variable": "変数 {{n}}",
+    "remove": "{{name}} を削除",
+    "removeVariable": "変数 {{n}} を削除",
+    "addVariable": "変数を追加",
+    "variableName": {
+      "pattern": "英小文字、数字、_ が使えます。先頭は英小文字にしてください。",
+      "tooLong": "{{max}} 文字以内にしてください"
+    }
+  },
+  "summary": {
+    "shortcut": "{{where}} のショートカット",
+    "shortcutAnywhere": "チャンネルのショートカット",
+    "reaction": "{{where}} で {{emoji}} が付いたとき",
+    "reactionAnywhere": "チャンネルで {{emoji}} が付いたとき",
+    "joined": "誰かが {{where}} に参加したとき",
+    "joinedAnywhere": "誰かがチャンネルに参加したとき",
+    "schedule": "{{when}} {{time}}",
+    "daySeparator": "、"
+  },
+  "shortcut": {
+    "started": "「{{name}}」を開始しました",
+    "failed": "「{{name}}」を開始できませんでした"
+  }
+}

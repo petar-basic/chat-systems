@@ -1,4 +1,5 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, afterEach } from 'vitest';
+import i18n from '@/lib/i18n';
 import type { ListColumn } from '@/features/lists/listModel';
 import {
   addStep,
@@ -28,6 +29,10 @@ import {
   toggleDay,
   triggerPerson,
   triggerSummary,
+  triggerTypeLabel,
+  weekdayLabel,
+  TRIGGER_TYPES,
+  WEEKDAYS,
   unpicked,
   variableNameError,
   variablesOf,
@@ -40,6 +45,7 @@ import {
   type FormStep,
   type Step,
   type StepProvider,
+  type Weekday,
 } from './workflowModel';
 
 describe('workflowModel', () => {
@@ -531,5 +537,115 @@ describe('workflowModel', () => {
       ],
     });
     expect(cleaned.steps[0]).toMatchObject({ test: { op: 'one_of', values: ['a', 'b'] } });
+  });
+});
+
+const HOSTILE = '<img src=x onerror="alert(1)"> {{name}}';
+
+describe.each([
+  [
+    'en',
+    {
+      types: [
+        'On a schedule',
+        'When a webhook is called',
+        'When a reaction is added',
+        'When someone joins a channel',
+        'From a shortcut in a channel',
+      ],
+      days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+      daily: 'Every day at 08:30',
+      weekdays: 'Weekdays at 09:00',
+      chosen: 'Mon, Wed, Sun at 18:15',
+      webhook: 'Webhook',
+      reaction: `When 🚨 is added in #${HOSTILE}`,
+      reactionHostile: `When ${HOSTILE} is added in #${HOSTILE}`,
+      reactionAnywhere: 'When 🚨 is added in a channel',
+      joined: `When someone joins #${HOSTILE}`,
+      joinedAnywhere: 'When someone joins a channel',
+      shortcut: `Shortcut in #${HOSTILE}`,
+      shortcutAnywhere: 'Shortcut in a channel',
+      pattern: 'Lowercase letters, digits and _, starting with a letter',
+      tooLong: 'At most 40 characters',
+    },
+  ],
+  [
+    'ja',
+    {
+      types: [
+        '決まった日時に',
+        'Webhook が呼び出されたとき',
+        'リアクションが付いたとき',
+        '誰かがチャンネルに参加したとき',
+        'チャンネルのショートカットから',
+      ],
+      days: ['月', '火', '水', '木', '金', '土', '日'],
+      daily: '毎日 08:30',
+      weekdays: '平日 09:00',
+      chosen: '月、水、日 18:15',
+      webhook: 'Webhook',
+      reaction: `#${HOSTILE} で 🚨 が付いたとき`,
+      reactionHostile: `#${HOSTILE} で ${HOSTILE} が付いたとき`,
+      reactionAnywhere: 'チャンネルで 🚨 が付いたとき',
+      joined: `誰かが #${HOSTILE} に参加したとき`,
+      joinedAnywhere: '誰かがチャンネルに参加したとき',
+      shortcut: `#${HOSTILE} のショートカット`,
+      shortcutAnywhere: 'チャンネルのショートカット',
+      pattern: '英小文字、数字、_ が使えます。先頭は英小文字にしてください。',
+      tooLong: '40 文字以内にしてください',
+    },
+  ],
+] as const)('trigger words in %s', (language, expected) => {
+  afterEach(async () => {
+    await i18n.changeLanguage('en');
+  });
+
+  const named = (id: string) => (id === 'c-1' ? HOSTILE : undefined);
+
+  it('names each kind of trigger and each day', async () => {
+    await i18n.changeLanguage(language);
+    expect(TRIGGER_TYPES.map(triggerTypeLabel)).toEqual(expected.types);
+    expect(WEEKDAYS.map(weekdayLabel)).toEqual(expected.days);
+  });
+
+  it('summarises a schedule', async () => {
+    await i18n.changeLanguage(language);
+    const schedule = (days: Weekday[], time: string) =>
+      triggerSummary({ type: 'schedule', days, time, timezone: 'UTC' });
+    expect(schedule([...WEEKDAYS], '08:30')).toBe(expected.daily);
+    expect(schedule(['mon', 'tue', 'wed', 'thu', 'fri'], '09:00')).toBe(expected.weekdays);
+    expect(schedule(['sun', 'wed', 'mon'], '18:15')).toBe(expected.chosen);
+  });
+
+  it('summarises an event trigger with its channel name exactly as it is', async () => {
+    await i18n.changeLanguage(language);
+    expect(triggerSummary({ type: 'webhook', variables: [HOSTILE] })).toBe(expected.webhook);
+    expect(triggerSummary({ type: 'reaction_added', channel_id: 'c-1', emoji: '🚨' }, named)).toBe(
+      expected.reaction,
+    );
+    expect(triggerSummary({ type: 'reaction_added', channel_id: 'c-1', emoji: HOSTILE }, named)).toBe(
+      expected.reactionHostile,
+    );
+    expect(triggerSummary({ type: 'member_joined', channel_id: 'c-1' }, named)).toBe(expected.joined);
+    expect(triggerSummary({ type: 'shortcut', channel_id: 'c-1' }, named)).toBe(expected.shortcut);
+  });
+
+  it('summarises an event trigger whose channel it cannot see', async () => {
+    await i18n.changeLanguage(language);
+    expect(triggerSummary({ type: 'reaction_added', channel_id: 'gone', emoji: '🚨' }, named)).toBe(
+      expected.reactionAnywhere,
+    );
+    expect(triggerSummary({ type: 'member_joined', channel_id: 'gone' }, named)).toBe(
+      expected.joinedAnywhere,
+    );
+    expect(triggerSummary({ type: 'shortcut', channel_id: 'gone' })).toBe(expected.shortcutAnywhere);
+  });
+
+  it('says why a variable name would be refused', async () => {
+    await i18n.changeLanguage(language);
+    expect(variableNameError('Status')).toBe(expected.pattern);
+    expect(variableNameError(HOSTILE)).toBe(expected.pattern);
+    expect(variableNameError('a'.repeat(41))).toBe(expected.tooLong);
+    expect(variableNameError('a'.repeat(40))).toBeNull();
   });
 });

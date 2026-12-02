@@ -14,6 +14,7 @@ import enProfile from '@/locales/en/profile.json';
 import enSearch from '@/locales/en/search.json';
 import enSidebar from '@/locales/en/sidebar.json';
 import enThreads from '@/locales/en/threads.json';
+import enWorkflows from '@/locales/en/workflows.json';
 import enWorkspace from '@/locales/en/workspace.json';
 import jaAdmin from '@/locales/ja/admin.json';
 import jaAuth from '@/locales/ja/auth.json';
@@ -28,6 +29,7 @@ import jaProfile from '@/locales/ja/profile.json';
 import jaSearch from '@/locales/ja/search.json';
 import jaSidebar from '@/locales/ja/sidebar.json';
 import jaThreads from '@/locales/ja/threads.json';
+import jaWorkflows from '@/locales/ja/workflows.json';
 import jaWorkspace from '@/locales/ja/workspace.json';
 
 const STORAGE_KEY = 'chat_language';
@@ -55,6 +57,7 @@ export const resources = {
     search: enSearch,
     sidebar: enSidebar,
     threads: enThreads,
+    workflows: enWorkflows,
     workspace: enWorkspace,
   },
   ja: {
@@ -71,6 +74,7 @@ export const resources = {
     search: jaSearch,
     sidebar: jaSidebar,
     threads: jaThreads,
+    workflows: jaWorkflows,
     workspace: jaWorkspace,
   },
 } as const;
@@ -149,6 +153,7 @@ export const i18nOptions = {
     'search',
     'sidebar',
     'threads',
+    'workflows',
     'workspace',
   ],
   initAsync: false,
