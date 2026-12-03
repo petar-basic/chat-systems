@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Modal } from '@/shared/components/Modal/Modal';
 import { Button } from '@/shared/components/Button/Button';
 import { Select } from '@/shared/components/Form/Select';
@@ -18,6 +19,7 @@ interface Props {
 }
 
 export function FormDialog({ form, onSubmitted, onClose }: Props) {
+  const { t } = useTranslation(['workflows', 'common']);
   const workspace = useWorkspaceStore((s) => s.currentWorkspace);
   const asksForPerson = form.fields.some((field) => field.kind === 'person');
   const members = useWorkspaceMembers(asksForPerson ? (workspace?.id ?? null) : null, workspace?.instanceUrl);
@@ -29,7 +31,7 @@ export function FormDialog({ form, onSubmitted, onClose }: Props) {
     e.preventDefault();
     const missing = form.fields.find((field) => field.required && !answers[field.name]?.trim());
     if (missing) {
-      setError(`“${missing.label}” needs an answer`);
+      setError(t('formDialog.needsAnswer', { label: missing.label }));
       return;
     }
     setError(null);
@@ -38,7 +40,7 @@ export function FormDialog({ form, onSubmitted, onClose }: Props) {
       onSubmitted();
       onClose();
     } catch (err) {
-      setError(toUserMessage(err, "Couldn't send the form"));
+      setError(toUserMessage(err, t('formDialog.failed')));
     }
   };
 
@@ -76,7 +78,7 @@ export function FormDialog({ form, onSubmitted, onClose }: Props) {
       case 'select':
         return (
           <Select {...common} onChange={(e) => set(e.target.value)}>
-            <option value="">Choose…</option>
+            <option value="">{t('formDialog.choose')}</option>
             {(field.options ?? []).map((option) => (
               <option key={option} value={option}>
                 {option}
@@ -87,7 +89,7 @@ export function FormDialog({ form, onSubmitted, onClose }: Props) {
       case 'person':
         return (
           <Select {...common} onChange={(e) => set(e.target.value)}>
-            <option value="">Pick a person…</option>
+            <option value="">{t('formDialog.pickPerson')}</option>
             {(members.data ?? []).map((member) => (
               <option key={member.user_id} value={member.user_id}>
                 {displayNameOf(member.display_name)}
@@ -101,14 +103,14 @@ export function FormDialog({ form, onSubmitted, onClose }: Props) {
   return (
     <Modal
       title={form.title}
-      description="Your answers go back to the workflow that asked."
+      description={t('formDialog.description')}
       onClose={onClose}
       onSubmit={handleSubmit}
       dataQa="workflow-form-dialog"
-      dismissLabel="Cancel"
+      dismissLabel={t('common:cancel')}
       actions={
         <Button type="submit" variant="primary" loading={submit.isPending} data-qa="workflow-form-submit">
-          Submit
+          {t('formDialog.submit')}
         </Button>
       }
     >
