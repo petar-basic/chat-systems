@@ -366,5 +366,46 @@
     "got": "Got back",
     "waiting": "Waiting at step {{n}} · {{label}}",
     "waitingUntil": "Waiting at step {{n}} · {{label}} until <time>{{date}}</time>"
+  },
+  "templates": {
+    "blank": {
+      "label": "Blank",
+      "description": "A schedule and one message; change both as you like."
+    },
+    "welcome": {
+      "label": "Welcome new members",
+      "description": "DM everyone who joins a channel.",
+      "savedDescription": "Greets everyone who joins the channel.",
+      "text": "Welcome to {{channel}}, {{user}}! Have a look at the pinned messages to get started."
+    },
+    "standup": {
+      "label": "Daily standup reminder",
+      "description": "Post a reminder every weekday before standup.",
+      "text": "Standup in 10 minutes!"
+    },
+    "incident": {
+      "label": "Incident from a reaction",
+      "description": "Turn a 🚨 reaction into a post in another channel.",
+      "savedDescription": "Reposts a message someone reacts to with 🚨.",
+      "text": "🚨 {{user}} flagged a possible incident: {{link}}\n\n{{message}}"
+    },
+    "timeOff": {
+      "label": "Time-off request into a list",
+      "description": "A shortcut asks for the dates and adds them to a list.",
+      "name": "Request time off",
+      "savedDescription": "Collects a time-off request and tracks it in a list.",
+      "fields": {
+        "kind": "Kind",
+        "from": "From",
+        "until": "Until",
+        "note": "Note"
+      },
+      "choices": {
+        "holiday": "Holiday",
+        "sick": "Sick",
+        "other": "Other"
+      },
+      "text": "{{user}} asked for time off"
+    }
   }
 }
