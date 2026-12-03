@@ -332,5 +332,39 @@
       "variable": "Later steps use it as <code>{{token}}</code>",
       "add": "Add a question"
     }
+  },
+  "formCard": {
+    "label": "Form: {{title}}",
+    "fill": "Fill in",
+    "open_one": "{{count}} question · open until {{date}}",
+    "open_other": "{{count}} questions · open until {{date}}",
+    "filledAt": "Filled in {{date}}",
+    "filled": "Filled in",
+    "expired": "This form expired",
+    "waitingFor": "Waiting for {{name}}"
+  },
+  "formDialog": {
+    "description": "Your answers go back to the workflow that asked.",
+    "choose": "Choose…",
+    "pickPerson": "Pick a person…",
+    "submit": "Submit",
+    "needsAnswer": "“{{label}}” needs an answer",
+    "failed": "Couldn't send the form"
+  },
+  "runs": {
+    "status": {
+      "succeeded": "Succeeded",
+      "failed": "Failed",
+      "waiting": "Waiting",
+      "expired": "Expired"
+    },
+    "empty": "It hasn't run yet.",
+    "done": "Done",
+    "step": "Step {{n}} · {{label}}",
+    "path": "— took the “{{path}}” path",
+    "gave": "Gave it",
+    "got": "Got back",
+    "waiting": "Waiting at step {{n}} · {{label}}",
+    "waitingUntil": "Waiting at step {{n}} · {{label}} until <time>{{date}}</time>"
   }
 }

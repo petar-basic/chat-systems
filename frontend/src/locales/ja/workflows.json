@@ -331,5 +331,38 @@
       "variable": "後のステップでは <code>{{token}}</code> として使えます",
       "add": "質問を追加"
     }
+  },
+  "formCard": {
+    "label": "フォーム: {{title}}",
+    "fill": "回答する",
+    "open_other": "質問 {{count}} 件 · {{date}} まで回答できます",
+    "filledAt": "{{date}} に回答済み",
+    "filled": "回答済み",
+    "expired": "このフォームは期限切れです",
+    "waitingFor": "{{name}} さんの回答待ち"
+  },
+  "formDialog": {
+    "description": "回答は、このフォームを送ったワークフローに届きます。",
+    "choose": "選んでください",
+    "pickPerson": "メンバーを選んでください",
+    "submit": "送信",
+    "needsAnswer": "「{{label}}」に回答してください",
+    "failed": "フォームを送信できませんでした"
+  },
+  "runs": {
+    "status": {
+      "succeeded": "成功",
+      "failed": "失敗",
+      "waiting": "待機中",
+      "expired": "期限切れ"
+    },
+    "empty": "まだ実行されていません。",
+    "done": "完了",
+    "step": "ステップ {{n}} · {{label}}",
+    "path": "— 「{{path}}」に進みました",
+    "gave": "渡した値",
+    "got": "受け取った値",
+    "waiting": "ステップ {{n}} · {{label}} で待機中",
+    "waitingUntil": "ステップ {{n}} · {{label}} で待機中（<time>{{date}}</time> まで）"
   }
 }
