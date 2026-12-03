@@ -194,7 +194,8 @@
       "newChannel": "ステップ {{n}}: 作成したチャンネル",
       "newChannelLink": "ステップ {{n}}: 作成したチャンネルへのリンク",
       "replyLink": "ステップ {{n}}: 返信へのリンク",
-      "output": "ステップ {{n}}: {{title}}"
+      "output": "ステップ {{n}}: {{title}}",
+      "insertInto": "{{name}} に変数を挿入"
     },
     "person": {
       "reaction_added": "リアクションした人",
@@ -238,6 +239,97 @@
         "channel": "「{{title}}」にはチャンネルを指定してください",
         "date": "「{{title}}」には日付を指定してください"
       }
+    },
+    "branch": {
+      "checks": "調べる値",
+      "pickValue": "値を選んでください",
+      "nothingYet": "調べられる値がまだありません",
+      "fromTrigger": "トリガーとフォームの値",
+      "profile": "本人のプロフィール",
+      "profileField": "本人のプロフィール: {{label}}",
+      "listItems": "リストのアイテム",
+      "column": "ステップ {{n}} のアイテム: {{column}}",
+      "condition": "条件",
+      "ops": {
+        "equals": "次の値と等しい",
+        "one_of": "次のいずれかと等しい",
+        "contains": "次の値を含む",
+        "greater_than": "次の値より大きい",
+        "after": "次の日付より後",
+        "is_empty": "空欄"
+      },
+      "hint": "それぞれの分岐のステップを実行したあと、分岐の次のステップへ進みます。",
+      "anyOf": "次のいずれか",
+      "separate": "カンマ（,）で区切ってください。",
+      "examples": "不具合, 障害",
+      "matches": "対象のメンバー",
+      "remove": "{{name}} を外す",
+      "addPerson": "メンバーを追加",
+      "left": "退出したメンバー",
+      "person": "メンバー",
+      "choice": "選択肢",
+      "pickChoice": "選択肢を選んでください",
+      "date": "日付",
+      "numberOrDate": "数値または日付",
+      "value": "値",
+      "example": "至急"
+    },
+    "list": {
+      "list": "リスト",
+      "loading": "リストを読み込んでいます…",
+      "pickList": "リストを選んでください",
+      "from": "対象のアイテム",
+      "pickStep": "ステップを選んでください",
+      "addFirst": "先に、前のステップでリストにアイテムを追加してください",
+      "fromStep": "ステップ {{n}} · リストにアイテムを追加",
+      "gone": "そのリストはもう開けません。",
+      "noUpdatable": "そのリストには、メンバー、単一選択、チェックボックスの列がありません。",
+      "noColumns": "そのリストには、まだ列がありません。",
+      "updateHint": "アイテムに設定する値です。空欄の列は、今の値のまま変わりません。",
+      "addHint": "空欄の列には何も入りません。",
+      "match": "フォームの回答から入力",
+      "columns": "列",
+      "unchecked": "チェックなし",
+      "leaveEmpty": "空欄のまま",
+      "variables": "変数",
+      "multiExample": "選択肢A, 選択肢B"
+    },
+    "app": {
+      "removed": "このステップを実行するアプリは削除されました。ステップを置き換えるまで、実行はここで失敗します。",
+      "problem": "{{problem}}。それが直るか、ステップを置き換えるまで、実行はここで失敗します。",
+      "gone": "{{app}} はこのステップを提供しなくなりました。置き換えるまで、実行はここで失敗します。",
+      "noInputs": "このステップに入力する値はありません。",
+      "outputs": "後のステップでは、このステップが返す値を使えます: {{outputs}}",
+      "pickOne": "選んでください",
+      "leaveEmpty": "空欄のまま",
+      "fromWorkflow": "このワークフローの値",
+      "people": "メンバー",
+      "channels": "チャンネル",
+      "value": "値",
+      "pickDate": "日付を選ぶ",
+      "typeNumber": "数値を入力",
+      "valueOf": "{{title}}: 値"
+    },
+    "form": {
+      "title": "フォームの題名",
+      "titleExample": "休暇の申請",
+      "questions": "質問",
+      "question": "質問 {{n}}",
+      "questionExample": "何日間ですか?",
+      "kind": "回答の形式",
+      "kinds": {
+        "short_text": "短い回答",
+        "long_text": "長い回答",
+        "select": "選択式",
+        "person": "メンバー",
+        "date": "日付"
+      },
+      "remove": "質問 {{n}} を削除",
+      "choices": "選択肢",
+      "onePerLine": "1 行に 1 つ",
+      "required": "必須",
+      "variable": "後のステップでは <code>{{token}}</code> として使えます",
+      "add": "質問を追加"
     }
   }
 }
