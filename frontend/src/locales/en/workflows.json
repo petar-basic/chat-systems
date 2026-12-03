@@ -195,7 +195,8 @@
       "newChannel": "Step {{n}}: the new channel",
       "newChannelLink": "Step {{n}}: link to the new channel",
       "replyLink": "Step {{n}}: link to the reply",
-      "output": "Step {{n}}: {{title}}"
+      "output": "Step {{n}}: {{title}}",
+      "insertInto": "Insert a variable into {{name}}"
     },
     "person": {
       "reaction_added": "The person who reacted",
@@ -239,6 +240,97 @@
         "channel": "“{{title}}” needs a channel",
         "date": "“{{title}}” needs a date"
       }
+    },
+    "branch": {
+      "checks": "It checks",
+      "pickValue": "Pick a value",
+      "nothingYet": "Nothing to check yet",
+      "fromTrigger": "From the trigger and forms",
+      "profile": "Their profile",
+      "profileField": "Their profile: {{label}}",
+      "listItems": "List items",
+      "column": "Step {{n}} item: {{column}}",
+      "condition": "Condition",
+      "ops": {
+        "equals": "is",
+        "one_of": "is one of",
+        "contains": "contains",
+        "greater_than": "is greater than",
+        "after": "is after",
+        "is_empty": "is empty"
+      },
+      "hint": "Each path runs its own steps, then the workflow carries on with the step after the branch.",
+      "anyOf": "Any of",
+      "separate": "Separate them with commas.",
+      "examples": "bug, outage",
+      "matches": "People it matches",
+      "remove": "Remove {{name}}",
+      "addPerson": "Add a person",
+      "left": "Someone who left",
+      "person": "Person",
+      "choice": "Choice",
+      "pickChoice": "Pick a choice",
+      "date": "Date",
+      "numberOrDate": "Number or date",
+      "value": "Value",
+      "example": "urgent"
+    },
+    "list": {
+      "list": "List",
+      "loading": "Loading lists…",
+      "pickList": "Pick a list",
+      "from": "The item added by",
+      "pickStep": "Pick a step",
+      "addFirst": "Add a list item in an earlier step first",
+      "fromStep": "Step {{n}} · Add a list item",
+      "gone": "You can no longer open that list.",
+      "noUpdatable": "That list has no person, choice or checkbox column.",
+      "noColumns": "That list has no columns yet.",
+      "updateHint": "Set these on the item. Leave one empty to keep it as is.",
+      "addHint": "Leave a column empty to skip it.",
+      "match": "Fill from the form answers",
+      "columns": "Columns",
+      "unchecked": "Unchecked",
+      "leaveEmpty": "Leave empty",
+      "variables": "Variables",
+      "multiExample": "One, Two"
+    },
+    "app": {
+      "removed": "The app that runs this step was removed. Runs fail here until you replace the step.",
+      "problem": "{{problem}}. Runs fail here until that's fixed or you replace the step.",
+      "gone": "{{app}} no longer offers this step. Runs fail here until you replace it.",
+      "noInputs": "This step takes no inputs.",
+      "outputs": "Later steps can use what it hands back: {{outputs}}.",
+      "pickOne": "Pick one",
+      "leaveEmpty": "Leave it empty",
+      "fromWorkflow": "From this workflow",
+      "people": "People",
+      "channels": "Channels",
+      "value": "Value",
+      "pickDate": "Pick a date",
+      "typeNumber": "Type a number",
+      "valueOf": "{{title}}: value"
+    },
+    "form": {
+      "title": "Form title",
+      "titleExample": "Request time off",
+      "questions": "Questions",
+      "question": "Question {{n}}",
+      "questionExample": "How many days?",
+      "kind": "Answer",
+      "kinds": {
+        "short_text": "Short answer",
+        "long_text": "Long answer",
+        "select": "Choice",
+        "person": "Person",
+        "date": "Date"
+      },
+      "remove": "Remove question {{n}}",
+      "choices": "Choices",
+      "onePerLine": "One per line",
+      "required": "Required",
+      "variable": "Later steps use it as <code>{{token}}</code>",
+      "add": "Add a question"
     }
   }
 }

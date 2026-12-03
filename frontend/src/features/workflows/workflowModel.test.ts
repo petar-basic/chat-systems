@@ -7,6 +7,7 @@ import {
   blankStep,
   flatten,
   inLane,
+  opLabel,
   opsFor,
   replaceStep,
   testFor,
@@ -719,6 +720,11 @@ describe.each([
         channel: `Step 1: “${HOSTILE}” needs a channel`,
         date: `Step 1: “${HOSTILE}” needs a date`,
       },
+      ops: ['is', 'is one of', 'contains', 'is greater than', 'is empty'],
+      dateOps: ['is', 'is after', 'is empty'],
+      removed: 'The app that runs this step was removed. Runs fail here until you replace the step.',
+      appProblem: `${HOSTILE}. Runs fail here until that's fixed or you replace the step.`,
+      gone: `${HOSTILE} no longer offers this step. Runs fail here until you replace it.`,
     },
   ],
   [
@@ -774,6 +780,12 @@ describe.each([
         channel: `ステップ 1: 「${HOSTILE}」にはチャンネルを指定してください`,
         date: `ステップ 1: 「${HOSTILE}」には日付を指定してください`,
       },
+      ops: ['次の値と等しい', '次のいずれかと等しい', '次の値を含む', '次の値より大きい', '空欄'],
+      dateOps: ['次の値と等しい', '次の日付より後', '空欄'],
+      removed:
+        'このステップを実行するアプリは削除されました。ステップを置き換えるまで、実行はここで失敗します。',
+      appProblem: `${HOSTILE}。それが直るか、ステップを置き換えるまで、実行はここで失敗します。`,
+      gone: `${HOSTILE} はこのステップを提供しなくなりました。置き換えるまで、実行はここで失敗します。`,
     },
   ],
 ] as const)('step words in %s', (language, expected) => {
@@ -879,5 +891,27 @@ describe.each([
       expect(problem(appStepWith(kind, 'nope'))).toBe(expected.needs[kind]);
     }
     expect(problem(appStepWith('text', 'anything'))).toBeNull();
+  });
+
+  it('names each condition a branch can test', () => {
+    const text = { kind: 'text' } as const;
+    expect(opsFor(text).map((op) => opLabel(op, text))).toEqual(expected.ops);
+    const date = { kind: 'date' } as const;
+    expect(opsFor(date).map((op) => opLabel(op, date))).toEqual(expected.dateOps);
+  });
+
+  it('says why an app step can’t run, with the app’s name and reason as they came', () => {
+    const step = appStepWith('text', 'x');
+    const app = (over: Partial<StepProvider> = {}): StepProvider => ({
+      app_id: 'app-1',
+      name: HOSTILE,
+      icon_url: null,
+      problem: null,
+      steps: [],
+      ...over,
+    });
+    expect(appStepProblem(step, [])).toBe(expected.removed);
+    expect(appStepProblem(step, [app({ problem: HOSTILE })])).toBe(expected.appProblem);
+    expect(appStepProblem(step, [app()])).toBe(expected.gone);
   });
 });

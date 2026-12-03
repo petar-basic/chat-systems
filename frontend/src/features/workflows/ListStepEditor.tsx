@@ -1,4 +1,5 @@
 import { Wand2 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { Button } from '@/shared/components/Button/Button';
 import { Select } from '@/shared/components/Form/Select';
 import { TextInput } from '@/shared/components/Form/TextInput';
@@ -46,6 +47,7 @@ export function ListStepEditor({
   readOnly,
   onChange,
 }: Props) {
+  const { t } = useTranslation('workflows');
   const lists = useWorkspaceLists(workspaceId, instanceUrl, step.type === 'add_list_item');
   const listId = listOf(definition.steps, index);
   const earlier = addStepsBefore(definition.steps, index);
@@ -54,14 +56,14 @@ export function ListStepEditor({
     <div className="space-y-3">
       {step.type === 'add_list_item' ? (
         <Select
-          label="List"
+          label={t('steps.list.list')}
           value={step.list_id}
           disabled={readOnly}
           onChange={(e) => onChange({ ...step, list_id: e.target.value, cells: [] })}
           dataQa="workflow-step-list"
         >
           <option value="" disabled>
-            {lists.isLoading ? 'Loading lists…' : 'Pick a list'}
+            {lists.isLoading ? t('steps.list.loading') : t('steps.list.pickList')}
           </option>
           {(lists.data ?? []).map((list) => (
             <option key={list.id} value={list.id}>
@@ -71,18 +73,18 @@ export function ListStepEditor({
         </Select>
       ) : (
         <Select
-          label="The item added by"
+          label={t('steps.list.from')}
           value={earlier.includes(step.from_step) ? String(step.from_step) : ''}
           disabled={readOnly}
           onChange={(e) => onChange({ ...step, from_step: Number(e.target.value), cells: [] })}
           dataQa="workflow-step-from"
         >
           <option value="" disabled>
-            {earlier.length ? 'Pick a step' : 'Add a list item in an earlier step first'}
+            {earlier.length ? t('steps.list.pickStep') : t('steps.list.addFirst')}
           </option>
           {earlier.map((at) => (
             <option key={at} value={at}>
-              Step {at + 1} · Add a list item
+              {t('steps.list.fromStep', { n: at + 1 })}
             </option>
           ))}
         </Select>
@@ -116,6 +118,7 @@ function CellFields({
   readOnly,
   onChange,
 }: Omit<Props, 'workspaceId'> & { listId: string }) {
+  const { t } = useTranslation('workflows');
   const detail = useListDetail(listId, instanceUrl);
 
   if (detail.isLoading) {
@@ -128,7 +131,7 @@ function CellFields({
   if (!detail.data) {
     return (
       <p className="text-sm text-danger" data-qa="workflow-step-list-missing">
-        You can no longer open that list.
+        {t('steps.list.gone')}
       </p>
     );
   }
@@ -145,7 +148,7 @@ function CellFields({
   if (columns.length === 0) {
     return (
       <p className="text-sm text-muted" data-qa="workflow-step-no-columns">
-        {updating ? 'That list has no person, choice or checkbox column.' : 'That list has no columns yet.'}
+        {updating ? t('steps.list.noUpdatable') : t('steps.list.noColumns')}
       </p>
     );
   }
@@ -154,9 +157,7 @@ function CellFields({
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-3">
         <p className="text-xs text-muted">
-          {updating
-            ? 'Set these on the item. Leave one empty to keep it as is.'
-            : 'Leave a column empty to skip it.'}
+          {updating ? t('steps.list.updateHint') : t('steps.list.addHint')}
         </p>
         {matched && !readOnly && (
           <Button
@@ -166,11 +167,11 @@ function CellFields({
             onClick={() => onChange({ ...step, cells: matchColumns(columns, definition, index) })}
             data-qa="workflow-step-match"
           >
-            Fill from the form answers
+            {t('steps.list.match')}
           </Button>
         )}
       </div>
-      <ul className="space-y-3" aria-label="Columns">
+      <ul className="space-y-3" aria-label={t('steps.list.columns')}>
         {columns.map((column) => {
           const value = cellFor(step.cells, column.id);
           return (
@@ -206,6 +207,7 @@ function CellField({
   disabled: boolean;
   onChange: (value: string) => void;
 }) {
+  const { t } = useTranslation(['workflows', 'lists']);
   const label = `${column.name} · ${kindLabel(column.kind)}`;
 
   if (column.kind === 'select' || column.kind === 'person' || column.kind === 'checkbox') {
@@ -215,8 +217,8 @@ function CellField({
         : column.kind === 'person'
           ? members.map((m) => ({ value: m.user_id, label: displayNameOf(m.display_name) }))
           : [
-              { value: 'true', label: 'Checked' },
-              { value: 'false', label: 'Unchecked' },
+              { value: 'true', label: t('lists:cell.checked') },
+              { value: 'false', label: t('steps.list.unchecked') },
             ];
     const known = fixed.some((o) => o.value === value) || variables.some((v) => v.token === value);
     return (
@@ -227,7 +229,7 @@ function CellField({
         onChange={(e) => onChange(e.target.value)}
         dataQa="workflow-cell-value"
       >
-        <option value="">Leave empty</option>
+        <option value="">{t('steps.list.leaveEmpty')}</option>
         {value && !known && <option value={value}>{value}</option>}
         {fixed.map((option) => (
           <option key={option.value} value={option.value}>
@@ -235,7 +237,7 @@ function CellField({
           </option>
         ))}
         {variables.length > 0 && (
-          <optgroup label="Variables">
+          <optgroup label={t('steps.list.variables')}>
             {variables.map((variable) => (
               <option key={variable.token} value={variable.token}>
                 {variable.label}
@@ -255,19 +257,25 @@ function CellField({
         value={value}
         maxLength={TEXT_MAX}
         disabled={disabled}
-        placeholder={column.kind === 'date' ? 'YYYY-MM-DD' : column.kind === 'multi_select' ? 'One, Two' : ''}
+        placeholder={
+          column.kind === 'date'
+            ? 'YYYY-MM-DD'
+            : column.kind === 'multi_select'
+              ? t('steps.list.multiExample')
+              : ''
+        }
         onChange={(e) => onChange(e.target.value)}
         dataQa="workflow-cell-value"
       />
       {variables.length > 0 && !disabled && (
         <Select
-          label={`Insert a variable into ${column.name}`}
+          label={t('steps.variables.insertInto', { name: column.name })}
           labelHidden
           value=""
           onChange={(e) => e.target.value && onChange(free ? value + e.target.value : e.target.value)}
           dataQa="workflow-cell-variable"
         >
-          <option value="">Insert variable…</option>
+          <option value="">{t('steps.variables.insertMenu')}</option>
           {variables.map((variable) => (
             <option key={variable.token} value={variable.token}>
               {variable.label}
