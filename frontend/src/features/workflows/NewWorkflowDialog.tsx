@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Modal } from '@/shared/components/Modal/Modal';
 import { Button } from '@/shared/components/Button/Button';
 import { RadioCards } from '@/shared/components/Form/RadioCards';
-import { WORKFLOW_TEMPLATES, type Starter, type TemplateId } from './templates';
+import { workflowTemplate, workflowTemplates, type Starter, type TemplateId } from './templates';
 
 interface Props {
   channelId: string;
@@ -17,8 +17,7 @@ export function NewWorkflowDialog({ channelId, onPick, onClose }: Props) {
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    const chosen = WORKFLOW_TEMPLATES.find((option) => option.id === template) ?? WORKFLOW_TEMPLATES[0];
-    onPick(chosen.starter(channelId));
+    onPick(workflowTemplate(template).starter(channelId));
   };
 
   return (
@@ -39,7 +38,7 @@ export function NewWorkflowDialog({ channelId, onPick, onClose }: Props) {
         label={t('new.startFrom')}
         value={template}
         onChange={setTemplate}
-        options={WORKFLOW_TEMPLATES.map((option) => ({
+        options={workflowTemplates().map((option) => ({
           value: option.id,
           label: option.label,
           description: option.description,
