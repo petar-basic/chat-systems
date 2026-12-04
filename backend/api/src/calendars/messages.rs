@@ -309,4 +309,87 @@ mod tests {
         assert_eq!(layout[3]["fields"][0]["text"], "9:00 AM – 9:30 AM");
         assert_eq!(layout[21]["elements"][0]["text"], "And 2 more");
     }
+
+    const HOSTILE: &str = "<img src=x onerror=\"alert(1)\"> {{name}}";
+
+    fn in_japanese(mut reminder: DueReminder) -> DueReminder {
+        reminder.language = Some("ja".into());
+        reminder
+    }
+
+    fn agenda_in_japanese() -> DueAgenda {
+        DueAgenda {
+            workspace_id: Uuid::nil(),
+            user_id: Uuid::nil(),
+            provider: "google_calendar".into(),
+            day: NaiveDate::from_ymd_opt(2026, 11, 20).expect("day"),
+            timezone: "Asia/Tokyo".into(),
+            language: Some("ja".into()),
+            clock: None,
+        }
+    }
+
+    fn events(n: usize) -> Vec<AgendaEvent> {
+        (0..n)
+            .map(|i| AgendaEvent {
+                title: Some(format!("Event {i}")),
+                private: i == 1,
+                all_day: i == 0,
+                join_url: (i == 2).then(|| "https://meet.google.com/abc-defg-hij".to_string()),
+                starts_local: at(9, 0),
+                ends_local: at(9, 30),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_japanese_reminder_puts_the_event_last_and_keeps_its_title_as_written() {
+        let (text, layout) = reminder_layout(&in_japanese(reminder(
+            Some(HOSTILE),
+            false,
+            Some("https://meet.google.com/abc-defg-hij"),
+        )));
+        assert_eq!(text, format!("1 分後に開始: {HOSTILE}"));
+        assert_eq!(layout[0]["text"]["text"], HOSTILE);
+        assert_eq!(
+            layout[1]["elements"][0]["text"],
+            "10:00 – 10:30 · 1 分後に開始"
+        );
+        assert_eq!(layout[2]["elements"][0]["text"]["text"], "参加");
+    }
+
+    #[test]
+    fn a_japanese_reminder_for_a_private_or_untitled_event() {
+        let (text, layout) = reminder_layout(&in_japanese(reminder(Some("Doctor"), true, None)));
+        assert_eq!(text, "1 分後に開始: 予定あり");
+        assert_eq!(layout[0]["text"]["text"], "予定あり");
+        let (text, _) = reminder_layout(&in_japanese(reminder(None, false, None)));
+        assert_eq!(text, "1 分後に開始: （タイトルなし）");
+    }
+
+    #[test]
+    fn a_japanese_agenda_counts_the_day_and_the_rest() {
+        let (text, layout) = agenda_layout(&agenda_in_japanese(), &events(22));
+        assert_eq!(text, "今日の予定は 22 件です");
+        assert_eq!(layout[0]["text"]["text"], "今日の予定");
+        assert_eq!(layout[1]["fields"][0]["text"], "終日");
+        assert_eq!(layout[2]["fields"][1]["text"], "予定あり");
+        assert_eq!(layout[3]["accessory"]["text"]["text"], "参加");
+        assert_eq!(layout[21]["elements"][0]["text"], "ほか 2 件");
+
+        let (_, layout) = agenda_layout(&agenda_in_japanese(), &events(21));
+        assert_eq!(layout[21]["elements"][0]["text"], "ほか 1 件");
+
+        let (text, layout) = agenda_layout(&agenda_in_japanese(), &events(1));
+        assert_eq!(text, "今日の予定は 1 件です");
+        assert_eq!(layout.as_array().map(Vec::len), Some(2));
+    }
+
+    #[test]
+    fn a_japanese_agenda_keeps_an_events_title_as_written() {
+        let mut list = events(3);
+        list[2].title = Some(HOSTILE.into());
+        let (_, layout) = agenda_layout(&agenda_in_japanese(), &list);
+        assert_eq!(layout[3]["fields"][1]["text"], HOSTILE);
+    }
 }
