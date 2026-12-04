@@ -364,5 +364,46 @@
     "got": "受け取った値",
     "waiting": "ステップ {{n}} · {{label}} で待機中",
     "waitingUntil": "ステップ {{n}} · {{label}} で待機中（<time>{{date}}</time> まで）"
+  },
+  "templates": {
+    "blank": {
+      "label": "空のワークフロー",
+      "description": "決まった日時にメッセージを 1 件送る形から始めます。日時もメッセージも自由に変えられます。"
+    },
+    "welcome": {
+      "label": "新しいメンバーの歓迎",
+      "description": "チャンネルに参加した人に、ダイレクトメッセージを送ります。",
+      "savedDescription": "チャンネルに参加した人を歓迎します。",
+      "text": "{{channel}} へようこそ、{{user}} さん！まずはピン留めしたメッセージをご覧ください。"
+    },
+    "standup": {
+      "label": "毎日の朝会リマインダー",
+      "description": "平日の朝会の前に、毎回リマインダーを投稿します。",
+      "text": "10 分後に朝会です！"
+    },
+    "incident": {
+      "label": "リアクションから障害を報告",
+      "description": "🚨 のリアクションが付いたメッセージを、別のチャンネルに投稿します。",
+      "savedDescription": "🚨 が付いたメッセージを、投稿し直します。",
+      "text": "🚨 {{user}} さんが、障害の可能性を報告しました: {{link}}\n\n{{message}}"
+    },
+    "timeOff": {
+      "label": "休暇の申請をリストに記録",
+      "description": "ショートカットから日付を尋ね、リストに追加します。",
+      "name": "休暇の申請",
+      "savedDescription": "休暇の申請を受け付けて、リストで管理します。",
+      "fields": {
+        "kind": "種類",
+        "from": "開始日",
+        "until": "終了日",
+        "note": "備考"
+      },
+      "choices": {
+        "holiday": "休暇",
+        "sick": "病欠",
+        "other": "その他"
+      },
+      "text": "{{user}} さんから休暇の申請がありました"
+    }
   }
 }
