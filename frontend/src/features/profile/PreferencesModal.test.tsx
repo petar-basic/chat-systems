@@ -57,6 +57,7 @@ describe('PreferencesModal', () => {
     expect(screen.getByRole('tablist', { name: '設定' })).toBeInTheDocument();
     expect(selected()).toHaveTextContent('通知');
     expect(screen.getByRole('tab', { name: 'セキュリティ' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'カレンダー' })).toBeInTheDocument();
     const scope = screen.getByTestId('notifications-scope');
     expect(scope).toHaveTextContent('この端末のプッシュ通知とデスクトップ通知を除き');
     expect(scope.querySelectorAll('strong')).toHaveLength(1);
