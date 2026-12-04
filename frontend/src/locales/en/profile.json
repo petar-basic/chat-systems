@@ -43,7 +43,8 @@
     "agendaAtHint": "In your time zone.",
     "synced": "Last synced {{at}}",
     "syncing": "Getting your events…",
-    "syncFailed": "Couldn't sync: {{error}}"
+    "syncFailed": "Couldn't sync: {{error}}",
+    "saveFailed": "Couldn't save the calendar settings"
   },
   "savedEverywhere": {
     "note": "These settings are the same in every workspace and on every device.",
