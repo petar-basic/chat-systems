@@ -86,5 +86,18 @@
       "open": "{{workspace}} を開く",
       "invalid": "このリンクは使えなくなっています。メールの設定は 設定 → 通知 で変更できます。"
     }
+  },
+  "calendar": {
+    "inMeeting": "会議中",
+    "busy": "予定あり",
+    "outOfOffice": "不在",
+    "untitled": "（タイトルなし）",
+    "join": "参加",
+    "allDay": "終日",
+    "startsSoon": "{{time}} · 1 分後に開始",
+    "reminder": "1 分後に開始: {{title}}",
+    "agendaTitle": "今日の予定",
+    "agenda_other": "今日の予定は {{count}} 件です",
+    "more_other": "ほか {{count}} 件"
   }
 }
