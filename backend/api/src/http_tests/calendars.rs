@@ -861,3 +861,73 @@ async fn erasing_a_person_removes_their_calendar(pool: PgPool) {
             .expect("count");
     assert_eq!(connections, 0);
 }
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_person_who_chose_japanese_gets_their_status_and_reminders_in_japanese(pool: PgPool) {
+    let s = setup(pool).await;
+    sqlx::query(
+        "UPDATE users SET preferences = preferences || jsonb_build_object('language', 'ja') WHERE id = $1",
+    )
+    .bind(s.owner)
+    .execute(&s.state.pool)
+    .await
+    .expect("language");
+    set_up(&s, "google_calendar").await;
+    connect(&s, &s.owner_token, "google_calendar").await;
+    let (status, _) = send(
+        &s.app,
+        "PATCH",
+        &format!("/api/v1/workspaces/{}/calendars/google_calendar", s.ws_id),
+        Some(&s.owner_token),
+        Some(json!({ "agenda": false })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let hostile = "<img src=x onerror=\"alert(1)\"> {{name}}";
+    let now = Utc::now();
+    let standup = now + Duration::minutes(10);
+    let doctor = now + Duration::minutes(60);
+    let away = now + Duration::minutes(120);
+    let mut private = meeting("doctor", "Doctor", doctor, 30);
+    private["visibility"] = json!("private");
+    lock(&s.fake).full = vec![
+        meeting("standup", hostile, standup, 15),
+        private,
+        json!({
+            "id": "away", "eventType": "outOfOffice",
+            "start": { "dateTime": rfc(away) },
+            "end": { "dateTime": rfc(away + Duration::hours(2)) }
+        }),
+    ];
+    due_now(&s).await;
+    tick(&s, now).await;
+
+    assert_eq!(tick(&s, standup - Duration::seconds(50)).await.reminders, 1);
+    let sent = bot_messages(&s, "google_calendar").await;
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].0, format!("1 分後に開始: {hostile}"));
+    let blocks = &sent[0].1["blocks"];
+    assert_eq!(blocks[0]["text"]["text"], hostile);
+    assert!(
+        blocks[1]["elements"][0]["text"]
+            .as_str()
+            .is_some_and(|text| text.ends_with(" · 1 分後に開始")),
+        "{blocks}"
+    );
+    assert_eq!(blocks[2]["elements"][0]["text"]["text"], "参加");
+
+    tick(&s, standup + Duration::minutes(1)).await;
+    assert_eq!(status_of(&s, s.owner).await.1.as_deref(), Some("会議中"));
+
+    assert_eq!(tick(&s, doctor - Duration::seconds(30)).await.reminders, 1);
+    let sent = bot_messages(&s, "google_calendar").await;
+    assert_eq!(sent.len(), 2);
+    assert_eq!(sent[1].0, "1 分後に開始: 予定あり");
+    tick(&s, doctor + Duration::minutes(1)).await;
+    assert_eq!(status_of(&s, s.owner).await.1.as_deref(), Some("予定あり"));
+
+    tick(&s, away + Duration::minutes(1)).await;
+    let (emoji, text, _, _) = status_of(&s, s.owner).await;
+    assert_eq!(emoji.as_deref(), Some("⛔"));
+    assert_eq!(text.as_deref(), Some("不在"));
+}
