@@ -1,4 +1,16 @@
 {
+  "activity": {
+    "someone": "誰か",
+    "untitled": "無題",
+    "mention": "あなたがメンションされました",
+    "reply": "スレッドに新しい返信があります",
+    "keyword": "「{{keyword}}」に一致しました",
+    "keywordIn": "#{{channel}} で「{{keyword}}」に一致しました",
+    "message": "{{sender}} さん（#{{channel}}）",
+    "listAssigned": "{{sender}} さんが、あなたを「{{item}}」の担当にしました",
+    "listMentioned": "{{sender}} さんが「{{item}}」であなたをメンションしました",
+    "listIn": "リスト: {{list}}"
+  },
   "email": {
     "mentioned": "メンションされました",
     "mentionedTimes": "{{count}}回メンションされました",
