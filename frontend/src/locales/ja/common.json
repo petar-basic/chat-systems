@@ -38,6 +38,14 @@
     "hint": "再読み込みすると反映されます。",
     "reload": "再読み込み"
   },
+  "serverSupport": {
+    "needsNewerApp": "{{server}} には新しいアプリが必要です。",
+    "needsNewerAppHint": "このサーバーは Chat Systems {{version}} 以降です。再読み込みして新しいアプリを読み込むか、アプリを更新してください。",
+    "serverTooOld": "{{server}} の Chat Systems は古いバージョンです。",
+    "serverTooOldHint": "このアプリを使うには、サーバー側が 5.0 以降である必要があります。サーバーの管理者に更新を頼んでください。",
+    "needsNewerAppError": "このサーバーには新しいアプリが必要です（Chat Systems {{version}} 以降）。",
+    "serverTooOldError": "このサーバーの Chat Systems は古いバージョンです。このアプリを使うには、サーバー側が 5.0 以降である必要があります。"
+  },
   "retry": "再試行",
   "topBar": {
     "back": "戻る",

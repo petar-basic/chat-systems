@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiClient } from './api';
 import { ApiError } from './errors';
 import { useServerSupportStore } from '@/stores/serverSupport';
+import i18n from '@/lib/i18n';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -239,6 +240,51 @@ describe('ApiClient and the server version', () => {
 
     await expect(client.typed((c) => c.GET('/users/me'))).rejects.toMatchObject({
       message: 'This server runs an older Chat Systems. This app needs 5.0 or later there.',
+    });
+  });
+});
+
+describe('ApiClient and the server version in Japanese', () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+
+  beforeEach(async () => {
+    fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    useServerSupportStore.setState({ problems: {} });
+    await i18n.changeLanguage('ja');
+  });
+
+  afterEach(async () => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    await i18n.changeLanguage('en');
+  });
+
+  it('says the server needs a newer app when it answers 426', async () => {
+    const client = new ApiClient('http://api.test');
+    fetchMock.mockResolvedValue(
+      makeResponse(426, { error: 'This server needs a newer app', min_client_version: '6.0.0' }),
+    );
+
+    await expect(client.typed((c) => c.GET('/users/me'))).rejects.toMatchObject({
+      status: 426,
+      message: 'このサーバーには新しいアプリが必要です（Chat Systems 6.0.0 以降）。',
+    });
+  });
+
+  it('says the server is too old when it has no /api/v1 but answers at the old path', async () => {
+    const client = new ApiClient('http://api.test');
+    fetchMock.mockImplementation((input: string | URL | Request) => {
+      const url = requested(input).url;
+      if (url === 'http://api.test/api/instance/info')
+        return Promise.resolve(makeResponse(200, { name: 'Old' }));
+      return Promise.resolve(new Response('', { status: 404 }));
+    });
+
+    await expect(client.typed((c) => c.GET('/instance/info'), { anonymous: true })).rejects.toMatchObject({
+      status: 404,
+      message:
+        'このサーバーの Chat Systems は古いバージョンです。このアプリを使うには、サーバー側が 5.0 以降である必要があります。',
     });
   });
 });
