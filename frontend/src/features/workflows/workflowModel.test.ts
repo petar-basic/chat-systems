@@ -645,6 +645,12 @@ describe.each([
     expect(triggerSummary({ type: 'shortcut', channel_id: 'gone' })).toBe(expected.shortcutAnywhere);
   });
 
+  it('has a word for every summary', () => {
+    const english = Object.keys(i18n.getResource('en', 'workflows', 'summary'));
+    expect(english.length).toBeGreaterThan(0);
+    expect(Object.keys(i18n.getResource(language, 'workflows', 'summary'))).toEqual(english);
+  });
+
   it('says why a variable name would be refused', async () => {
     await i18n.changeLanguage(language);
     expect(variableNameError('Status')).toBe(expected.pattern);

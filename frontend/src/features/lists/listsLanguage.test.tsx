@@ -475,6 +475,12 @@ describe.each(['en', 'ja'] as const)('lists in %s', (language) => {
     await i18n.changeLanguage('en');
   });
 
+  it('has a word for everything about a cell', () => {
+    const english = Object.keys(i18n.getResource('en', 'lists', 'cell'));
+    expect(english.length).toBeGreaterThan(0);
+    expect(Object.keys(i18n.getResource(language, 'lists', 'cell'))).toEqual(english);
+  });
+
   it('offers the lists of a channel and starts a new one', async () => {
     hooks.createList.mockImplementation((_body, { onError }) => onError(new Error('')));
     render(
