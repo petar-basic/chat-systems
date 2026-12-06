@@ -670,7 +670,8 @@
           "channel_created": "公開チャンネルが作られたとき",
           "channel_archived": "参加しているチャンネルがアーカイブされたとき",
           "app_home_opened": "誰かがこのアプリのホームタブを開いたとき",
-          "link_shared": "参加しているチャンネルで、誰かが「リンクのプレビュー」に登録したドメインへのリンクを投稿したとき"
+          "link_shared": "参加しているチャンネルで、誰かが「リンクのプレビュー」に登録したドメインへのリンクを投稿したとき",
+          "function_executed": "ワークフローの実行が、このアプリのステップに達したとき"
         },
         "socketMode": "ソケットモード",
         "socketModeHint": "アプリがこのサーバーにソケットを開き、イベントとスラッシュコマンドをそこで受け取ります。そのため、公開された URL は要りません。",
@@ -720,6 +721,40 @@
         "save": "ショートカットを保存",
         "saved": "保存しました",
         "failed": "ショートカットを保存できませんでした"
+      },
+      "workflowSteps": {
+        "title": "ワークフローのステップ",
+        "intro": "メンバーがワークフローに追加できるステップです。実行がこのステップに達すると、アプリはステップのコールバック ID と入力の値を含む function_executed を受け取ります。アプリは 1 時間以内に出力の値を返して、ステップを完了させる必要があります。最大 {{max}} 個まで登録できます。",
+        "needs": "ワークフローでこれらのステップを実行できるように、アプリに workflow.steps:execute のスコープを付与し、function_executed イベントを購読させてください。",
+        "callbackId": "コールバック ID",
+        "stepTitle": "題名",
+        "titlePlaceholder": "チケットを作成",
+        "description": "説明",
+        "descriptionPlaceholder": "ヘルプデスクにチケットを登録します",
+        "inputs": "入力",
+        "outputs": "出力",
+        "noInputs": "入力はありません",
+        "noOutputs": "出力はありません",
+        "paramName": "名前",
+        "paramTitle": "表示名",
+        "paramKind": "種類",
+        "required": "必須",
+        "kinds": {
+          "text": "テキスト",
+          "number": "数値",
+          "boolean": "はい / いいえ",
+          "person": "メンバー",
+          "channel": "チャンネル",
+          "date": "日付"
+        },
+        "addInput": "入力を追加",
+        "addOutput": "出力を追加",
+        "removeParam": "この項目を削除",
+        "remove": "このステップを削除",
+        "add": "ステップを追加",
+        "save": "ステップを保存",
+        "saved": "保存しました",
+        "failed": "ステップを保存できませんでした"
       },
       "saveFailed": "アプリを変更できませんでした",
       "connectFailed": "アカウントの接続を開始できませんでした"
