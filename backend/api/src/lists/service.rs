@@ -725,7 +725,7 @@ fn validate(columns: &[ListColumn], values: &Map<String, Value>) -> AppResult<Ed
     Ok(edit)
 }
 
-fn item_title(columns: &[ListColumn], values: &Value) -> String {
+fn item_title(columns: &[ListColumn], values: &Value) -> Option<String> {
     columns
         .iter()
         .find(|column| column.kind == ColumnKind::Text)
@@ -733,8 +733,7 @@ fn item_title(columns: &[ListColumn], values: &Value) -> String {
         .and_then(Value::as_str)
         .map(str::trim)
         .filter(|title| !title.is_empty())
-        .unwrap_or("Untitled")
-        .to_string()
+        .map(str::to_string)
 }
 
 fn assignees(

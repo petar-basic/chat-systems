@@ -1640,6 +1640,121 @@ async fn mentions_and_assignments_notify_whoever_can_see_the_list(pool: PgPool) 
 }
 
 #[test_macros::db_test(migrations = "../migrations")]
+async fn an_item_without_a_title_is_named_in_the_readers_language(pool: PgPool) {
+    const HOSTILE: &str = "<img src=x onerror=\"alert(1)\"> {{name}}";
+    let (app, state) = app_and_state(pool).await;
+    let (owner_id, _, owner) = seed_and_login(&app, &state, "list-untitled-owner", false).await;
+    let ws = seed_workspace(&state, owner_id, "List Untitled WS").await;
+    let (member_id, _, _) = seed_and_login(&app, &state, "list-untitled-member", false).await;
+    add_ws_member(&state, ws, member_id, "member").await;
+    sqlx::query("UPDATE users SET display_name = 'Ana' WHERE id = $1")
+        .bind(owner_id)
+        .execute(&state.pool)
+        .await
+        .unwrap();
+    let channel = seed_channel(&state, ws, owner_id, "launch", true).await;
+    join(&state, channel, member_id).await;
+
+    let list = list_in(
+        &app,
+        &owner,
+        ws,
+        Some(channel),
+        json!([text_column("Title"), { "name": "Owner", "kind": "person" }]),
+    )
+    .await;
+    let (title, person) = (column_id(&list, 0), column_id(&list, 1));
+    let mut ids = Vec::new();
+    for values in [
+        json!({ person.clone(): member_id }),
+        json!({ title.clone(): "   ", person.clone(): member_id }),
+        json!({ title.clone(): HOSTILE, person.clone(): member_id }),
+    ] {
+        let (status, item) =
+            add_item(&app, &owner, list_id(&list), json!({ "values": values })).await;
+        assert_eq!(status, StatusCode::OK, "{item:?}");
+        ids.push(item["id"].as_str().unwrap().to_string());
+    }
+    let (status, _) = comment(
+        &app,
+        &owner,
+        &ids[0],
+        &format!("@[member]({member_id}) look"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let assigned = staged(&state, ws, "list.assigned").await;
+    let commented = staged(&state, ws, "list.comment_upserted").await;
+    let staged_titles: Vec<&Value> = assigned
+        .iter()
+        .chain(&commented)
+        .map(|payload| &payload["item_title"])
+        .collect();
+    assert_eq!(
+        staged_titles,
+        [&Value::Null, &Value::Null, &json!(HOSTILE), &Value::Null],
+        "no title is left for the reader's language to name"
+    );
+
+    let mut conn = state.redis.clone();
+    for (event_type, payload) in assigned
+        .iter()
+        .map(|p| ("list.assigned", p))
+        .chain(commented.iter().map(|p| ("list.comment_upserted", p)))
+    {
+        let event = shared_events::Event::new(event_type, payload.clone());
+        crate::notifications::consumer::notify_list(
+            &state,
+            &state.notification_repo,
+            &state.push_sender,
+            &mut conn,
+            &event,
+        )
+        .await;
+    }
+
+    let rows: Vec<Value> = sqlx::query_scalar(
+        "SELECT data FROM notifications
+          WHERE workspace_id = $1 AND notification_type = 'list' AND user_id = $2
+          ORDER BY created_at",
+    )
+    .bind(ws)
+    .bind(member_id)
+    .fetch_all(&state.pool)
+    .await
+    .unwrap();
+    assert_eq!(rows.len(), 4);
+    let titles = |language| -> Vec<String> {
+        let words = crate::notifications::text::words(language);
+        rows.iter()
+            .map(|data| {
+                let data = serde_json::from_value(data.clone()).expect("notification data");
+                crate::notifications::text::title(&words, "list", &data)
+            })
+            .collect()
+    };
+    assert_eq!(
+        titles(crate::profile::models::Language::En),
+        [
+            "Ana assigned you to Untitled".to_string(),
+            "Ana assigned you to Untitled".to_string(),
+            format!("Ana assigned you to {HOSTILE}"),
+            "Ana mentioned you on Untitled".to_string(),
+        ]
+    );
+    assert_eq!(
+        titles(crate::profile::models::Language::Ja),
+        [
+            "Ana さんが、あなたを「無題」の担当にしました".to_string(),
+            "Ana さんが、あなたを「無題」の担当にしました".to_string(),
+            format!("Ana さんが、あなたを「{HOSTILE}」の担当にしました"),
+            "Ana さんが「無題」であなたをメンションしました".to_string(),
+        ]
+    );
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
 async fn an_item_due_tomorrow_waits_in_later_and_completing_it_checks_it_off(pool: PgPool) {
     let (app, state) = app_and_state(pool).await;
     let (owner_id, _, owner) = seed_and_login(&app, &state, "list-due-owner", false).await;
