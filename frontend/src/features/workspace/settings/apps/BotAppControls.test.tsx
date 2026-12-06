@@ -23,7 +23,11 @@ const shortcuts = vi.hoisted(() => ({
 }));
 const domains = vi.hoisted(() => ({ listed: [] as string[], saved: false, error: null as unknown }));
 const saveWorkflowStepsMutate = vi.fn();
-const workflowSteps = vi.hoisted(() => ({ listed: [] as Array<Record<string, unknown>> }));
+const workflowSteps = vi.hoisted(() => ({
+  listed: [] as Array<Record<string, unknown>>,
+  saved: false,
+  error: null as unknown,
+}));
 
 vi.mock('@/features/apps', () => ({
   useBotAppShortcuts: () => ({ data: shortcuts.listed, dataUpdatedAt: 1 }),
@@ -44,8 +48,8 @@ vi.mock('@/features/apps', () => ({
   useSaveBotAppWorkflowSteps: () => ({
     mutate: saveWorkflowStepsMutate,
     isPending: false,
-    isSuccess: false,
-    error: null,
+    isSuccess: workflowSteps.saved,
+    error: workflowSteps.error,
   }),
 }));
 
@@ -612,5 +616,119 @@ describe('BotAppControls link previews in Japanese', () => {
     domains.error = {};
     renderControls({ scopes: ['chat:write', 'links:read', 'links:write'] });
     expect(screen.getByRole('alert')).toHaveTextContent('ドメインを保存できませんでした');
+  });
+});
+
+describe('BotAppControls workflow steps in Japanese', () => {
+  const param = { name: hostile, title: hostile, kind: 'boolean', required: true };
+
+  beforeEach(async () => {
+    saveWorkflowStepsMutate.mockReset();
+    workflowSteps.listed = [
+      {
+        id: 'step-1',
+        app_id: 'app-1',
+        callback_id: hostile,
+        title: hostile,
+        description: hostile,
+        inputs: [param],
+        outputs: [param],
+      },
+    ];
+    await i18n.changeLanguage('ja');
+  });
+
+  afterEach(async () => {
+    expect(document.querySelector('[onerror]')).toBeNull();
+    expect(document.querySelector('img')).toBeNull();
+    workflowSteps.listed = [];
+    workflowSteps.saved = false;
+    workflowSteps.error = null;
+    await i18n.changeLanguage('en');
+  });
+
+  it('labels the steps, their inputs and outputs, and their event, keeping what the app named as written', () => {
+    renderControls();
+
+    const form = screen.getByTestId('bot-app-workflow-steps');
+    expect(within(form).getByRole('heading').textContent).toBe('ワークフローのステップ');
+    expect(
+      within(form).getByText(
+        'メンバーがワークフローに追加できるステップです。実行がこのステップに達すると、アプリはステップのコールバック ID と入力の値を含む function_executed を受け取ります。アプリは 1 時間以内に出力の値を返して、ステップを完了させる必要があります。最大 20 個まで登録できます。',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('bot-app-workflow-steps-needs').textContent).toBe(
+      'ワークフローでこれらのステップを実行できるように、アプリに workflow.steps:execute のスコープを付与し、function_executed イベントを購読させてください。',
+    );
+    expect(within(form).getByTestId('bot-app-workflow-step-title')).toHaveAccessibleName('題名');
+    expect(within(form).getByTestId('bot-app-workflow-step-title')).toHaveValue(hostile);
+    expect(within(form).getByTestId('bot-app-workflow-step-title')).toHaveAttribute(
+      'placeholder',
+      'チケットを作成',
+    );
+    expect(within(form).getByTestId('bot-app-workflow-step-callback')).toHaveAccessibleName(
+      'コールバック ID',
+    );
+    expect(within(form).getByTestId('bot-app-workflow-step-callback')).toHaveValue(hostile);
+    expect(within(form).getByTestId('bot-app-workflow-step-description')).toHaveAccessibleName('説明 (任意)');
+    expect(within(form).getByTestId('bot-app-workflow-step-description')).toHaveValue(hostile);
+    expect(within(form).getByTestId('bot-app-workflow-step-description')).toHaveAttribute(
+      'placeholder',
+      'ヘルプデスクにチケットを登録します',
+    );
+
+    for (const [which, legend, add, none] of [
+      ['inputs', '入力', '入力を追加', '入力はありません'],
+      ['outputs', '出力', '出力を追加', '出力はありません'],
+    ] as const) {
+      const group = within(form).getByTestId(`bot-app-workflow-step-${which}`);
+      expect(group).toHaveAccessibleName(legend);
+      expect(within(group).getByTestId('bot-app-workflow-param-title')).toHaveAccessibleName('表示名');
+      expect(within(group).getByTestId('bot-app-workflow-param-title')).toHaveValue(hostile);
+      expect(within(group).getByTestId('bot-app-workflow-param-name')).toHaveAccessibleName('名前');
+      expect(within(group).getByTestId('bot-app-workflow-param-name')).toHaveValue(hostile);
+      const kind = within(group).getByTestId('bot-app-workflow-param-kind');
+      expect(kind).toHaveAccessibleName('種類');
+      expect(kind).toHaveValue('boolean');
+      expect(
+        within(kind)
+          .getAllByRole('option')
+          .map((option) => option.textContent),
+      ).toEqual(['テキスト', '数値', 'はい / いいえ', 'メンバー', 'チャンネル', '日付']);
+      expect(within(group).getByTestId('bot-app-workflow-param-required')).toHaveAccessibleName('必須');
+      expect(within(group).getByTestId('bot-app-workflow-param-required')).toBeChecked();
+      expect(within(group).getByTestId(`bot-app-workflow-${which}-add`).textContent?.trim()).toBe(add);
+      fireEvent.click(within(group).getByRole('button', { name: 'この項目を削除' }));
+      expect(within(group).getByText(none)).toBeInTheDocument();
+    }
+
+    expect(within(form).getByTestId('bot-app-workflow-step-remove')).toHaveAccessibleName(
+      'このステップを削除',
+    );
+    expect(within(form).getByTestId('bot-app-workflow-step-add').textContent?.trim()).toBe('ステップを追加');
+    expect(within(form).getByTestId('bot-app-workflow-steps-save').textContent).toBe('ステップを保存');
+    expect(screen.getByTestId('bot-app-event-function_executed')).toHaveAccessibleDescription(
+      'ワークフローの実行が、このアプリのステップに達したとき',
+    );
+  });
+
+  it('says it saved', () => {
+    workflowSteps.saved = true;
+    renderControls();
+    expect(screen.getByTestId('bot-app-workflow-steps-saved').textContent).toBe('保存しました');
+  });
+
+  it('says what failed when the server gives no message', () => {
+    workflowSteps.error = {};
+    renderControls();
+    expect(within(screen.getByTestId('bot-app-workflow-steps')).getByRole('alert').textContent).toBe(
+      'ステップを保存できませんでした',
+    );
+  });
+
+  it("shows the server's own message exactly as it is", () => {
+    workflowSteps.error = new Error(hostile);
+    renderControls();
+    expect(within(screen.getByTestId('bot-app-workflow-steps')).getByRole('alert').textContent).toBe(hostile);
   });
 });
