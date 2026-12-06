@@ -92,6 +92,7 @@
     }
   },
   "summary": {
+    "webhook": "Webhook",
     "shortcut": "{{where}} のショートカット",
     "shortcutAnywhere": "チャンネルのショートカット",
     "reaction": "{{where}} で {{emoji}} が付いたとき",

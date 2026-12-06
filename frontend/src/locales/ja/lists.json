@@ -162,6 +162,7 @@
   "cell": {
     "enterNumber": "数値を入力してください",
     "pickDate": "日付を選んでください",
+    "invalid": "{{column}}: {{error}}",
     "noChoices": "この列にはまだ選択肢がありません。",
     "pickPerson": "{{column}} のメンバーを選ぶ",
     "findPerson": "メンバーを検索",
