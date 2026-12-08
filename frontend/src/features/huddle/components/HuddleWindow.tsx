@@ -61,7 +61,7 @@ export function HuddleWindow({ controls }: { controls: HuddleControls }) {
       aria-label={t('window.title')}
       className={
         expanded
-          ? 'fixed inset-0 z-60 bg-app p-4 flex flex-col gap-3'
+          ? 'fixed inset-0 z-60 bg-app p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] flex flex-col gap-3'
           : `fixed bottom-4 right-4 z-60 ${threadOpen ? 'w-200' : 'w-120'} max-w-[calc(100vw-2rem)] bg-surface border border-line rounded-2xl shadow-2xl p-3 flex flex-col gap-3`
       }
     >

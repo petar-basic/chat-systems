@@ -50,7 +50,7 @@ interface Props {
 }
 
 const FRAMES = {
-  side: 'w-full lg:w-80 max-lg:fixed max-lg:inset-0 max-lg:z-40 flex flex-col border-l border-line/50 bg-app lg:bg-app/80',
+  side: 'w-full lg:w-80 max-lg:fixed max-lg:inset-0 max-lg:z-40 max-lg:pt-safe flex flex-col lg:border-l border-line/50 bg-app lg:bg-app/80',
   huddle:
     'w-full sm:w-80 h-full min-h-0 flex flex-col border border-line/50 rounded-xl bg-app overflow-hidden',
 };

@@ -71,7 +71,7 @@ export default function LaterPanel({
 
   return (
     <div
-      className="w-full lg:w-80 max-lg:fixed max-lg:inset-0 max-lg:z-40 bg-surface border-l border-line/50 flex flex-col"
+      className="w-full lg:w-80 max-lg:fixed max-lg:inset-0 max-lg:z-40 max-lg:pt-safe bg-surface lg:border-l border-line/50 flex flex-col"
       data-qa="later-panel"
     >
       <PanelHeader title="Later" icon={<Bookmark className="h-4 w-4 text-muted" />} onClose={onClose} />

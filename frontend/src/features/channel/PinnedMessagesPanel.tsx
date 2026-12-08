@@ -43,7 +43,7 @@ export default function PinnedMessagesPanel({ channelId, onClose, onNavigate }: 
   const { data: messages = [], isLoading: loading } = useChannelPins(channelId);
 
   return (
-    <div className="w-full lg:w-80 max-lg:fixed max-lg:inset-0 max-lg:z-40 bg-surface border-l border-line/50 flex flex-col">
+    <div className="w-full lg:w-80 max-lg:fixed max-lg:inset-0 max-lg:z-40 max-lg:pt-safe bg-surface lg:border-l border-line/50 flex flex-col">
       <PanelHeader
         title={t('header.pins')}
         icon={<Pin className="h-4 w-4 text-warning" />}

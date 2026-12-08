@@ -25,7 +25,7 @@ function ToolbarButton({ onClick, active, label, children }: ToolbarButtonProps)
       }}
       aria-label={label}
       data-tooltip={label}
-      className={`p-1 rounded transition cursor-pointer ${
+      className={`p-1 pointer-coarse:p-2 rounded transition cursor-pointer ${
         active ? 'text-accent bg-purple-500/15' : 'text-muted hover:text-fg-soft hover:bg-raised/60'
       }`}
     >
@@ -60,57 +60,57 @@ export default function FormattingToolbar({ editor }: Props) {
         active={activeMarks?.bold}
         label={t('toolbar.bold', { keys: shortcutLabel(['mod', 'B'], apple) })}
       >
-        <Bold className="w-3.5 h-3.5" />
+        <Bold className="w-3.5 h-3.5 pointer-coarse:w-5 pointer-coarse:h-5" />
       </ToolbarButton>
       <ToolbarButton
         onClick={() => editor.chain().focus().toggleItalic().run()}
         active={activeMarks?.italic}
         label={t('toolbar.italic', { keys: shortcutLabel(['mod', 'I'], apple) })}
       >
-        <Italic className="w-3.5 h-3.5" />
+        <Italic className="w-3.5 h-3.5 pointer-coarse:w-5 pointer-coarse:h-5" />
       </ToolbarButton>
       <ToolbarButton
         onClick={() => editor.chain().focus().toggleUnderline().run()}
         active={activeMarks?.underline}
         label={t('toolbar.underline', { keys: shortcutLabel(['mod', 'U'], apple) })}
       >
-        <Underline className="w-3.5 h-3.5" />
+        <Underline className="w-3.5 h-3.5 pointer-coarse:w-5 pointer-coarse:h-5" />
       </ToolbarButton>
       <ToolbarButton
         onClick={() => editor.chain().focus().toggleStrike().run()}
         active={activeMarks?.strike}
         label={t('toolbar.strike')}
       >
-        <Strikethrough className="w-3.5 h-3.5" />
+        <Strikethrough className="w-3.5 h-3.5 pointer-coarse:w-5 pointer-coarse:h-5" />
       </ToolbarButton>
       <Divider />
       <ToolbarButton onClick={() => editor.chain().focus().toggleCode().run()} label={t('toolbar.code')}>
-        <Code className="w-3.5 h-3.5" />
+        <Code className="w-3.5 h-3.5 pointer-coarse:w-5 pointer-coarse:h-5" />
       </ToolbarButton>
       <ToolbarButton
         onClick={() => editor.chain().focus().toggleCodeBlock().run()}
         label={t('toolbar.codeBlock')}
       >
-        <Code2 className="w-3.5 h-3.5" />
+        <Code2 className="w-3.5 h-3.5 pointer-coarse:w-5 pointer-coarse:h-5" />
       </ToolbarButton>
       <Divider />
       <ToolbarButton
         onClick={() => editor.chain().focus().toggleBulletList().run()}
         label={t('toolbar.bullets')}
       >
-        <List className="w-3.5 h-3.5" />
+        <List className="w-3.5 h-3.5 pointer-coarse:w-5 pointer-coarse:h-5" />
       </ToolbarButton>
       <ToolbarButton
         onClick={() => editor.chain().focus().toggleOrderedList().run()}
         label={t('toolbar.numbers')}
       >
-        <ListOrdered className="w-3.5 h-3.5" />
+        <ListOrdered className="w-3.5 h-3.5 pointer-coarse:w-5 pointer-coarse:h-5" />
       </ToolbarButton>
       <ToolbarButton
         onClick={() => editor.chain().focus().toggleBlockquote().run()}
         label={t('toolbar.quote')}
       >
-        <Quote className="w-3.5 h-3.5" />
+        <Quote className="w-3.5 h-3.5 pointer-coarse:w-5 pointer-coarse:h-5" />
       </ToolbarButton>
     </div>
   );
