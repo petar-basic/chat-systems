@@ -8,6 +8,7 @@ the crates under `shared/`:
 | **`chat-api`** | 3000 | Stateless REST API. Owns the migrations, applied at startup. | scale freely |
 | **`chat-worker`** | 3005 | Background consumers: outgoing webhooks, reminders, notifications, huddle history, call ringing, analytics rollup, scheduled messages, email delivery, event outbox relay, text extraction from files, custom responses. Serves only `/livez`, `/readyz`, `/metrics`. | scale freely |
 | **`chat-realtime`** | 3004 | WebSocket gateway. | scale freely |
+| **`chat-push-relay`** | 3100 | The push relay for the phone apps, run by the publisher, not by each instance. Holds the APNs and FCM credentials and forwards what a server hands it. Serves `POST /v1/push` and `/livez`. | one, or more behind a balancer |
 
 `chat-api` serves an OpenAPI document at `/api/v1/openapi.json`, generated from the handlers
 themselves, and the frontend's `src/api/schema.d.ts` is generated from that. Every feature
@@ -1021,6 +1022,34 @@ mid-use stops holding push back within about 35 seconds. Push is held only while
 the person's unread notifications in the workspaces they are still a member of, the number
 the app shows.
 
+**Phones.** Only the publisher of an app can push to it through APNs and FCM, so the
+phone apps reach a self-hosted server's people through `chat-push-relay`, which the publisher
+runs. An instance with `PUSH_RELAY_URL` and `PUSH_RELAY_KEY` set says so in `GET /push/key`
+(`relay: true`), and a phone app then registers with `POST /push/devices`: its platform, its
+APNs token or Firebase Installation ID (FCM sends to the `fid`), on an iPhone a VoIP token
+too, and a P-256 key and auth secret it made for this server alone (`key_id` picks it on the
+phone). A device is the user's until they sign out
+(`DELETE /push/devices`), until any session of theirs is revoked (every phone of theirs is
+forgotten; the one still signed in registers again when it opens), or until the relay answers
+`410`. The worker sends a phone the same push a browser gets, under the same rules: nothing
+while a session is active, in DND or in a muted channel. The push is a JSON `PhonePush`
+(`title`, `body`, `path` to open, `badge`, `group`), sealed with RFC 8291 `aes128gcm`, the
+encryption of Web Push, under the phone's key, so the relay carries ciphertext and the token
+and nothing else; the phone opens it (a Notification Service Extension on iOS, the
+`FirebaseMessagingService` on Android) and shows it. A huddle ring that finds nobody active
+goes out the same way with `kind: ring` and a `huddle` in the payload, through a VoIP push on
+iOS (CallKit) and a high-priority data message on Android (ConnectionService); an iPhone that
+gave no VoIP token gets no ring. The worker counts `phone_push_sent_total`,
+`phone_push_failed_total` and `phone_push_devices_pruned_total`.
+
+The relay checks the bearer key, a server id with an HMAC of `RELAY_SECRET`, so it keeps no
+list of servers and `RELAY_REVOKED_SERVERS` turns one off; it takes at most
+`RELAY_PUSHES_PER_MINUTE` from a server (`429` with `Retry-After` past it), refuses a token or
+payload that is not plain base64url, answers `503` for a platform it has no credentials for,
+`410` for a token APNs or FCM call dead and `502` for any other failure, and logs the server,
+platform, kind and outcome, never a token or a payload. APNs is HTTP/2 with an ES256 provider
+token; FCM is HTTP v1 with an OAuth token from the service account.
+
 **Paused.** A pause belongs to one workspace: `notifications_paused_until(workspace, user,
 at)` is the later of the `/dnd` timer (`workspace_members.dnd_until`) and
 `schedule_paused_until(workspace, user, at)` over that member's row of
@@ -1830,7 +1859,7 @@ false; it is true by default.
 | GET | `/admin/workspaces/:ws_id/members` | — | `{ data: WorkspacePerson[] }` — everyone in it but apps, with their account `status` |
 | POST | `/admin/workspaces/:ws_id/owners` | `{ user_id }` | `WorkspaceMember` — makes a member an owner, for a workspace whose owner is gone; 404 outside the workspace, 400 for an app or an account that isn't active; `owner_id` moves to them when it names nobody who is still an active owner; audited `workspace.role_changed` with `instance_admin: true` |
 | DELETE | `/admin/workspaces/:ws_id` | — | `{ status: "deleted" }` |
-| DELETE | `/admin/users/:user_id/data` | `{ hard_delete?: bool }` | `{ status: "erased", hard_delete, removed, account }` — either way the account is tombstoned (no password, timezone or preferences), signed out and unlinked from SSO, and its passkeys, authenticator, recovery codes, keywords, push subscriptions, sidebar sections, profile field values, drafts, recent searches, sign-in codes and reset links are deleted, with every photo under `avatars/<user id>/`; `account` counts `passkeys`, `authenticators`, `recovery_codes`, `keywords`, `push_subscriptions`, `sidebar_sections`, `profile_fields`, `drafts`, `searches` and `photos`. `hard_delete` also removes what they wrote: their messages (a thread root someone else answered stays as an empty tombstone, its poll removed), every earlier version of them, the notifications that quote them, their reactions, poll votes, list comments, scheduled messages and *Later* items, and their files with the stored objects; `removed` counts `messages`, `edits`, `reactions`, `votes`, `comments`, `scheduled`, `polls` and `files` |
+| DELETE | `/admin/users/:user_id/data` | `{ hard_delete?: bool }` | `{ status: "erased", hard_delete, removed, account }` — either way the account is tombstoned (no password, timezone or preferences), signed out and unlinked from SSO, and its passkeys, authenticator, recovery codes, keywords, push subscriptions, phones registered for push, sidebar sections, profile field values, drafts, recent searches, sign-in codes and reset links are deleted, with every photo under `avatars/<user id>/`; `account` counts `passkeys`, `authenticators`, `recovery_codes`, `keywords`, `push_subscriptions`, `push_devices`, `sidebar_sections`, `profile_fields`, `drafts`, `searches` and `photos`. `hard_delete` also removes what they wrote: their messages (a thread root someone else answered stays as an empty tombstone, its poll removed), every earlier version of them, the notifications that quote them, their reactions, poll votes, list comments, scheduled messages and *Later* items, and their files with the stored objects; `removed` counts `messages`, `edits`, `reactions`, `votes`, `comments`, `scheduled`, `polls` and `files` |
 | GET | `/admin/scim/tokens` | — | `{ data: ScimToken[] }` |
 | POST | `/admin/scim/tokens` | `{ description? }` | `{ id, description, token }`, the token only here |
 | POST | `/admin/scim/tokens/:id/rotate` | — | `{ id, description, token }`; the old one is revoked |

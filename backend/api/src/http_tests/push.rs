@@ -58,6 +58,10 @@ fn sender_for(state: &AppState) -> PushSender {
             private_key: TEST_VAPID_PRIVATE.into(),
             subject: "mailto:ops@test.local".into(),
         },
+        crate::push::relay::RelayTarget {
+            url: String::new(),
+            key: String::new(),
+        },
     )
 }
 
@@ -1727,4 +1731,335 @@ async fn a_keyword_inside_a_forwarded_quote_alerts_nobody(pool: PgPool) {
         1,
         "what the forwarder wrote still counts"
     );
+}
+
+struct FakeRelay {
+    address: String,
+    seen: Arc<std::sync::Mutex<Vec<(axum::http::HeaderMap, serde_json::Value)>>>,
+}
+
+async fn fake_relay(status: StatusCode) -> FakeRelay {
+    let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let record = seen.clone();
+    let app = axum::Router::new().route(
+        shared_common::push_relay::PUSH_PATH,
+        axum::routing::post(
+            move |headers: axum::http::HeaderMap,
+                  axum::Json(body): axum::Json<serde_json::Value>| {
+                let record = record.clone();
+                async move {
+                    record.lock().unwrap().push((headers, body));
+                    status
+                }
+            },
+        ),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind a port for the fake relay");
+    let address = format!("http://{}", listener.local_addr().expect("local addr"));
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    FakeRelay { address, seen }
+}
+
+fn relayed_sender(state: &AppState, relay: &FakeRelay) -> PushSender {
+    PushSender::new(
+        state.push_repo.clone(),
+        VapidKeys {
+            public_key: String::new(),
+            private_key: String::new(),
+            subject: "mailto:ops@test.local".into(),
+        },
+        crate::push::relay::RelayTarget {
+            url: relay.address.clone(),
+            key: "server-1.signature".into(),
+        },
+    )
+}
+
+struct Phone {
+    keys: ece::EcKeyComponents,
+    auth: [u8; 16],
+    p256dh: String,
+    auth_b64: String,
+}
+
+fn phone_keys() -> Phone {
+    use base64::Engine;
+    let (pair, auth) = ece::generate_keypair_and_auth_secret().expect("a phone key");
+    let keys = pair.raw_components().expect("key components");
+    let b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD;
+    Phone {
+        p256dh: b64.encode(keys.public_key()),
+        auth_b64: b64.encode(auth),
+        keys,
+        auth,
+    }
+}
+
+async fn register_phone(
+    state: &AppState,
+    user_id: Uuid,
+    platform: &str,
+    token: &str,
+    voip_token: Option<&str>,
+    phone: &Phone,
+) {
+    state
+        .push_repo
+        .upsert_device(
+            user_id,
+            &crate::push::repo::NewDevice {
+                platform,
+                token,
+                voip_token,
+                key_id: "phone-key-1",
+                p256dh: &phone.p256dh,
+                auth: &phone.auth_b64,
+            },
+        )
+        .await
+        .expect("register a phone");
+}
+
+fn opened(phone: &Phone, sealed: &str) -> serde_json::Value {
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(sealed)
+        .expect("base64url payload");
+    let plain = ece::decrypt(&phone.keys, &phone.auth, &bytes).expect("the phone opens it");
+    serde_json::from_slice(&plain).expect("json inside")
+}
+
+fn mention() -> crate::push::sender::PushPayload {
+    crate::push::sender::PushPayload {
+        title: "Ana in #general".into(),
+        body: "the launch codes are 0000".into(),
+        workspace_id: Some("w1".into()),
+        channel_id: Some("c1".into()),
+        message_id: Some("m1".into()),
+        thread_parent_id: None,
+        badge_count: 4,
+    }
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_phone_registers_once_and_leaves_when_it_signs_out(pool: PgPool) {
+    let (app, state) = app_and_state(pool).await;
+    let (user_id, _, token) = seed_and_login(&app, &state, "phone", false).await;
+    let device = json!({
+        "platform": "android",
+        "token": "fcm:token-1",
+        "key_id": "phone-key-1",
+        "keys": { "p256dh": UA_PUBLIC, "auth": UA_AUTH },
+    });
+
+    for _ in 0..2 {
+        let (status, body) = send(
+            &app,
+            "POST",
+            "/api/v1/push/devices",
+            Some(&token),
+            Some(device.clone()),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["relay"], false, "no relay is configured here");
+    }
+    let devices = state
+        .push_repo
+        .list_devices_for_user(user_id)
+        .await
+        .unwrap();
+    assert_eq!(devices.len(), 1, "registering again updates the one row");
+
+    let mut broken = device.clone();
+    broken["keys"]["p256dh"] = json!("not-a-key");
+    let (status, _) = send(
+        &app,
+        "POST",
+        "/api/v1/push/devices",
+        Some(&token),
+        Some(broken),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    let mut sneaky = device.clone();
+    sneaky["token"] = json!("../../3/device/other");
+    let (status, _) = send(
+        &app,
+        "POST",
+        "/api/v1/push/devices",
+        Some(&token),
+        Some(sneaky),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    let (status, _) = send(
+        &app,
+        "DELETE",
+        "/api/v1/push/devices",
+        Some(&token),
+        Some(json!({ "token": "fcm:token-1" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(state
+        .push_repo
+        .list_devices_for_user(user_id)
+        .await
+        .unwrap()
+        .is_empty());
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_mention_reaches_the_phone_sealed_so_the_relay_reads_nothing(pool: PgPool) {
+    let (app, state) = app_and_state(pool).await;
+    let (target, _, _) = seed_and_login(&app, &state, "phone-target", false).await;
+    let phone = phone_keys();
+    register_phone(&state, target, "android", "fcm-token-1", None, &phone).await;
+    let relay = fake_relay(StatusCode::OK).await;
+
+    relayed_sender(&state, &relay)
+        .send_to_user(target, &mention())
+        .await;
+
+    let seen = relay.seen.lock().unwrap().clone();
+    assert_eq!(seen.len(), 1);
+    let (headers, body) = &seen[0];
+    assert_eq!(headers["authorization"], "Bearer server-1.signature");
+    assert_eq!(body["platform"], "fcm");
+    assert_eq!(body["token"], "fcm-token-1");
+    assert_eq!(body["kind"], "message");
+    assert_eq!(body["key_id"], "phone-key-1");
+    assert!(
+        !body.to_string().contains("launch codes") && !body.to_string().contains("Ana"),
+        "the relay sees no message text: {body}"
+    );
+
+    let inside = opened(&phone, body["payload"].as_str().unwrap());
+    assert_eq!(inside["title"], "Ana in #general");
+    assert_eq!(inside["body"], "the launch codes are 0000");
+    assert_eq!(inside["path"], "/app/w1/c1/m1");
+    assert_eq!(inside["badge"], 4);
+
+    let devices = state.push_repo.list_devices_for_user(target).await.unwrap();
+    assert!(devices[0].last_used_at.is_some());
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_phone_the_relay_calls_gone_is_forgotten(pool: PgPool) {
+    let (app, state) = app_and_state(pool).await;
+    let (target, _, _) = seed_and_login(&app, &state, "phone-gone", false).await;
+    register_phone(&state, target, "ios", "apns-token-1", None, &phone_keys()).await;
+    let relay = fake_relay(StatusCode::GONE).await;
+
+    relayed_sender(&state, &relay)
+        .send_to_user(target, &mention())
+        .await;
+
+    assert_eq!(relay.seen.lock().unwrap().len(), 1);
+    assert!(state
+        .push_repo
+        .list_devices_for_user(target)
+        .await
+        .unwrap()
+        .is_empty());
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_server_with_no_relay_sends_phones_nothing(pool: PgPool) {
+    let (app, state) = app_and_state(pool).await;
+    let (target, _, _) = seed_and_login(&app, &state, "phone-norelay", false).await;
+    register_phone(
+        &state,
+        target,
+        "android",
+        "fcm-token-1",
+        None,
+        &phone_keys(),
+    )
+    .await;
+
+    state.push_sender.send_to_user(target, &mention()).await;
+
+    let devices = state.push_repo.list_devices_for_user(target).await.unwrap();
+    assert_eq!(devices.len(), 1);
+    assert!(devices[0].last_used_at.is_none(), "nothing was sent");
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn an_iphone_rings_through_its_voip_token(pool: PgPool) {
+    let (app, state) = app_and_state(pool).await;
+    let (target, _, _) = seed_and_login(&app, &state, "phone-ring", false).await;
+    let (other, _, _) = seed_and_login(&app, &state, "phone-ring-old", false).await;
+    let phone = phone_keys();
+    register_phone(
+        &state,
+        target,
+        "ios",
+        "apns-alert",
+        Some("apns-voip"),
+        &phone,
+    )
+    .await;
+    register_phone(&state, other, "ios", "apns-no-voip", None, &phone_keys()).await;
+    let relay = fake_relay(StatusCode::OK).await;
+    let sender = relayed_sender(&state, &relay);
+    let huddle = Uuid::new_v4();
+    let workspace = Uuid::new_v4();
+
+    let ring = |caller: &str| {
+        crate::push::relay::PhonePush::ring(
+            caller.into(),
+            "Incoming huddle".into(),
+            workspace,
+            huddle,
+            Some(other),
+        )
+    };
+    sender.ring_user(target, &ring("Ana")).await;
+    sender.ring_user(other, &ring("Ben")).await;
+
+    let seen = relay.seen.lock().unwrap().clone();
+    assert_eq!(seen.len(), 1, "a phone with no VoIP token cannot ring");
+    let body = &seen[0].1;
+    assert_eq!(body["platform"], "apns");
+    assert_eq!(body["token"], "apns-voip");
+    assert_eq!(body["kind"], "ring");
+    let inside = opened(&phone, body["payload"].as_str().unwrap());
+    assert_eq!(inside["title"], "Ana");
+    assert_eq!(inside["huddle"]["huddle_id"], json!(huddle));
+    assert_eq!(inside["huddle"]["workspace_id"], json!(workspace));
+    assert_eq!(inside["path"], format!("/app/{workspace}"));
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn signing_out_everywhere_forgets_the_phones(pool: PgPool) {
+    let (app, state) = app_and_state(pool).await;
+    let (target, _, _) = seed_and_login(&app, &state, "phone-revoked", false).await;
+    register_phone(
+        &state,
+        target,
+        "android",
+        "fcm-token-1",
+        None,
+        &phone_keys(),
+    )
+    .await;
+
+    crate::sessions::revoke(&state, target, crate::sessions::SessionScope::All, "test")
+        .await
+        .unwrap();
+
+    assert!(state
+        .push_repo
+        .list_devices_for_user(target)
+        .await
+        .unwrap()
+        .is_empty());
 }

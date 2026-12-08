@@ -198,6 +198,8 @@ services:
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
       VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:admin@localhost}
+      PUSH_RELAY_URL: ${PUSH_RELAY_URL:-}
+      PUSH_RELAY_KEY: ${PUSH_RELAY_KEY:-}
       RETENTION_DRY_RUN: ${RETENTION_DRY_RUN:-false}
       SMTP_HOST: mailhog
       SMTP_PORT: "1025"
@@ -283,6 +285,8 @@ services:
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
       VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:admin@localhost}
+      PUSH_RELAY_URL: ${PUSH_RELAY_URL:-}
+      PUSH_RELAY_KEY: ${PUSH_RELAY_KEY:-}
       # Queued email (invites, resets, mention digests) is delivered from here,
       # not from the api, so the SMTP settings have to match the api's.
       SMTP_HOST: mailhog
@@ -316,6 +320,38 @@ services:
       start_period: 20s
     labels:
       autoheal: "true"
+
+  push-relay:
+    profiles: ["relay"]
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: ${BACKEND_IMAGE:-chat-push-relay}:${VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      SERVICE: chat-push-relay
+      PORT: "3100"
+      RELAY_SECRET: ${RELAY_SECRET:-}
+      RELAY_PUSHES_PER_MINUTE: ${RELAY_PUSHES_PER_MINUTE:-600}
+      RELAY_REVOKED_SERVERS: ${RELAY_REVOKED_SERVERS:-}
+      APNS_KEY_FILE: ${APNS_KEY_FILE:-}
+      APNS_KEY_ID: ${APNS_KEY_ID:-}
+      APNS_TEAM_ID: ${APNS_TEAM_ID:-}
+      APNS_TOPIC: ${APNS_TOPIC:-com.chatsystems.mobile}
+      APNS_ENDPOINT: ${APNS_ENDPOINT:-https://api.push.apple.com}
+      FCM_SERVICE_ACCOUNT_FILE: ${FCM_SERVICE_ACCOUNT_FILE:-}
+      FCM_ENDPOINT: ${FCM_ENDPOINT:-https://fcm.googleapis.com}
+      RUST_LOG: ${RUST_LOG:-info}
+    volumes:
+      - ${RELAY_CREDENTIALS_DIR:-./relay-credentials}:/credentials:ro
+    ports:
+      - "3100:3100"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3100/livez"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
 
   realtime:
     build:

@@ -2144,6 +2144,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/push/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["register_device"];
+        delete: operations["unregister_device"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/push/key": {
         parameters: {
             query?: never;
@@ -4393,6 +4409,8 @@ export interface components {
             /** Format: int64 */
             profile_fields: number;
             /** Format: int64 */
+            push_devices: number;
+            /** Format: int64 */
             push_subscriptions: number;
             /** Format: int64 */
             recovery_codes: number;
@@ -6269,6 +6287,13 @@ export interface components {
         DesktopPasskeyCode: {
             code: string;
         };
+        /** @enum {string} */
+        DevicePlatform: "ios" | "android";
+        DeviceRegistered: {
+            /** Format: uuid */
+            id: string;
+            relay: boolean;
+        };
         DirectoryChannel: {
             /** Format: uuid */
             id: string;
@@ -7370,6 +7395,7 @@ export interface components {
         PushKey: {
             enabled: boolean;
             public_key: string;
+            relay: boolean;
         };
         PushSubscriptionView: {
             /** Format: date-time */
@@ -7440,6 +7466,13 @@ export interface components {
             display_name: string;
             password: string;
             token: string;
+        };
+        RegisterDeviceRequest: {
+            key_id: string;
+            keys: components["schemas"]["SubscriptionKeys"];
+            platform: components["schemas"]["DevicePlatform"];
+            token: string;
+            voip_token?: string | null;
         };
         RenamePasskeyRequest: {
             name: string;
@@ -8097,6 +8130,9 @@ export interface components {
             data: components["schemas"]["UnreadGroup"][];
             /** Format: int64 */
             next_offset?: number | null;
+        };
+        UnregisterDeviceRequest: {
+            token: string;
         };
         UnsubscribeRequest: {
             endpoint: string;
@@ -12264,6 +12300,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DataList_OptionVoters"];
+                };
+            };
+        };
+    };
+    register_device: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterDeviceRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceRegistered"];
+                };
+            };
+        };
+    };
+    unregister_device: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnregisterDeviceRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusResponse"];
                 };
             };
         };

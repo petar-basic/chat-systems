@@ -94,6 +94,8 @@ pub struct AppConfig {
     pub vapid_public_key: String,
     pub vapid_private_key: String,
     pub vapid_subject: String,
+    pub push_relay_url: String,
+    pub push_relay_key: String,
 
     pub oidc_issuer: String,
     pub oidc_client_id: String,
@@ -213,6 +215,8 @@ impl AppConfig {
             vapid_public_key: env_or("VAPID_PUBLIC_KEY", ""),
             vapid_private_key: env_or("VAPID_PRIVATE_KEY", ""),
             vapid_subject: env_or("VAPID_SUBJECT", "mailto:admin@localhost"),
+            push_relay_url: env_or("PUSH_RELAY_URL", ""),
+            push_relay_key: env_or("PUSH_RELAY_KEY", ""),
         };
         let mut config = config;
         config.smtp_tls_mode = resolve_smtp_tls_mode(&config.smtp_host);
@@ -402,6 +406,8 @@ impl AppConfig {
             vapid_public_key: String::new(),
             vapid_private_key: String::new(),
             vapid_subject: "mailto:test@test.local".into(),
+            push_relay_url: String::new(),
+            push_relay_key: String::new(),
             login_attempts_per_email: 10,
             login_attempts_per_ip: 30,
             login_attempts_window_secs: 900,

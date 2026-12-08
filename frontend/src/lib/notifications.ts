@@ -88,6 +88,13 @@ export function notificationPermission(): NotificationPermission | null {
   return 'Notification' in window ? Notification.permission : null;
 }
 
+const allowedListeners = new Set<() => void>();
+
+export function whenNotificationsAllowed(listener: () => void): () => void {
+  allowedListeners.add(listener);
+  return () => allowedListeners.delete(listener);
+}
+
 export async function requestNotificationPermission(): Promise<boolean> {
   if (desktopShell()) {
     permissionGranted = true;
@@ -104,6 +111,7 @@ export async function requestNotificationPermission(): Promise<boolean> {
 
   const result = await Notification.requestPermission();
   permissionGranted = result === 'granted';
+  if (permissionGranted) allowedListeners.forEach((listener) => listener());
   return permissionGranted;
 }
 
