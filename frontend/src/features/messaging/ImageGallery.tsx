@@ -51,7 +51,7 @@ export function ImageGallery({ items, index, onIndexChange, onClose }: Props) {
       label={attachment.filename}
       onClose={onClose}
       dataQa="image-lightbox"
-      backdropClassName="fixed inset-0 bg-overlay/95 flex items-center justify-center z-50 p-2 sm:p-6"
+      backdropClassName="fixed inset-0 bg-overlay/95 flex items-center justify-center z-50 p-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:p-6"
       className="flex h-full w-full max-w-[96vw] flex-col gap-3"
     >
       <div className="flex items-center gap-3">

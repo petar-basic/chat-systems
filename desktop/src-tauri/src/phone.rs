@@ -4,6 +4,8 @@ use tauri_plugin_opener::OpenerExt;
 use url::Url;
 
 #[cfg(target_os = "ios")]
+use objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
+#[cfg(target_os = "ios")]
 use objc2_ui_kit::{UIColor, UIView};
 
 mod session;
@@ -31,7 +33,10 @@ pub fn run() {
                 .on_new_window(open_outside(handle))
                 .build()?;
             #[cfg(target_os = "ios")]
-            window.with_webview(|webview| keep_clear_of_status_bar(webview.inner()))?;
+            window.with_webview(|webview| {
+                fill_screen_above_keyboard(webview.inner());
+                hide_form_accessory_bar();
+            })?;
             Ok(())
         })
         .run(tauri::generate_context!())
@@ -39,24 +44,46 @@ pub fn run() {
 }
 
 #[cfg(target_os = "ios")]
-fn keep_clear_of_status_bar(webview: *mut std::ffi::c_void) {
+fn fill_screen_above_keyboard(webview: *mut std::ffi::c_void) {
     let view = unsafe { &*webview.cast::<UIView>() };
     let Some(parent) = view.superview() else {
         return;
     };
     parent.setBackgroundColor(Some(&UIColor::systemBackgroundColor()));
     let safe = parent.safeAreaLayoutGuide();
+    let keyboard = parent.keyboardLayoutGuide();
+    keyboard.setUsesBottomSafeArea(false);
     view.setTranslatesAutoresizingMaskIntoConstraints(false);
     for constraint in [
-        view.topAnchor().constraintEqualToAnchor(&safe.topAnchor()),
+        view.topAnchor()
+            .constraintEqualToAnchor(&parent.topAnchor()),
         view.bottomAnchor()
-            .constraintEqualToAnchor(&parent.bottomAnchor()),
+            .constraintEqualToAnchor(&keyboard.topAnchor()),
         view.leadingAnchor()
             .constraintEqualToAnchor(&safe.leadingAnchor()),
         view.trailingAnchor()
             .constraintEqualToAnchor(&safe.trailingAnchor()),
     ] {
         constraint.setActive(true);
+    }
+}
+
+#[cfg(target_os = "ios")]
+fn hide_form_accessory_bar() {
+    type AccessoryView = extern "C-unwind" fn(*mut AnyObject, Sel) -> *mut AnyObject;
+    extern "C-unwind" fn no_accessory_view(_: *mut AnyObject, _: Sel) -> *mut AnyObject {
+        std::ptr::null_mut()
+    }
+    let Some(content_view) = AnyClass::get(c"WKContentView") else {
+        return;
+    };
+    unsafe {
+        objc2::ffi::class_replaceMethod(
+            std::ptr::from_ref(content_view).cast_mut(),
+            objc2::sel!(inputAccessoryView),
+            std::mem::transmute::<AccessoryView, Imp>(no_accessory_view),
+            c"@@:".as_ptr(),
+        );
     }
 }
 

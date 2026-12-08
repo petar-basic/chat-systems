@@ -55,7 +55,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 function SignedInLayout() {
   return (
     <ProtectedRoute>
-      <div className="h-dvh flex flex-col bg-app">
+      <div className="h-dvh flex flex-col bg-app pt-safe">
         <NewVersionBanner />
         <ServerSupportBanner />
         <div className="flex-1 min-h-0 flex flex-col">

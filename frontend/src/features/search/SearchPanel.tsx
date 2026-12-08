@@ -267,7 +267,7 @@ export default function SearchPanel({ members, onClose, onOpenMessage }: Props) 
   };
 
   return (
-    <div className="w-full lg:w-80 max-lg:fixed max-lg:inset-0 max-lg:z-40 flex flex-col border-l border-line/50 bg-app lg:bg-app/80">
+    <div className="w-full lg:w-80 max-lg:fixed max-lg:inset-0 max-lg:z-40 max-lg:pt-safe flex flex-col lg:border-l border-line/50 bg-app lg:bg-app/80">
       <PanelHeader
         title={t('panel.title')}
         icon={<Search className="h-4 w-4 text-muted" />}

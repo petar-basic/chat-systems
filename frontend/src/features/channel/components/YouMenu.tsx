@@ -58,7 +58,7 @@ export function YouMenu({
   };
 
   return (
-    <div className="px-3 py-3 border-t border-line/50 flex items-center gap-2">
+    <div className="px-3 py-3 max-lg:pb-[calc(0.75rem+env(safe-area-inset-bottom))] border-t border-line/50 flex items-center gap-2">
       <button
         onClick={onOpenProfile}
         aria-label={t('you.editProfile')}

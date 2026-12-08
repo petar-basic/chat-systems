@@ -25,7 +25,7 @@ export function ClipButton({ onClip, className = '' }: Props) {
         data-qa="composer-clip"
         className={className}
       >
-        <Clapperboard className="w-3.5 h-3.5" />
+        <Clapperboard className="w-3.5 h-3.5 pointer-coarse:w-5 pointer-coarse:h-5" />
       </button>
       {open && (
         <Suspense fallback={null}>

@@ -4436,6 +4436,31 @@ Four things did not work at first:
 One bug was not specific to the phones: on any phone, *Add instance* in the drawer opened its
 form under the drawer. Opening it now closes the drawer.
 
+A polish pass on `feat/mobile` changed how the iOS app sits on the screen. The web view now
+fills the screen down to the top of the keyboard (`UIKeyboardLayoutGuide`), so it draws under
+the status bar and the page pads its header, drawer and full-screen panels by
+`env(safe-area-inset-top)`. Pinned below the status bar it had left a white strip there, and the
+keyboard scrolled the whole page up off the screen instead of shrinking it. The bar of arrows
+and *Done* that the web view puts above the keyboard is gone, as in Slack: `WKContentView` has no
+public switch for it, so the app replaces its `inputAccessoryView` with one that returns nothing,
+and a tap outside the composer still closes the keyboard. On a phone the composer is docked to
+the bottom edge across the full width, its own padding clearing the home indicator, instead of a
+rounded box with a gap on three sides, and its buttons are 36 points on a touch screen rather
+than 22. The drawer's footer clears the home indicator, a DM no longer shows a back arrow beside
+the drawer button, and the full-screen panels no longer draw the desktop's left border.
+
+On Android a web view from M144 on passes the status and navigation bars to the page as
+`env(safe-area-inset-*)` itself, and an inset the app consumes never reaches it (Android's
+*Understand window insets in WebView*). On such a web view `MainActivity` now pads only the
+keyboard and the sides and leaves the top and bottom to the page, as on iOS, so the bars show the
+page's colours; an older web view keeps the padding by the bars. The emulator's web view is M133,
+so only the older path was checked.
+
+The walk-through also found a bug outside the phones: a DM opened before the people had loaded
+kept *Message Unknown user* as its placeholder, because the composer set the placeholder once,
+when the editor was made. The editor now carries it as `aria-placeholder`, which follows the
+name, and the placeholder reads it from there.
+
 ### [CS-144b] The phone apps: the session in the Keychain and the Keystore ✅ shipped
 On a phone the client keeps a server's refresh token in the iOS Keychain or in shared
 preferences encrypted with an Android Keystore key, and the access token only in memory. The

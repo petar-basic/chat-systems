@@ -146,7 +146,7 @@ export function ItemPanel({ item, columns, canEdit, people, onEdit, onDelete, on
     <aside
       aria-label="Item"
       data-qa="list-item-panel"
-      className="w-full lg:w-96 max-lg:fixed max-lg:inset-0 max-lg:z-40 bg-surface border-l border-line/50 flex flex-col"
+      className="w-full lg:w-96 max-lg:fixed max-lg:inset-0 max-lg:z-40 max-lg:pt-safe bg-surface lg:border-l border-line/50 flex flex-col"
     >
       <PanelHeader
         title={title}
