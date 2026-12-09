@@ -1908,3 +1908,66 @@ async fn an_item_due_tomorrow_waits_in_later_and_completing_it_checks_it_off(poo
     );
     assert_eq!(later(owner.clone(), "in_progress").await.len(), 1);
 }
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_new_list_names_its_first_view_in_the_language_it_was_made_in(pool: PgPool) {
+    const HOSTILE: &str = "<img src=x onerror=\"alert(1)\"> {{name}}";
+    let (app, state) = app_and_state(pool).await;
+    let (owner_id, _, owner) = seed_and_login(&app, &state, "list-first-view", false).await;
+    let ws = seed_workspace(&state, owner_id, "List First View WS").await;
+    let channel = seed_channel(&state, ws, owner_id, "planning", false).await;
+    let make = |view_name: Option<Value>| {
+        let mut body = json!({
+            "title": "Launch plan",
+            "channel_id": channel,
+            "columns": [text_column("Task")],
+        });
+        if let Some(name) = view_name {
+            body["view_name"] = name;
+        }
+        create_list(&app, &owner, ws, body)
+    };
+
+    for (asked, named) in [
+        (None, "Table"),
+        (Some(json!("表")), "表"),
+        (Some(json!("  表  ")), "表"),
+        (Some(json!(HOSTILE)), HOSTILE),
+        (Some(json!("表".repeat(50))), &"表".repeat(50)),
+    ] {
+        let (status, detail) = make(asked.clone()).await;
+        assert_eq!(status, StatusCode::OK, "{asked:?}: {detail:?}");
+        let views = detail["views"].as_array().unwrap();
+        assert_eq!(views.len(), 1, "{asked:?}");
+        assert_eq!(views[0]["name"], named, "{asked:?}");
+        assert_eq!(views[0]["kind"], "table", "{asked:?}");
+    }
+
+    let lists = || async {
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM lists WHERE workspace_id = $1")
+            .bind(ws)
+            .fetch_one(&state.pool)
+            .await
+            .unwrap()
+    };
+    let before = lists().await;
+    for asked in [
+        json!(""),
+        json!("   "),
+        json!("表".repeat(51)),
+        json!(7),
+        json!(["表"]),
+    ] {
+        let (status, body) = make(Some(asked.clone())).await;
+        assert_eq!(
+            status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{asked:?}: {body:?}"
+        );
+    }
+    assert_eq!(
+        lists().await,
+        before,
+        "a list whose view can't be named isn't made"
+    );
+}

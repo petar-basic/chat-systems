@@ -32,7 +32,12 @@ export function NewListModal({ workspaceId, channelId, instanceUrl, onCreated, o
     setError(null);
     const picked = listTemplate(template);
     create.mutate(
-      { title: title.trim() || picked.title, channel_id: channelId, columns: picked.columns },
+      {
+        title: title.trim() || picked.title,
+        channel_id: channelId,
+        columns: picked.columns,
+        view_name: t('views.table'),
+      },
       {
         onSuccess: (detail) => {
           onCreated(detail);
