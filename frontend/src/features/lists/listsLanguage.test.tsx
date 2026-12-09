@@ -519,7 +519,12 @@ describe.each(['en', 'ja'] as const)('lists in %s', (language) => {
 
     fireEvent.click(screen.getByTestId('new-list-submit'));
     expect(hooks.createList).toHaveBeenLastCalledWith(
-      { title: s.untitledList, channel_id: 'ch-1', columns: [{ name: s.blankColumns[0], kind: 'text' }] },
+      {
+        title: s.untitledList,
+        channel_id: 'ch-1',
+        columns: [{ name: s.blankColumns[0], kind: 'text' }],
+        view_name: s.table,
+      },
       expect.anything(),
     );
 
@@ -528,6 +533,7 @@ describe.each(['en', 'ja'] as const)('lists in %s', (language) => {
     fireEvent.click(screen.getByTestId('new-list-submit'));
     const [project] = hooks.createList.mock.lastCall!;
     expect(project.title).toBe(s.templates[1][0]);
+    expect(project.view_name).toBe(s.table);
     expect(project.columns.map((c: { name: string }) => c.name)).toEqual(s.projectColumns);
     expect(project.columns[1].options.choices.map((c: { label: string }) => c.label)).toEqual(
       s.projectStatus,
@@ -536,6 +542,7 @@ describe.each(['en', 'ja'] as const)('lists in %s', (language) => {
     fireEvent.change(title, { target: { value: HOSTILE } });
     fireEvent.click(screen.getByTestId('new-list-submit'));
     expect(hooks.createList.mock.lastCall![0].title).toBe(HOSTILE);
+    expect(hooks.createList.mock.lastCall![0].view_name).toBe(s.table);
     expect(title).toHaveValue(HOSTILE);
     noInjectedMarkup();
   });

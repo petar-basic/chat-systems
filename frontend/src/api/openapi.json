@@ -16002,6 +16002,12 @@
           },
           "title": {
             "type": "string"
+          },
+          "view_name": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

@@ -158,6 +158,10 @@ pub async fn create(
     let title = clean_title(&req.title)?;
     let description = clean_description(&req.description)?;
     let columns = resolve_columns(&req.columns)?;
+    let view_name = match &req.view_name {
+        Some(name) => clean_view_name(name)?,
+        None => "Table".to_string(),
+    };
     match req.channel_id {
         Some(channel_id) => {
             let access = authz::require_channel_post(state, channel_id, user_id).await?;
@@ -194,7 +198,7 @@ pub async fn create(
         .insert_view_in(
             &mut tx,
             list.id,
-            "Table",
+            &view_name,
             ViewKind::Table,
             &ViewConfig::default(),
             user_id,

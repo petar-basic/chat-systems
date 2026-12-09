@@ -5259,6 +5259,7 @@ export interface components {
             columns?: components["schemas"]["NewColumn"][];
             description?: string;
             title: string;
+            view_name?: string | null;
         };
         CreatePollRequest: {
             anonymous?: boolean;
