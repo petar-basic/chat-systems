@@ -4,6 +4,7 @@ import { useLocation, useMatch, useNavigate, useParams, useSearchParams } from '
 import { ROUTE_PATTERNS, ROUTES } from '@/shared/constants';
 import { messagePath, useMessageLocation } from '@/features/messaging';
 import { useChannelPreview } from '@/features/channel';
+import i18n from '@/lib/i18n';
 import { toast } from '@/shared/components/Toast';
 import { useWorkspaceStore, type Message, type Workspace, type Channel } from '@/stores/workspace';
 import { forgetPlace, lastWorkspaceId, placeIn, rememberPlace } from '../lastPlace';
@@ -155,7 +156,7 @@ export function useWorkspaceRouting({
       const canonical = messagePath(place, urlMessageId);
       if (pathname !== canonical) navigate(`${canonical}${search}`, { replace: true });
     } else if (placeMissing) {
-      toast.error('That message was deleted or you can no longer see it');
+      toast.error(i18n.t('messages:toasts.messageGone'));
       const channelId = routeConversationId ?? urlChannelId;
       navigate(
         routeConversationId

@@ -10,7 +10,9 @@
     "expand": "通話を全画面表示",
     "collapse": "通話を縮小",
     "fullScreenTip": "全画面表示",
-    "collapseTip": "縮小"
+    "collapseTip": "縮小",
+    "connecting": "接続しています…",
+    "waiting": "ほかの参加者を待っています…"
   },
   "thread": {
     "open": "通話のスレッドを開く",

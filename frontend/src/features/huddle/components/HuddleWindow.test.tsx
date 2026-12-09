@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import i18n from '@/lib/i18n';
 import { useHuddleStore } from '@/stores/huddle';
 import { useWorkspaceStore } from '@/stores/workspace';
@@ -63,6 +63,47 @@ describe('HuddleWindow in Japanese', () => {
     expect(window.querySelector('span')?.textContent).toBe('通話 ・ 3人');
     expect(screen.getByRole('button', { name: '大きく表示' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '通話を全画面表示' })).toBeInTheDocument();
+  });
+});
+
+describe('HuddleWindow while nobody else is there', () => {
+  beforeEach(() => {
+    useHuddleStore.setState({
+      active: {
+        huddleId: 'h-1',
+        workspaceId: 'ws-1',
+        instanceUrl: 'http://localhost:3000',
+        selfUserId: 'u-me',
+        scope: { kind: 'channel', channelId: 'ch-1' },
+      },
+      participants: { 'u-me': participant('u-me') },
+      localStream: null,
+    });
+    useWorkspaceStore.setState({
+      currentWorkspace: { id: 'ws-1', instanceUrl: 'http://localhost:3000' } as never,
+    });
+  });
+  afterEach(async () => {
+    useHuddleStore.setState({ active: null, participants: {}, localStream: null });
+    await i18n.changeLanguage('en');
+  });
+
+  it('says it is connecting, then that it is waiting for others', () => {
+    const { rerender } = render(<HuddleWindow controls={controls} />);
+    expect(screen.getByText('Connecting…')).toBeInTheDocument();
+    act(() => useHuddleStore.setState({ localStream: {} as MediaStream }));
+    rerender(<HuddleWindow controls={controls} />);
+    expect(screen.queryByText('Connecting…')).toBeNull();
+    expect(screen.getByText('Waiting for others to join…')).toBeInTheDocument();
+  });
+
+  it('says both in Japanese', async () => {
+    await i18n.changeLanguage('ja');
+    const { rerender } = render(<HuddleWindow controls={controls} />);
+    expect(screen.getByText('接続しています…')).toBeInTheDocument();
+    act(() => useHuddleStore.setState({ localStream: {} as MediaStream }));
+    rerender(<HuddleWindow controls={controls} />);
+    expect(screen.getByText('ほかの参加者を待っています…')).toBeInTheDocument();
   });
 });
 

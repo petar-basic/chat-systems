@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { PanelHeader } from '@/shared/components/PanelHeader/PanelHeader';
 import { IconButton } from '@/shared/components/IconButton/IconButton';
 import { Button } from '@/shared/components/Button/Button';
@@ -68,14 +69,14 @@ function notificationIcon(type: NotificationKind) {
   }
 }
 
-function formatRelativeTime(iso: string) {
+function formatRelativeTime(t: TFunction<'notifications'>, iso: string) {
   const diff = Date.now() - new Date(iso).getTime();
   const mins = Math.floor(diff / 60000);
-  if (mins < 1) return 'just now';
-  if (mins < 60) return `${mins}m ago`;
+  if (mins < 1) return t('panel.time.justNow');
+  if (mins < 60) return t('panel.time.minutesAgo', { n: mins });
   const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  return `${Math.floor(hrs / 24)}d ago`;
+  if (hrs < 24) return t('panel.time.hoursAgo', { n: hrs });
+  return t('panel.time.daysAgo', { n: Math.floor(hrs / 24) });
 }
 
 function NotificationRow({
@@ -122,7 +123,9 @@ function NotificationRow({
           <span className="text-xs font-semibold text-fg-soft truncate" data-qa="notification-title">
             {text.title}
           </span>
-          <span className="text-xs text-muted shrink-0">{formatRelativeTime(notification.created_at)}</span>
+          <span className="text-xs text-muted shrink-0">
+            {formatRelativeTime(t, notification.created_at)}
+          </span>
         </div>
         <p className="text-xs text-muted line-clamp-2">{flattenMentions(text.body)}</p>
       </div>
