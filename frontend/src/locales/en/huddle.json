@@ -10,7 +10,9 @@
     "expand": "Expand huddle",
     "collapse": "Collapse huddle",
     "fullScreenTip": "Full screen",
-    "collapseTip": "Collapse"
+    "collapseTip": "Collapse",
+    "connecting": "Connecting…",
+    "waiting": "Waiting for others to join…"
   },
   "thread": {
     "open": "Open the huddle's thread",

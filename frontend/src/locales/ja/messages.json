@@ -137,7 +137,8 @@
     "pinFailed": "ピン留めを変更できませんでした",
     "reactionFailed": "リアクションを変更できませんでした",
     "linkCopied": "リンクをコピーしました",
-    "saved": "「後で」に保存しました"
+    "saved": "「後で」に保存しました",
+    "messageGone": "このメッセージは削除されたか、閲覧できなくなりました"
   },
   "composer": {
     "placeholder": "#{{name}} へのメッセージ",

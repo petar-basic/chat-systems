@@ -162,3 +162,47 @@ describe('NotificationsPanel header and filters', () => {
     expect(japanese).toEqual(english);
   });
 });
+
+describe('NotificationsPanel times', () => {
+  const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
+  const minute = 60_000;
+
+  beforeEach(() => {
+    rows = [
+      row({ id: 'now', created_at: ago(10_000) }),
+      row({ id: 'mins', created_at: ago(5 * minute + 10_000) }),
+      row({ id: 'hours', created_at: ago(3 * 60 * minute + minute) }),
+      row({ id: 'days', created_at: ago(2 * 24 * 60 * minute + 60 * minute) }),
+    ];
+  });
+
+  afterEach(async () => {
+    rows = english;
+    await i18n.changeLanguage('en');
+  });
+
+  const times = () =>
+    screen.getAllByTestId('notification-title').map((el) => el.nextElementSibling?.textContent);
+
+  it('says how long ago each one came', () => {
+    render(<NotificationsPanel workspaceId="ws-1" onClose={vi.fn()} />);
+    expect(times()).toEqual(['just now', '5m ago', '3h ago', '2d ago']);
+  });
+
+  it('says it in Japanese', async () => {
+    await i18n.changeLanguage('ja');
+    render(<NotificationsPanel workspaceId="ws-1" onClose={vi.fn()} />);
+    expect(times()).toEqual(['たった今', '5 分前', '3 時間前', '2 日前']);
+  });
+
+  it('shows the words as text', () => {
+    i18n.addResource('en', 'notifications', 'panel.time.justNow', hostile);
+    try {
+      render(<NotificationsPanel workspaceId="ws-1" onClose={vi.fn()} />);
+      expect(times()[0]).toBe(hostile);
+      expect(document.querySelector('[onerror]')).toBeNull();
+    } finally {
+      i18n.addResource('en', 'notifications', 'panel.time.justNow', 'just now');
+    }
+  });
+});
