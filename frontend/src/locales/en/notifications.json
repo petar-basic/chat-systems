@@ -162,6 +162,12 @@
     "emptyHint": "You're all caught up!",
     "pause": "Pause notifications",
     "mute": "Mute notification sound",
-    "unmute": "Unmute notification sound"
+    "unmute": "Unmute notification sound",
+    "time": {
+      "justNow": "just now",
+      "minutesAgo": "{{n}}m ago",
+      "hoursAgo": "{{n}}h ago",
+      "daysAgo": "{{n}}d ago"
+    }
   }
 }

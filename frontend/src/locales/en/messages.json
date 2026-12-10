@@ -139,7 +139,8 @@
     "pinFailed": "Couldn't update the pin",
     "reactionFailed": "Couldn't update the reaction",
     "linkCopied": "Link copied to clipboard",
-    "saved": "Saved for later"
+    "saved": "Saved for later",
+    "messageGone": "That message was deleted or you can no longer see it"
   },
   "composer": {
     "placeholder": "Message #{{name}}",

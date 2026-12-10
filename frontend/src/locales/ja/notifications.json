@@ -162,6 +162,12 @@
     "emptyHint": "すべて確認済みです",
     "pause": "通知を一時停止",
     "mute": "通知音をミュート",
-    "unmute": "通知音のミュートを解除"
+    "unmute": "通知音のミュートを解除",
+    "time": {
+      "justNow": "たった今",
+      "minutesAgo": "{{n}} 分前",
+      "hoursAgo": "{{n}} 時間前",
+      "daysAgo": "{{n}} 日前"
+    }
   }
 }
