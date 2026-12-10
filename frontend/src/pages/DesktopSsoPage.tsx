@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
+import { useTranslation } from 'react-i18next';
 import { Fingerprint, KeyRound } from 'lucide-react';
 import { Spinner } from '@/shared/components/Spinner/Spinner';
 import { Button } from '@/shared/components/Button/Button';
@@ -39,20 +40,19 @@ function Shell({ title, subtitle, children }: { title: string; subtitle: string;
   );
 }
 
+function BrokenLink() {
+  const { t } = useTranslation('auth');
+  return <Shell title={t('sso.brokenLink.title')} subtitle={t('sso.brokenLink.body')} />;
+}
+
 function Passkey({ nonce }: { nonce: string }) {
+  const { t } = useTranslation('auth');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  if (!TOKEN.test(nonce)) {
-    return <Shell title="This link is broken" subtitle="Start signing in again from the Chat Systems app." />;
-  }
+  if (!TOKEN.test(nonce)) return <BrokenLink />;
   if (!passkeysSupported()) {
-    return (
-      <Shell
-        title="No passkeys here"
-        subtitle="This browser cannot use passkeys. Open the link in another one, or sign in with your password in the app."
-      />
-    );
+    return <Shell title={t('sso.noPasskeys.title')} subtitle={t('sso.noPasskeys.body')} />;
   }
 
   const signIn = async () => {
@@ -71,16 +71,13 @@ function Passkey({ nonce }: { nonce: string }) {
       );
       replacePage(`/sso/desktop?code=${encodeURIComponent(code)}&nonce=${encodeURIComponent(nonce)}`);
     } catch (err) {
-      if (!wasCancelled(err)) setError(toUserMessage(err, 'Could not sign in with a passkey. Try again.'));
+      if (!wasCancelled(err)) setError(toUserMessage(err, t('sso.passkey.failed')));
       setBusy(false);
     }
   };
 
   return (
-    <Shell
-      title="Sign in with a passkey"
-      subtitle="The Chat Systems app sent you here to use a passkey on this device. It takes you back to the app afterwards."
-    >
+    <Shell title={t('signIn.passkey')} subtitle={t('sso.passkey.body')}>
       {error && (
         <p className="text-sm text-danger" role="alert">
           {error}
@@ -93,13 +90,14 @@ function Passkey({ nonce }: { nonce: string }) {
         icon={<Fingerprint className="h-4 w-4" />}
         data-qa="desktop-passkey"
       >
-        Use a passkey
+        {t('sso.passkey.use')}
       </Button>
     </Shell>
   );
 }
 
 function Handoff({ code, nonce }: { code: string; nonce: string }) {
+  const { t } = useTranslation('auth');
   const valid = TOKEN.test(code) && TOKEN.test(nonce);
   const appUrl = `chat-systems://sso?code=${code}&nonce=${nonce}`;
 
@@ -107,24 +105,20 @@ function Handoff({ code, nonce }: { code: string; nonce: string }) {
     if (valid) openUrl(appUrl);
   }, [valid, appUrl]);
 
-  if (!valid) {
-    return <Shell title="This link is broken" subtitle="Start signing in again from the Chat Systems app." />;
-  }
+  if (!valid) return <BrokenLink />;
 
   return (
-    <Shell
-      title="Back to the app"
-      subtitle="You're signed in. Chat Systems opens on its own; if it doesn't, open it here. You can close this tab afterwards."
-    >
+    <Shell title={t('sso.handoff.title')} subtitle={t('sso.handoff.body')}>
       <a href={appUrl} className={buttonStyles({ variant: 'primary' })} data-qa="sso-open-app">
-        Open Chat Systems
+        {t('sso.handoff.open')}
       </a>
     </Shell>
   );
 }
 
 function Complete({ code }: { code: string }) {
-  const [error, setError] = useState<string | null>(TOKEN.test(code) ? null : 'This sign-in link is broken.');
+  const { t } = useTranslation('auth');
+  const [error, setError] = useState<string | null>(TOKEN.test(code) ? null : t('sso.complete.brokenLink'));
   const started = useRef(false);
 
   useEffect(() => {
@@ -137,21 +131,21 @@ function Complete({ code }: { code: string }) {
         const path = landing.startsWith('/') && !landing.startsWith('//') ? landing : ROUTES.app;
         replacePage(`${path}${path.includes('?') ? '&' : '?'}sso=1`);
       })
-      .catch((err: unknown) => setError(toUserMessage(err, 'Could not finish signing in. Try again.')));
-  }, [code]);
+      .catch((err: unknown) => setError(toUserMessage(err, t('sso.complete.failed'))));
+  }, [code, t]);
 
   if (error) {
     return (
-      <Shell title="Sign-in didn't finish" subtitle={error}>
+      <Shell title={t('sso.complete.failedTitle')} subtitle={error}>
         <Link to={ROUTES.addInstance} className="text-accent hover:text-accent-soft text-sm">
-          Back to sign in
+          {t('backToSignIn')}
         </Link>
       </Shell>
     );
   }
 
   return (
-    <Shell title="Signing you in" subtitle="One moment.">
+    <Shell title={t('sso.complete.title')} subtitle={t('sso.complete.body')}>
       <Spinner className="text-accent" />
     </Shell>
   );
