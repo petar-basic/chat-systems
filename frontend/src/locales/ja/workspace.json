@@ -757,7 +757,14 @@
         "failed": "ステップを保存できませんでした"
       },
       "saveFailed": "アプリを変更できませんでした",
-      "connectFailed": "アカウントの接続を開始できませんでした"
+      "connectFailed": "アカウントの接続を開始できませんでした",
+      "callback": {
+        "cancelled": "接続をキャンセルしました。",
+        "noCode": "アプリから認証コードが返ってきませんでした。",
+        "failed": "アプリを接続できませんでした。",
+        "back": "ワークスペースに戻る",
+        "connecting": "接続しています…"
+      }
     },
     "integrations": {
       "incoming": {

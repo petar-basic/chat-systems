@@ -77,5 +77,11 @@
     "active": "有効",
     "suspended": "停止中"
   },
-  "genericError": "問題が発生しました。もう一度お試しください。"
+  "genericError": "問題が発生しました。もう一度お試しください。",
+  "passkey": {
+    "thisDevice": "この端末",
+    "noRequest": "サーバーからパスキーの要求が届きませんでした",
+    "notCreated": "パスキーが作成されませんでした",
+    "notChosen": "パスキーが選ばれませんでした"
+  }
 }

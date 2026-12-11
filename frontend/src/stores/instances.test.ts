@@ -143,3 +143,46 @@ describe.each([
     expect(toastError).toHaveBeenCalledTimes(2);
   });
 });
+
+describe.each([
+  ['en', 'Failed to connect to instance'],
+  ['ja', 'サーバーに接続できませんでした'],
+])('when a sign-in fails (%s)', (language, unexplained) => {
+  afterEach(() => {
+    localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  async function failWith(reason: unknown) {
+    vi.resetModules();
+    const { default: freshI18n } = await import('@/lib/i18n');
+    const { instanceManager } = await import('../lib/instances');
+    const { useInstanceStore: store } = await import('./instances');
+    await freshI18n.changeLanguage(language);
+    const clients = fakeClients();
+    clients.api.typed.mockRejectedValue(reason);
+    vi.spyOn(instanceManager, 'get').mockReturnValue(
+      clients as unknown as ReturnType<typeof instanceManager.get>,
+    );
+
+    await expect(
+      store.getState().addInstance(window.location.origin, 'ana@chat.example', 'secret'),
+    ).rejects.toBe(reason);
+    return store.getState();
+  }
+
+  it('says it could not connect when the server gives no reason', async () => {
+    const state = await failWith({ status: 0 });
+
+    expect(state.error).toBe(unexplained);
+    expect(state.loading).toBe(false);
+    expect(state.instances).toEqual([]);
+  });
+
+  it('keeps the reason the server gives, as plain text', async () => {
+    const hostile = '<img src=x onerror="alert(1)"> {{name}}';
+    const state = await failWith(new Error(hostile));
+
+    expect(state.error).toBe(hostile);
+  });
+});

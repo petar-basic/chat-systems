@@ -774,7 +774,14 @@
         "failed": "The steps could not be saved"
       },
       "saveFailed": "Couldn't save the app",
-      "connectFailed": "Couldn't start connecting the app"
+      "connectFailed": "Couldn't start connecting the app",
+      "callback": {
+        "cancelled": "You cancelled the connection.",
+        "noCode": "The app did not send us back a code.",
+        "failed": "Couldn't connect the app.",
+        "back": "Back to the workspace",
+        "connecting": "Connecting…"
+      }
     },
     "integrations": {
       "incoming": {

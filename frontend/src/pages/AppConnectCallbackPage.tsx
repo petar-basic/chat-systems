@@ -1,18 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
+import { useTranslation } from 'react-i18next';
 import { getApiForInstance } from '@/shared/hooks/useCurrentApi';
 import { takePendingConnect } from '@/lib/appConnect';
 import { toUserMessage } from '@/lib/errors';
 
 export default function AppConnectCallbackPage() {
+  const { t } = useTranslation('workspace');
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const code = params.get('code');
   const state = params.get('state');
   const denied = params.get('error');
   const [error, setError] = useState<string | null>(() => {
-    if (denied === 'access_denied') return 'You cancelled the connection.';
-    if (denied || !code || !state) return 'The app did not send us back a code.';
+    if (denied === 'access_denied') return t('settings.apps.callback.cancelled');
+    if (denied || !code || !state) return t('settings.apps.callback.noCode');
     return null;
   });
   const started = useRef(false);
@@ -37,10 +39,10 @@ export default function AppConnectCallbackPage() {
         }
         navigate(done.return_to ?? `/app/${done.workspace_id}`, { replace: true });
       } catch (err) {
-        setError(toUserMessage(err, "Couldn't connect the app."));
+        setError(toUserMessage(err, t('settings.apps.callback.failed')));
       }
     })();
-  }, [code, state, denied, navigate]);
+  }, [code, state, denied, navigate, t]);
 
   return (
     <div
@@ -51,11 +53,11 @@ export default function AppConnectCallbackPage() {
         <div className="max-w-sm text-center space-y-3">
           <p className="text-fg-soft">{error}</p>
           <Link to="/app" className="text-accent hover:underline">
-            Back to the workspace
+            {t('settings.apps.callback.back')}
           </Link>
         </div>
       ) : (
-        <p className="text-muted">Connecting…</p>
+        <p className="text-muted">{t('settings.apps.callback.connecting')}</p>
       )}
     </div>
   );
