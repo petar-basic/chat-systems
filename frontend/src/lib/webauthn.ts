@@ -1,3 +1,5 @@
+import i18n from '@/lib/i18n';
+
 type Json = Record<string, unknown>;
 
 interface CredentialDescriptorJson {
@@ -17,7 +19,7 @@ export function deviceName(userAgent: string = navigator.userAgent): string {
   if (/Mac OS X|Macintosh/.test(userAgent)) return 'Mac';
   if (/Windows/.test(userAgent)) return 'Windows';
   if (/Linux/.test(userAgent)) return 'Linux';
-  return 'This device';
+  return i18n.t('common:passkey.thisDevice');
 }
 
 export function fromBase64Url(value: string): ArrayBuffer {
@@ -43,7 +45,7 @@ function descriptors(list: unknown): PublicKeyCredentialDescriptor[] | undefined
 
 function publicKeyOf(options: unknown): Json {
   const publicKey = (options as { publicKey?: Json } | null)?.publicKey;
-  if (!publicKey) throw new Error('The server sent no passkey request');
+  if (!publicKey) throw new Error(i18n.t('common:passkey.noRequest'));
   return publicKey;
 }
 
@@ -100,13 +102,13 @@ export function assertionJson(credential: PublicKeyCredential): Json {
 
 export async function createPasskey(options: unknown): Promise<Json> {
   const credential = await navigator.credentials.create({ publicKey: creationOptions(options) });
-  if (!credential) throw new Error('No passkey was created');
+  if (!credential) throw new Error(i18n.t('common:passkey.notCreated'));
   return registrationJson(credential as PublicKeyCredential);
 }
 
 export async function requestPasskey(options: unknown): Promise<Json> {
   const credential = await navigator.credentials.get({ publicKey: requestOptions(options) });
-  if (!credential) throw new Error('No passkey was chosen');
+  if (!credential) throw new Error(i18n.t('common:passkey.notChosen'));
   return assertionJson(credential as PublicKeyCredential);
 }
 
