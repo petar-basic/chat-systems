@@ -221,7 +221,7 @@ async function signInTo(
     saveToStorage(instances);
     set({ instances, activeInstanceUrl: normalized, loading: false });
   } catch (e: unknown) {
-    const msg = wasCancelled(e) ? null : e instanceof Error ? e.message : 'Failed to connect to instance';
+    const msg = wasCancelled(e) ? null : e instanceof Error ? e.message : i18n.t('auth:signIn.connectFailed');
     set({ loading: false, error: msg });
     throw e;
   }

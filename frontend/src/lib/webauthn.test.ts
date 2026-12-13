@@ -1,10 +1,13 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import i18n from '@/lib/i18n';
 import {
   assertionJson,
+  createPasskey,
   creationOptions,
   deviceName,
   fromBase64Url,
   requestOptions,
+  requestPasskey,
   toBase64Url,
 } from './webauthn';
 
@@ -78,5 +81,43 @@ describe('webauthn', () => {
     expect(deviceName('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)')).toBe('iPhone');
     expect(deviceName('Mozilla/5.0 (Windows NT 10.0; Win64; x64)')).toBe('Windows');
     expect(deviceName('curl/8')).toBe('This device');
+  });
+});
+
+const options = {
+  publicKey: { challenge: 'AQ', user: { id: 'Ag', name: 'ana' }, rp: { name: 'Chat' }, pubKeyCredParams: [] },
+};
+
+describe.each([
+  [
+    'en',
+    'This device',
+    'The server sent no passkey request',
+    'No passkey was created',
+    'No passkey was chosen',
+  ],
+  [
+    'ja',
+    'この端末',
+    'サーバーからパスキーの要求が届きませんでした',
+    'パスキーが作成されませんでした',
+    'パスキーが選ばれませんでした',
+  ],
+] as const)('webauthn in %s', (language, thisDevice, noRequest, notCreated, notChosen) => {
+  afterEach(async () => {
+    vi.unstubAllGlobals();
+    await i18n.changeLanguage('en');
+  });
+
+  it('names a passkey from an unknown device, and says what went wrong', async () => {
+    await i18n.changeLanguage(language);
+    vi.stubGlobal('navigator', { credentials: { create: async () => null, get: async () => null } });
+
+    expect(deviceName('curl/8')).toBe(thisDevice);
+    expect(deviceName('Mozilla/5.0 (Windows NT 10.0; Win64; x64)')).toBe('Windows');
+    expect(() => creationOptions({})).toThrow(new Error(noRequest));
+    expect(() => requestOptions(null)).toThrow(new Error(noRequest));
+    await expect(createPasskey(options)).rejects.toThrow(new Error(notCreated));
+    await expect(requestPasskey(options)).rejects.toThrow(new Error(notChosen));
   });
 });
