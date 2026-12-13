@@ -77,5 +77,11 @@
     "active": "active",
     "suspended": "suspended"
   },
-  "genericError": "Something went wrong. Please try again."
+  "genericError": "Something went wrong. Please try again.",
+  "passkey": {
+    "thisDevice": "This device",
+    "noRequest": "The server sent no passkey request",
+    "notCreated": "No passkey was created",
+    "notChosen": "No passkey was chosen"
+  }
 }
