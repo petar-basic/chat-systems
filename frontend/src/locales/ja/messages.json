@@ -117,7 +117,8 @@
     "refreshShort": "更新",
     "remove": "プレビューを削除",
     "play": "{{title}} を再生",
-    "asOf": "{{time}} 時点"
+    "asOf": "{{time}} 時点",
+    "openIn": "{{provider}} で開く"
   },
   "history": {
     "title": "編集履歴",
@@ -198,7 +199,11 @@
     "uploading": "{{name}} をアップロード中",
     "retry": "{{name}} のアップロードを再試行",
     "failed": "アップロードに失敗しました",
-    "uploadFailed": "ファイルをアップロードできませんでした"
+    "uploadFailed": "ファイルをアップロードできませんでした",
+    "tooMany": "1つのメッセージに添付できるファイルは {{n}} 個までです",
+    "tooLarge": "{{name}} は {{size}} を超えています",
+    "notUploaded": "{{name}} をアップロードできませんでした（{{reason}}）。もう一度試すか、外してから送信してください。",
+    "notUploadedNoReason": "{{name}} をアップロードできませんでした。もう一度試すか、外してから送信してください。"
   },
   "mentions": {
     "none": "該当なし",
@@ -317,7 +322,9 @@
     "failed": "「{{name}}」を使えませんでした"
   },
   "commandAnswer": {
-    "dismiss": "閉じる"
+    "dismiss": "閉じる",
+    "notACommand": "/{{command}} はここでは使えません。文字として投稿するには、`/{{command}}` のようにバッククォートで囲んでください。",
+    "noAnswer": "/{{command}} から応答がありませんでした"
   },
   "blocks": {
     "notInteractive": "このアプリにはインタラクティブ機能が設定されていません",

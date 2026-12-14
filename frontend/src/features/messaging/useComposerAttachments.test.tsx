@@ -175,3 +175,71 @@ describe.each([
     });
   });
 });
+
+describe.each([
+  ['en', 'A message can carry at most 10 files', ' is larger than 10 B'],
+  ['ja', '1つのメッセージに添付できるファイルは 10 個までです', ' は 10 B を超えています'],
+])('refusing a file (%s)', (language, tooMany, tooLarge) => {
+  const hostile = '<img src=x onerror="alert(1)"> {{name}}.bin';
+  let scope = 0;
+
+  beforeEach(async () => {
+    uploadWithProgress.mockReset();
+    uploadWithProgress.mockImplementation(() => new Promise(() => {}));
+    toastError.mockReset();
+    await i18n.changeLanguage(language);
+  });
+
+  afterEach(async () => {
+    await i18n.changeLanguage('en');
+  });
+
+  function open() {
+    scope += 1;
+    const resetKey = `refusing-${language}-${scope}`;
+    return renderHook(() => useComposerAttachments({ workspaceId: 'ws-1', instanceUrl: undefined, resetKey }))
+      .result;
+  }
+
+  const clipOf = (name: string, size: number) =>
+    ({
+      file: file(name, size, 'video/webm'),
+      poster: null,
+      previewUrl: 'blob:clip',
+      posterUrl: null,
+      clip: {},
+    }) as unknown as Parameters<ReturnType<typeof useComposerAttachments>['addClip']>[0];
+
+  it('says how many files a message can carry', () => {
+    const result = open();
+    act(() => result.current.add(Array.from({ length: 11 }, (_, i) => file(`f${i}.txt`))));
+
+    expect(toastError).toHaveBeenCalledWith(tooMany);
+    expect(result.current.items).toHaveLength(10);
+  });
+
+  it('says how many files a message can carry when a clip would be one too many', () => {
+    const result = open();
+    act(() => result.current.add(Array.from({ length: 10 }, (_, i) => file(`f${i}.txt`))));
+    act(() => result.current.addClip(clipOf('clip.webm', 4)));
+
+    expect(toastError).toHaveBeenCalledWith(tooMany);
+    expect(result.current.items).toHaveLength(10);
+  });
+
+  it('names a file that is too large, as plain text', () => {
+    const result = open();
+    act(() => result.current.add([file(hostile, 11)]));
+
+    expect(toastError).toHaveBeenCalledWith(hostile + tooLarge);
+    expect(uploadWithProgress).not.toHaveBeenCalled();
+  });
+
+  it('names a clip that is too large, as plain text', () => {
+    const result = open();
+    act(() => result.current.addClip(clipOf(hostile, 11)));
+
+    expect(toastError).toHaveBeenCalledWith(hostile + tooLarge);
+    expect(result.current.items).toHaveLength(0);
+  });
+});
