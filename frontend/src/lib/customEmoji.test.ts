@@ -70,14 +70,14 @@ describe('matchCustomEmoji', () => {
 
 describe('the emoji picker', () => {
   it("adds the workspace's emoji as their own category, and none when there are none", () => {
-    expect(pickerCategories(byName)).toEqual([
+    expect(pickerCategories(byName, 'Workspace')).toEqual([
       {
         id: 'workspace',
         name: 'Workspace',
         emojis: [{ id: 'shipit', name: 'shipit', keywords: ['shipit'], skins: [{ src: shipit.url }] }],
       },
     ]);
-    expect(pickerCategories(new Map())).toEqual([]);
+    expect(pickerCategories(new Map(), 'Workspace')).toEqual([]);
   });
 
   it("keeps only the open workspace's emoji in the picker's shared data", () => {
@@ -86,7 +86,7 @@ describe('the emoji picker', () => {
       emojis: { rocket: {}, partyparrot: {} },
       originalCategories: [{ id: 'frequent', emojis: [] }, { id: 'people', emojis: ['rocket'] }, elsewhere],
     };
-    const here = pickerCategories(byName);
+    const here = pickerCategories(byName, 'Workspace');
 
     scopePickerData(data, here);
 
@@ -100,7 +100,7 @@ describe('the emoji picker', () => {
 
   it('leaves the data alone before the picker has loaded it once', () => {
     const fresh: PickerData = { emojis: { partyparrot: {} } };
-    scopePickerData(fresh, pickerCategories(byName));
+    scopePickerData(fresh, pickerCategories(byName, 'Workspace'));
     expect(fresh).toEqual({ emojis: { partyparrot: {} } });
     expect(() => scopePickerData(undefined, [])).not.toThrow();
   });
