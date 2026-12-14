@@ -419,5 +419,8 @@
     "pin": "ピン留めする・外す",
     "composer": "入力欄に戻る",
     "or": "または"
+  },
+  "emojiPicker": {
+    "workspace": "ワークスペース"
   }
 }
