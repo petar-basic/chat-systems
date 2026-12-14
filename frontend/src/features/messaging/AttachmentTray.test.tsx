@@ -44,3 +44,39 @@ describe('AttachmentTray in Japanese', () => {
     expect(document.querySelector('[onerror]')).toBeNull();
   });
 });
+
+describe.each([
+  [
+    'en',
+    (name: string, reason: string) => `${name} did not upload: ${reason}. Retry it or remove it to send.`,
+    (name: string) => `${name} did not upload: the upload failed. Retry it or remove it to send.`,
+  ],
+  [
+    'ja',
+    (name: string, reason: string) =>
+      `${name} をアップロードできませんでした（${reason}）。もう一度試すか、外してから送信してください。`,
+    (name: string) => `${name} をアップロードできませんでした。もう一度試すか、外してから送信してください。`,
+  ],
+])('a file that did not upload (%s)', (language, withReason, withoutReason) => {
+  afterEach(async () => {
+    await i18n.changeLanguage('en');
+  });
+
+  it('says so with the reason, as text', async () => {
+    await i18n.changeLanguage(language);
+    const failed = { ...item('b', 'failed'), error: hostile };
+    render(<AttachmentTray items={[failed]} onRemove={vi.fn()} onRetry={vi.fn()} />);
+
+    expect(screen.getByTestId('attachment-tray-error').textContent).toBe(
+      withReason(`${hostile}.docx`, hostile),
+    );
+    expect(document.querySelector('[onerror]')).toBeNull();
+  });
+
+  it('says so without a reason', async () => {
+    await i18n.changeLanguage(language);
+    render(<AttachmentTray items={[item('b', 'failed')]} onRemove={vi.fn()} onRetry={vi.fn()} />);
+
+    expect(screen.getByTestId('attachment-tray-error').textContent).toBe(withoutReason(`${hostile}.docx`));
+  });
+});

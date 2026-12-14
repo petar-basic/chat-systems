@@ -233,7 +233,8 @@
       "hours_other": "{{count}} 時間",
       "today": "12 時間"
     },
-    "clearsAt": "{{time}} にクリアされます"
+    "clearsAt": "{{time}} にクリアされます",
+    "changeFailed": "ステータスを変更できませんでした"
   },
   "twoFactor": {
     "title": "2要素認証",

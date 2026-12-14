@@ -182,3 +182,27 @@ describe('LinkPreviews in Japanese', () => {
     expect(screen.getByText(/ 時点$/)).toBeInTheDocument();
   });
 });
+
+describe.each([
+  ['en', (provider: string) => `Open in ${provider}`],
+  ['ja', (provider: string) => `${provider} で開く`],
+])('the way to open an app card (%s)', (language, openIn) => {
+  afterEach(async () => {
+    await i18n.changeLanguage('en');
+  });
+
+  it('names the app, and an unknown one as text', async () => {
+    await i18n.changeLanguage(language);
+    const hostile = '<img src=x onerror="alert(1)"> {{name}}';
+    render(
+      <LinkPreviews unfurls={[jira, { ...jira, url: 'https://tracker.example/1', provider: hostile }]} />,
+    );
+
+    const links = screen.getAllByRole('link').filter((link) => link.textContent?.includes(openIn('').trim()));
+    expect(links.map((link) => [link.textContent?.trim(), link.getAttribute('href')])).toEqual([
+      [openIn('Jira'), jira.url],
+      [openIn(hostile), 'https://tracker.example/1'],
+    ]);
+    expect(document.querySelector('[onerror]')).toBeNull();
+  });
+});

@@ -119,7 +119,8 @@
     "refreshShort": "Refresh",
     "remove": "Remove preview",
     "play": "Play {{title}}",
-    "asOf": "As of {{time}}"
+    "asOf": "As of {{time}}",
+    "openIn": "Open in {{provider}}"
   },
   "history": {
     "title": "Edit history",
@@ -200,7 +201,11 @@
     "uploading": "Uploading {{name}}",
     "retry": "Retry uploading {{name}}",
     "failed": "Upload failed",
-    "uploadFailed": "File upload failed"
+    "uploadFailed": "File upload failed",
+    "tooMany": "A message can carry at most {{n}} files",
+    "tooLarge": "{{name}} is larger than {{size}}",
+    "notUploaded": "{{name}} did not upload: {{reason}}. Retry it or remove it to send.",
+    "notUploadedNoReason": "{{name}} did not upload: the upload failed. Retry it or remove it to send."
   },
   "mentions": {
     "none": "No results",
@@ -321,7 +326,9 @@
     "failed": "Couldn't use “{{name}}”"
   },
   "commandAnswer": {
-    "dismiss": "Dismiss"
+    "dismiss": "Dismiss",
+    "notACommand": "/{{command}} is not a command here. To post it as text, put it in `backticks`.",
+    "noAnswer": "No answer from /{{command}}"
   },
   "blocks": {
     "notInteractive": "This app has not set up interactivity",

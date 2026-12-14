@@ -12,6 +12,7 @@ interface Props {
 }
 
 export function AttachmentTray({ items, onRemove, onRetry }: Props) {
+  const { t } = useTranslation('messages');
   if (items.length === 0) return null;
   const failed = items.find((item) => item.status === 'failed');
   return (
@@ -28,7 +29,9 @@ export function AttachmentTray({ items, onRemove, onRetry }: Props) {
       </div>
       {failed && (
         <p className="mt-1.5 text-xs text-danger" role="alert" data-qa="attachment-tray-error">
-          {failed.name} did not upload: {failed.error ?? 'the upload failed'}. Retry it or remove it to send.
+          {failed.error
+            ? t('tray.notUploaded', { name: failed.name, reason: failed.error })
+            : t('tray.notUploadedNoReason', { name: failed.name })}
         </p>
       )}
     </div>

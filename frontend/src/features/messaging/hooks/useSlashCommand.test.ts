@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
+import i18n from '@/lib/i18n';
 import { ANSWER_WAIT_MS, useCommandAnswerStore } from '@/stores/commandAnswer';
 import { useSlashCommand } from './useSlashCommand';
 
@@ -70,5 +71,49 @@ describe('useSlashCommand', () => {
 
     expect(ran).toBe(false);
     expect(runCommand).not.toHaveBeenCalled();
+  });
+});
+
+describe.each([
+  [
+    'en',
+    '/nosuch is not a command here. To post it as text, put it in `backticks`.',
+    'No answer from /deploy',
+  ],
+  [
+    'ja',
+    '/nosuch はここでは使えません。文字として投稿するには、`/nosuch` のようにバッククォートで囲んでください。',
+    '/deploy から応答がありませんでした',
+  ],
+])('useSlashCommand answers (%s)', (language, notACommand, noAnswer) => {
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    runCommand.mockReset();
+    useCommandAnswerStore.setState({ answers: {} });
+    await i18n.changeLanguage(language);
+  });
+
+  afterEach(async () => {
+    vi.useRealTimers();
+    await i18n.changeLanguage('en');
+  });
+
+  it('says a command does not exist here, and how to post it as text', async () => {
+    runCommand.mockResolvedValue(null);
+    const { result } = renderHook(() => useSlashCommand('ch-1', undefined, undefined));
+
+    await act(() => result.current.run('/nosuch now').catch(() => undefined));
+
+    expect(result.current.answer).toBe(notACommand);
+  });
+
+  it('says an app never answered', async () => {
+    runCommand.mockResolvedValue({ response_type: 'pending', text: '/deploy is taking a moment…' });
+    const { result } = renderHook(() => useSlashCommand('ch-1', undefined, undefined));
+
+    await act(() => result.current.run('/deploy prod'));
+    act(() => vi.advanceTimersByTime(ANSWER_WAIT_MS));
+
+    expect(result.current).toEqual(expect.objectContaining({ answer: noAnswer, pending: false }));
   });
 });

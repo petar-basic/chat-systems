@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import i18n from '@/lib/i18n';
 
 export const ANSWER_WAIT_MS = 30 * 60 * 1000;
 
@@ -39,7 +40,7 @@ export const useCommandAnswerStore = create<CommandAnswerState>((set) => ({
       for (const [key, answer] of waiting) {
         answers[key] = {
           command: answer.command,
-          text: `No answer from /${answer.command}`,
+          text: i18n.t('messages:commandAnswer.noAnswer', { command: answer.command }),
           pending: false,
           since: Date.now(),
         };
