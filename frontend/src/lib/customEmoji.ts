@@ -41,12 +41,12 @@ export function matchCustomEmoji(query: string, byName: Map<string, CustomEmoji>
   return [...leading, ...inside].slice(0, limit);
 }
 
-export function pickerCategories(byName: Map<string, CustomEmoji>) {
+export function pickerCategories(byName: Map<string, CustomEmoji>, name: string) {
   if (byName.size === 0) return [];
   return [
     {
       id: 'workspace',
-      name: 'Workspace',
+      name,
       emojis: [...byName.values()].map((emoji) => ({
         id: emoji.name,
         name: emoji.name,
