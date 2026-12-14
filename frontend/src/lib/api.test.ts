@@ -288,3 +288,69 @@ describe('ApiClient and the server version in Japanese', () => {
     });
   });
 });
+
+describe.each([
+  ['en', 'The connection dropped', 'The server did not answer', 'Upload failed'],
+  ['ja', '接続が切れました', 'サーバーから応答がありませんでした', 'アップロードに失敗しました'],
+])('an upload that fails (%s)', (language, dropped, noAnswer, failed) => {
+  type Outcome = { status: number; response: unknown } | 'drop';
+  let outcome: Outcome = 'drop';
+
+  class FakeXhr {
+    status = 0;
+    response: unknown = null;
+    responseType = '';
+    withCredentials = false;
+    upload: { onprogress?: unknown } = {};
+    onload: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    onabort: (() => void) | null = null;
+    open() {}
+    setRequestHeader() {}
+    abort() {}
+    send() {
+      queueMicrotask(() => {
+        if (outcome === 'drop') return this.onerror?.();
+        this.status = outcome.status;
+        this.response = outcome.response;
+        this.onload?.();
+      });
+    }
+  }
+
+  beforeEach(async () => {
+    vi.stubGlobal('XMLHttpRequest', FakeXhr);
+    await i18n.changeLanguage(language);
+  });
+
+  afterEach(async () => {
+    vi.unstubAllGlobals();
+    await i18n.changeLanguage('en');
+  });
+
+  async function upload(result: Outcome) {
+    outcome = result;
+    const error = await new ApiClient()
+      .uploadWithProgress('/files/upload/ws-1', new FormData(), () => {})
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    return (error as ApiError).message;
+  }
+
+  it('says the connection dropped', async () => {
+    expect(await upload('drop')).toBe(dropped);
+  });
+
+  it('says the server did not answer', async () => {
+    expect(await upload({ status: 502, response: null })).toBe(noAnswer);
+  });
+
+  it('says the upload failed', async () => {
+    expect(await upload({ status: 400, response: null })).toBe(failed);
+  });
+
+  it("keeps the server's own reason as it comes", async () => {
+    const hostile = '<img src=x onerror="alert(1)"> {{name}}';
+    expect(await upload({ status: 413, response: { error: hostile } })).toBe(hostile);
+  });
+});

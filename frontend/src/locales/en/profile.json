@@ -235,7 +235,8 @@
       "hours_other": "{{count}} hours",
       "today": "Today"
     },
-    "clearsAt": "Clears at {{time}}"
+    "clearsAt": "Clears at {{time}}",
+    "changeFailed": "Could not change your status"
   },
   "twoFactor": {
     "title": "Two-factor authentication",

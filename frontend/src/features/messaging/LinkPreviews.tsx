@@ -149,7 +149,7 @@ function AppCard({
           rel="noopener noreferrer nofollow"
           className="ml-auto inline-flex items-center gap-1 text-accent hover:underline"
         >
-          Open in {provider} <ExternalLink className="h-3 w-3" />
+          {t('previews.openIn', { provider })} <ExternalLink className="h-3 w-3" />
         </a>
         {onRefresh && (
           <button
