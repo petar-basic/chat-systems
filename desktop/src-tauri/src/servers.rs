@@ -4,6 +4,8 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use url::{Host, Url};
 
+use crate::words;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Server {
     pub url: String,
@@ -107,7 +109,7 @@ impl Store {
 pub fn normalize(input: &str) -> Result<Url, String> {
     let trimmed = input.trim();
     if trimmed.is_empty() {
-        return Err("Enter your server's address".into());
+        return Err(words::get("add.empty", &[]));
     }
     let has_scheme = trimmed.contains("://");
     let with_scheme = if has_scheme {
@@ -115,15 +117,13 @@ pub fn normalize(input: &str) -> Result<Url, String> {
     } else {
         format!("https://{trimmed}")
     };
-    let mut parsed =
-        Url::parse(&with_scheme).map_err(|_| format!("{trimmed} is not a web address"))?;
+    let not_address = || words::get("add.notAddress", &[("address", trimmed)]);
+    let mut parsed = Url::parse(&with_scheme).map_err(|_| not_address())?;
     if !matches!(parsed.scheme(), "https" | "http") || parsed.host_str().is_none() {
-        return Err(format!("{trimmed} is not a web address"));
+        return Err(not_address());
     }
     if !has_scheme && is_loopback(&parsed) {
-        parsed
-            .set_scheme("http")
-            .map_err(|_| format!("{trimmed} is not a web address"))?;
+        parsed.set_scheme("http").map_err(|_| not_address())?;
     }
     Url::parse(&parsed.origin().ascii_serialization()).map_err(|e| e.to_string())
 }
@@ -145,7 +145,7 @@ struct InstanceInfo {
 
 pub async fn probe(origin: &Url) -> Result<Server, String> {
     let address = origin.as_str().trim_end_matches('/').to_owned();
-    let unreachable = || format!("Could not reach a Chat Systems server at {address}");
+    let unreachable = || words::get("add.unreachable", &[("address", &address)]);
     let response = reqwest::Client::builder()
         .timeout(Duration::from_secs(10))
         .build()

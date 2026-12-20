@@ -2,16 +2,24 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>Workspaces</title>
+    <title data-word="rail.label">Workspaces</title>
     <link rel="stylesheet" href="style.css" />
     <link rel="stylesheet" href="rail.css" />
     <script type="module" src="rail.js"></script>
   </head>
   <body>
     <div class="titlebar" data-tauri-drag-region></div>
-    <nav aria-label="Workspaces">
+    <nav aria-label="Workspaces" data-word-label="rail.label">
       <ul id="servers"></ul>
-      <button id="add" type="button" class="server add" aria-label="Create a workspace or add a server">+</button>
+      <button
+        id="add"
+        type="button"
+        class="server add"
+        aria-label="Create a workspace or add a server"
+        data-word-label="rail.add"
+      >
+        +
+      </button>
     </nav>
   </body>
 </html>

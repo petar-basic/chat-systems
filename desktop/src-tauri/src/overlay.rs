@@ -3,6 +3,8 @@ use std::sync::Mutex;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, Monitor, Runtime, WebviewUrl, WebviewWindowBuilder};
 
+use crate::words;
+
 pub const OVERLAY: &str = "draw-overlay";
 const STROKE_EVENT: &str = "overlay-stroke";
 const MAX_POINTS: usize = 4096;
@@ -65,7 +67,7 @@ pub fn open<R: Runtime>(
     .or_else(|| app.primary_monitor().ok().flatten())
     .ok_or("No screen to draw on")?;
     let window = WebviewWindowBuilder::new(app, OVERLAY, WebviewUrl::App("overlay.html".into()))
-        .title("Drawing")
+        .title(words::get("overlay.title", &[]))
         .transparent(true)
         .decorations(false)
         .shadow(false)

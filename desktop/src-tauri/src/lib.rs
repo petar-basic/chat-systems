@@ -6,6 +6,7 @@ mod servers;
 mod sso;
 mod titlebar;
 mod updates;
+mod words;
 mod workspaces;
 
 use std::collections::HashMap;
@@ -235,8 +236,7 @@ fn badge<R: Runtime>(app: &AppHandle<R>, servers: &[ServerView]) {
         let _ = tray.set_title((unread > 0).then(|| unread.to_string()));
         let _ = tray.set_tooltip(Some(match unread {
             0 => "Chat Systems".to_owned(),
-            1 => "Chat Systems: 1 unread".to_owned(),
-            n => format!("Chat Systems: {n} unread"),
+            n => words::count("tray.unread", n as usize, &[]),
         }));
     }
 }
@@ -506,7 +506,7 @@ fn rail_entry(servers: &[ServerView], index: usize) -> Option<String> {
 
 fn build_menu<R: Runtime>(app: &AppHandle<R>, servers: &[ServerView]) -> tauri::Result<Menu<R>> {
     let menu = Menu::default(app)?;
-    let submenu = Submenu::new(app, "Workspaces", true)?;
+    let submenu = Submenu::new(app, words::get("menu.workspaces", &[]), true)?;
     let entries = shortcuts(servers);
     for (i, entry) in entries.iter().enumerate() {
         let accelerator = (i < NUMBERED_SHORTCUTS).then(|| format!("CmdOrCtrl+{}", i + 1));
@@ -525,7 +525,7 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>, servers: &[ServerView]) -> tauri::
         submenu.append(&MenuItem::with_id(
             app,
             "add-server",
-            "Add Server…",
+            words::get("menu.addServer", &[]),
             true,
             Some("CmdOrCtrl+Shift+N"),
         )?)?;
@@ -541,6 +541,11 @@ fn find<R: Runtime>(app: &AppHandle<R>, url: &str) -> Result<Server, String> {
         .find(url)
         .cloned()
         .ok_or_else(|| format!("{url} is not one of your servers"))
+}
+
+#[tauri::command]
+fn ui_words() -> words::Words {
+    words::words().clone()
 }
 
 #[tauri::command]
@@ -611,20 +616,19 @@ fn remove_server(app: AppHandle, url: String) -> Result<(), String> {
 
 fn confirm_remove<R: Runtime>(app: &AppHandle<R>, url: &str) -> Result<(), String> {
     let server = find(app, url)?;
+    let confirm = words::get("remove.confirm", &[]);
     let answer = rfd::MessageDialog::new()
         .set_level(rfd::MessageLevel::Warning)
-        .set_title(format!("Remove {}?", server.name))
-        .set_description(format!(
-            "{url} leaves the sidebar. You can add it again with its address."
-        ))
+        .set_title(words::get("remove.title", &[("name", &server.name)]))
+        .set_description(words::get("remove.body", &[("url", url)]))
         .set_buttons(rfd::MessageButtons::OkCancelCustom(
-            "Remove".into(),
-            "Cancel".into(),
+            confirm.clone(),
+            words::get("remove.cancel", &[]),
         ))
         .show();
     match answer {
         rfd::MessageDialogResult::Ok => forget_server(app, url),
-        rfd::MessageDialogResult::Custom(label) if label == "Remove" => forget_server(app, url),
+        rfd::MessageDialogResult::Custom(label) if label == confirm => forget_server(app, url),
         _ => Ok(()),
     }
 }
@@ -648,23 +652,20 @@ fn build_rail_menu<R: Runtime>(
         menu.append(&MenuItem::with_id(
             app,
             format!("hide:{id}:{}", server.url),
-            "Hide from Sidebar",
+            words::get("menu.hide", &[]),
             true,
             None::<&str>,
         )?)?;
         menu.append(&MenuItem::with_id(
             app,
             format!("leave:{id}:{}", server.url),
-            "Leave Workspace…",
+            words::get("menu.leave", &[]),
             true,
             None::<&str>,
         )?)?;
     }
     if !server.hidden.is_empty() {
-        let shown = match server.hidden.len() {
-            1 => "Show 1 Hidden Workspace".to_owned(),
-            n => format!("Show {n} Hidden Workspaces"),
-        };
+        let shown = words::count("menu.showHidden", server.hidden.len(), &[]);
         menu.append(&MenuItem::with_id(
             app,
             format!("show-hidden:{}", server.url),
@@ -682,7 +683,7 @@ fn build_rail_menu<R: Runtime>(
     menu.append(&MenuItem::with_id(
         app,
         format!("remove:{}", server.url),
-        format!("Remove {}…", server.name),
+        words::get("menu.remove", &[("name", &server.name)]),
         true,
         None::<&str>,
     )?)?;
@@ -693,7 +694,7 @@ fn create_item<R: Runtime>(app: &AppHandle<R>, server: &Server) -> tauri::Result
     MenuItem::with_id(
         app,
         format!("create:{}", server.url),
-        format!("Create Workspace on {}…", server.name),
+        words::get("menu.create", &[("name", &server.name)]),
         true,
         None::<&str>,
     )
@@ -713,7 +714,7 @@ fn build_add_menu<R: Runtime>(app: &AppHandle<R>, servers: &[Server]) -> tauri::
         menu.append(&MenuItem::with_id(
             app,
             "add-server",
-            "Add Server…",
+            words::get("menu.addServer", &[]),
             true,
             None::<&str>,
         )?)?;
@@ -1081,18 +1082,30 @@ fn build_tray_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     Menu::with_items(
         app,
         &[
-            &MenuItem::with_id(app, "show", "Open Chat Systems", true, None::<&str>)?,
+            &MenuItem::with_id(
+                app,
+                "show",
+                words::get("tray.open", &[]),
+                true,
+                None::<&str>,
+            )?,
             &PredefinedMenuItem::separator(app)?,
             &CheckMenuItem::with_id(
                 app,
                 "open-at-login",
-                "Open at Login",
+                words::get("tray.openAtLogin", &[]),
                 true,
                 at_login,
                 None::<&str>,
             )?,
             &PredefinedMenuItem::separator(app)?,
-            &MenuItem::with_id(app, "quit", "Quit Chat Systems", true, None::<&str>)?,
+            &MenuItem::with_id(
+                app,
+                "quit",
+                words::get("tray.quit", &[]),
+                true,
+                None::<&str>,
+            )?,
         ],
     )
 }
@@ -1199,7 +1212,8 @@ pub fn run() {
             press_menu_keys,
             open_draw_overlay,
             draw_on_overlay,
-            close_draw_overlay
+            close_draw_overlay,
+            ui_words
         ])
         .setup(|app| {
             let dir = app.path().app_config_dir()?;
