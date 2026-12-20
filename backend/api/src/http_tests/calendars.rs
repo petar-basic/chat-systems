@@ -877,7 +877,7 @@ async fn a_person_who_chose_japanese_gets_their_status_and_reminders_in_japanese
     let (status, _) = send(
         &s.app,
         "PATCH",
-        &format!("/api/v1/workspaces/{}/calendars/google_calendar", s.ws_id),
+        &format!("/api/workspaces/{}/calendars/google_calendar", s.ws_id),
         Some(&s.owner_token),
         Some(json!({ "agenda": false })),
     )

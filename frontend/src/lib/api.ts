@@ -1,6 +1,7 @@
 import createClient, { type Client } from 'openapi-fetch';
 import type { components, paths } from '@/api/schema';
 import { ApiError, retryAfterSeconds } from './errors';
+import i18n from './i18n';
 
 export interface TypedResult<D> {
   data?: D;
