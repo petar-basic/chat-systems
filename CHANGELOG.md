@@ -79,6 +79,9 @@ instead of building from source (see [Upgrade](docs/RUNBOOK.md#upgrade)).
   `(`, a `,` or a `:`, as in `Chat Systems (Test)`. Any name works now. An `SMTP_FROM_ADDRESS`
   that is not an email address stops the `api` and the `worker` at start, instead of every
   email failing later (#444).
+- Security advisories in `lettre` (SMTP and email header injection), `cookie`, `url` and
+  `p521` are fixed by moving to `lettre` 0.11.26, `cookie` 0.18.4, `url` 2.5.9 and `p521`
+  0.14.1.
 
 ## [4.8.0] — 2026-11-20
 
