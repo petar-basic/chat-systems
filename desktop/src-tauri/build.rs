@@ -22,6 +22,7 @@ fn main() {
             "open_draw_overlay",
             "draw_on_overlay",
             "close_draw_overlay",
+            "ui_words",
         ]),
     ))
     .expect("tauri build script");

@@ -1,4 +1,5 @@
 import { colorFor, initials, label, shortcutHint } from './labels.js';
+import { count, t } from './words.js';
 
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
@@ -82,11 +83,11 @@ function tile({ name, current, onClick, onMenu, image, text, color, className })
   return button;
 }
 
-function badge(count) {
+function badge(unread) {
   const el = document.createElement('span');
   el.className = 'badge';
-  el.textContent = count > 99 ? '99+' : String(count);
-  el.setAttribute('aria-label', `${count} unread`);
+  el.textContent = unread > 99 ? '99+' : String(unread);
+  el.setAttribute('aria-label', count('rail.unread', unread));
   return el;
 }
 
@@ -99,7 +100,7 @@ function workspaceItem(server, workspace, active, index) {
   const current = active && server.current === workspace.id;
   item.append(
     tile({
-      name: `${workspace.name}${workspace.deleted ? ' (deleted)' : ''}${shortcut(index)}`,
+      name: `${workspace.deleted ? t('rail.deleted', { name: workspace.name }) : workspace.name}${shortcut(index)}`,
       current,
       image: workspace.icon,
       text: initials(workspace.name),
