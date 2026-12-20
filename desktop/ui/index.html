@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Add a server</title>
+    <title data-word="picker.title">Add a server</title>
     <link rel="stylesheet" href="style.css" />
     <script type="module" src="main.js"></script>
   </head>
@@ -13,11 +13,11 @@
       <header>
         <img src="icon.png" alt="" width="56" height="56" />
         <h1>Chat Systems</h1>
-        <p>Connect to your team's server</p>
+        <p data-word="picker.tagline">Connect to your team's server</p>
       </header>
 
       <form id="add">
-        <label for="address">Server address</label>
+        <label for="address" data-word="picker.address">Server address</label>
         <input
           id="address"
           name="address"
@@ -27,15 +27,16 @@
           autocapitalize="off"
           spellcheck="false"
           placeholder="chat.yourcompany.com"
+          data-word-placeholder="picker.placeholder"
           required
           autofocus
         />
         <p id="error" role="alert" hidden></p>
-        <button type="submit" class="primary">Connect</button>
+        <button type="submit" class="primary" data-word="picker.connect">Connect</button>
       </form>
 
       <section id="saved" hidden>
-        <h2>Your servers</h2>
+        <h2 data-word="picker.saved">Your servers</h2>
         <ul id="servers"></ul>
       </section>
     </main>

@@ -47,6 +47,9 @@ instead of building from source (see [Upgrade](docs/RUNBOOK.md#upgrade)).
   client sends its version in `X-Client-Version`. A server that no longer serves that
   version answers `426`, and the app says the server needs a newer app. A server with no
   `/api/v1` gets a banner saying it is too old for this app (CS-141).
+- The desktop app speaks the system's language, for its menus, dialogs, tray and *Add a
+  server*, once that language has a file in `desktop/locales/`. Until then, and for any word
+  a file leaves out, it speaks English.
 
 ## [4.8.2] — 2026-12-20
 
