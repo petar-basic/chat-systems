@@ -1,6 +1,9 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, afterEach } from 'vitest';
+import i18n from '@/lib/i18n';
 import {
+  COLUMN_KINDS,
   cellText,
+  kindLabel,
   movedRank,
   parseDraft,
   rankBetween,
@@ -108,5 +111,43 @@ describe('parseDraft and cellText', () => {
 
   it('shows choices by label and forgets ones that no longer exist', () => {
     expect(cellText(choices, ['t-b', 'gone', 't-a'], () => '')).toBe('Beta, Alpha');
+  });
+});
+
+describe.each([
+  [
+    'en',
+    ['Text', 'Number', 'Select', 'Multi-select', 'Person', 'Date', 'Checkbox', 'Link'],
+    ['Yes', 'No'],
+    ['Enter a number', 'Pick a date'],
+  ],
+  [
+    'ja',
+    ['テキスト', '数値', '単一選択', '複数選択', 'メンバー', '日付', 'チェックボックス', 'リンク'],
+    ['はい', 'いいえ'],
+    ['数値を入力してください', '日付を選んでください'],
+  ],
+])('list words in %s', (language, kinds, [yes, no], [notNumber, notDate]) => {
+  afterEach(async () => {
+    await i18n.changeLanguage('en');
+  });
+
+  it('names every kind of column, says yes or no, and says what a cell needs', async () => {
+    await i18n.changeLanguage(language);
+    expect(COLUMN_KINDS.map(kindLabel)).toEqual(kinds);
+    const done = {
+      id: 'c-done',
+      list_id: 'l-1',
+      position: 0,
+      name: 'Done',
+      kind: 'checkbox',
+      options: {},
+      hidden: false,
+      due: false,
+    } satisfies ListColumn;
+    expect(cellText(done, true, () => '')).toBe(yes);
+    expect(cellText(done, false, () => '')).toBe(no);
+    expect(parseDraft('number', 'x')).toEqual({ error: notNumber });
+    expect(parseDraft('date', '24.10.2026')).toEqual({ error: notDate });
   });
 });

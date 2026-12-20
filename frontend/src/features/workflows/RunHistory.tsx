@@ -1,4 +1,5 @@
 import { CheckCircle2, CircleDashed, XCircle } from 'lucide-react';
+import { Trans, useTranslation } from 'react-i18next';
 import { Spinner } from '@/shared/components/Spinner/Spinner';
 import { formatDateTime } from '@/lib/datetime';
 import type { WorkflowRun } from './workflowModel';
@@ -9,16 +10,17 @@ interface Props {
   instanceUrl?: string;
 }
 
-const STATUS: Record<WorkflowRun['status'], { label: string; className: string }> = {
-  pending: { label: 'Queued', className: 'text-muted' },
-  running: { label: 'Running', className: 'text-accent' },
-  succeeded: { label: 'Succeeded', className: 'text-success' },
-  failed: { label: 'Failed', className: 'text-danger' },
-  waiting: { label: 'Waiting', className: 'text-accent' },
-  expired: { label: 'Expired', className: 'text-muted' },
-};
+const STATUS = {
+  pending: { label: 'panel.lastRun.pending', className: 'text-muted' },
+  running: { label: 'panel.lastRun.running', className: 'text-accent' },
+  succeeded: { label: 'runs.status.succeeded', className: 'text-success' },
+  failed: { label: 'runs.status.failed', className: 'text-danger' },
+  waiting: { label: 'runs.status.waiting', className: 'text-accent' },
+  expired: { label: 'runs.status.expired', className: 'text-muted' },
+} as const satisfies Record<WorkflowRun['status'], { label: string; className: string }>;
 
 export function RunHistory({ workflowId, instanceUrl }: Props) {
+  const { t } = useTranslation('workflows');
   const runs = useWorkflowRuns(workflowId, instanceUrl);
 
   if (runs.isLoading) {
@@ -32,20 +34,20 @@ export function RunHistory({ workflowId, instanceUrl }: Props) {
   if (history.length === 0) {
     return (
       <p className="py-8 text-center text-sm text-muted" data-qa="workflow-runs-empty">
-        It hasn&apos;t run yet.
+        {t('runs.empty')}
       </p>
     );
   }
 
   return (
-    <ol className="space-y-3 py-3" aria-label="Run history" data-qa="workflow-runs">
+    <ol className="space-y-3 py-3" aria-label={t('editor.history')} data-qa="workflow-runs">
       {history.map((run) => {
         const status = STATUS[run.status];
         return (
           <li key={run.id} className="rounded-lg border border-line p-3" data-qa="workflow-run">
             <div className="flex items-center gap-2 text-sm">
               <span className={`font-medium ${status.className}`} data-qa="workflow-run-status">
-                {status.label}
+                {t(status.label)}
               </span>
               <time dateTime={run.started_at} className="text-xs text-muted">
                 {formatDateTime(run.started_at)}
@@ -62,14 +64,16 @@ export function RunHistory({ workflowId, instanceUrl }: Props) {
                   <li key={outcome.position} className="text-xs text-fg-soft" data-qa="workflow-run-step">
                     <span className="flex items-center gap-1.5">
                       {outcome.succeeded ? (
-                        <CheckCircle2 className="h-3.5 w-3.5 text-success" aria-label="Done" />
+                        <CheckCircle2 className="h-3.5 w-3.5 text-success" aria-label={t('runs.done')} />
                       ) : (
-                        <XCircle className="h-3.5 w-3.5 text-danger" aria-label="Failed" />
+                        <XCircle className="h-3.5 w-3.5 text-danger" aria-label={t('runs.status.failed')} />
                       )}
-                      Step {outcome.position + 1} · {outcome.label}
+                      {t('runs.step', { n: outcome.position + 1, label: outcome.label })}
                       {outcome.matched != null && (
                         <span className="text-muted" data-qa="workflow-run-path">
-                          — took the {outcome.matched ? '“If it matches”' : '“Otherwise”'} path
+                          {t('runs.path', {
+                            path: outcome.matched ? t('steps.tree.then') : t('steps.tree.otherwise'),
+                          })}
                         </span>
                       )}
                     </span>
@@ -79,10 +83,10 @@ export function RunHistory({ workflowId, instanceUrl }: Props) {
                       </span>
                     )}
                     {outcome.inputs && (
-                      <Handed label="Gave it" values={outcome.inputs} dataQa="workflow-run-inputs" />
+                      <Handed label={t('runs.gave')} values={outcome.inputs} dataQa="workflow-run-inputs" />
                     )}
                     {outcome.outputs && (
-                      <Handed label="Got back" values={outcome.outputs} dataQa="workflow-run-outputs" />
+                      <Handed label={t('runs.got')} values={outcome.outputs} dataQa="workflow-run-outputs" />
                     )}
                   </li>
                 ))}
@@ -91,13 +95,22 @@ export function RunHistory({ workflowId, instanceUrl }: Props) {
                     className="flex items-center gap-1.5 text-xs text-accent"
                     data-qa="workflow-run-waiting"
                   >
-                    <CircleDashed className="h-3.5 w-3.5" aria-label="Waiting" />
-                    Waiting at step {run.waiting.position + 1} · {run.waiting.label}
-                    {run.waiting.until && (
-                      <>
-                        {' '}
-                        until <time dateTime={run.waiting.until}>{formatDateTime(run.waiting.until)}</time>
-                      </>
+                    <CircleDashed className="h-3.5 w-3.5" aria-label={t('runs.status.waiting')} />
+                    {run.waiting.until ? (
+                      <span>
+                        <Trans
+                          t={t}
+                          i18nKey="runs.waitingUntil"
+                          values={{
+                            n: run.waiting.position + 1,
+                            label: run.waiting.label,
+                            date: formatDateTime(run.waiting.until),
+                          }}
+                          components={{ time: <time dateTime={run.waiting.until} /> }}
+                        />
+                      </span>
+                    ) : (
+                      t('runs.waiting', { n: run.waiting.position + 1, label: run.waiting.label })
                     )}
                   </li>
                 )}
@@ -116,6 +129,7 @@ function shown(value: unknown): string {
 }
 
 function Handed({ label, values, dataQa }: { label: string; values: object; dataQa: string }) {
+  const { t } = useTranslation('common');
   const entries = Object.entries(values);
   if (entries.length === 0) return null;
   return (
@@ -123,7 +137,7 @@ function Handed({ label, values, dataQa }: { label: string; values: object; data
       {label}:{' '}
       {entries.map(([name, value], index) => (
         <span key={name}>
-          {index > 0 && ', '}
+          {index > 0 && t('listSeparator')}
           <span className="font-mono">{name}</span> {shown(value)}
         </span>
       ))}

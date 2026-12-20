@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ClipboardList } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { Button } from '@/shared/components/Button/Button';
 import { formatDateTime } from '@/lib/datetime';
 import { displayNameOf } from '@/lib/userHelpers';
@@ -13,18 +14,20 @@ interface Props {
 }
 
 export function FormCard({ form, currentUserId }: Props) {
+  const { t } = useTranslation('workflows');
   const { getUser } = useUserCache();
   const [filling, setFilling] = useState(false);
   const [sent, setSent] = useState(false);
   const mine = form.recipient_id === currentUserId;
-  const questions = `${form.fields.length} ${form.fields.length === 1 ? 'question' : 'questions'}`;
 
   const status = () => {
-    if (form.submitted_at) return `Filled in ${formatDateTime(form.submitted_at)}`;
-    if (sent) return 'Filled in';
-    if (form.expired) return 'This form expired';
-    if (mine) return `${questions} · open until ${formatDateTime(form.expires_at)}`;
-    return `Waiting for ${displayNameOf(getUser(form.recipient_id)?.display_name)}`;
+    if (form.submitted_at) return t('formCard.filledAt', { date: formatDateTime(form.submitted_at) });
+    if (sent) return t('formCard.filled');
+    if (form.expired) return t('formCard.expired');
+    if (mine) {
+      return t('formCard.open', { count: form.fields.length, date: formatDateTime(form.expires_at) });
+    }
+    return t('formCard.waitingFor', { name: displayNameOf(getUser(form.recipient_id)?.display_name) });
   };
   const open = !form.submitted_at && !sent && !form.expired;
 
@@ -32,7 +35,7 @@ export function FormCard({ form, currentUserId }: Props) {
     <div
       data-qa="workflow-form-card"
       className="mt-1 max-w-md rounded-xl border border-line bg-surface p-3"
-      aria-label={`Form: ${form.title}`}
+      aria-label={t('formCard.label', { title: form.title })}
       role="group"
     >
       <div className="flex items-start gap-2">
@@ -47,7 +50,7 @@ export function FormCard({ form, currentUserId }: Props) {
         </div>
         {open && mine && (
           <Button size="sm" variant="primary" onClick={() => setFilling(true)} data-qa="workflow-form-fill">
-            Fill in
+            {t('formCard.fill')}
           </Button>
         )}
       </div>

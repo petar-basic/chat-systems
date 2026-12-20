@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { EyeOff, Table2, Trash2 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { PanelHeader } from '@/shared/components/PanelHeader/PanelHeader';
 import { TextInput } from '@/shared/components/Form/TextInput';
 import { Select } from '@/shared/components/Form/Select';
@@ -66,6 +67,7 @@ function DraftField({ column, value, onEdit }: Omit<FieldProps, 'people'>) {
 }
 
 function FieldEditor({ column, value, people, onEdit }: FieldProps) {
+  const { t } = useTranslation('lists');
   switch (column.kind) {
     case 'checkbox':
       return (
@@ -102,7 +104,7 @@ function FieldEditor({ column, value, people, onEdit }: FieldProps) {
           onChange={(e) => onEdit(e.target.value || null)}
           dataQa="item-field-person"
         >
-          <option value="">Nobody</option>
+          <option value="">{t('cell.nobody')}</option>
           {typeof value === 'string' && !people.eligible.some((p) => p.id === value) && (
             <option value={value}>{people.nameOf(value)}</option>
           )}
@@ -138,13 +140,14 @@ function FieldEditor({ column, value, people, onEdit }: FieldProps) {
 }
 
 export function ItemPanel({ item, columns, canEdit, people, onEdit, onDelete, onClose, children }: Props) {
+  const { t } = useTranslation('lists');
   const [confirming, setConfirming] = useState(false);
   const titleColumn = columns.find((column) => column.kind === 'text');
-  const title = (titleColumn && (item.values[titleColumn.id] as string | undefined)) || 'Item';
+  const title = (titleColumn && (item.values[titleColumn.id] as string | undefined)) || t('item.label');
 
   return (
     <aside
-      aria-label="Item"
+      aria-label={t('item.label')}
       data-qa="list-item-panel"
       className="w-full lg:w-96 max-lg:fixed max-lg:inset-0 max-lg:z-40 bg-surface border-l border-line/50 flex flex-col"
     >
@@ -152,14 +155,14 @@ export function ItemPanel({ item, columns, canEdit, people, onEdit, onDelete, on
         title={title}
         icon={<Table2 className="h-4 w-4 text-muted" />}
         onClose={onClose}
-        closeLabel="Close item"
+        closeLabel={t('item.close')}
       />
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
         {columns.map((column) => (
           <div key={column.id} data-qa="item-field" data-column={column.name}>
             <div className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-muted">
               {column.name}
-              {column.hidden && <EyeOff className="h-3 w-3" aria-label="Hidden in the table" />}
+              {column.hidden && <EyeOff className="h-3 w-3" aria-label={t('item.hiddenInTable')} />}
             </div>
             {canEdit ? (
               <FieldEditor
@@ -176,8 +179,10 @@ export function ItemPanel({ item, columns, canEdit, people, onEdit, onDelete, on
           </div>
         ))}
         <p className="pt-2 text-xs text-subtle">
-          Added by {displayNameOf(people.nameOf(item.created_by))} on{' '}
-          {new Date(item.created_at).toLocaleDateString()}
+          {t('item.addedBy', {
+            name: displayNameOf(people.nameOf(item.created_by)),
+            date: new Date(item.created_at).toLocaleDateString(),
+          })}
         </p>
         {children}
       </div>
@@ -190,18 +195,18 @@ export function ItemPanel({ item, columns, canEdit, people, onEdit, onDelete, on
             onClick={() => setConfirming(true)}
             data-qa="list-item-delete"
           >
-            Delete item
+            {t('item.delete')}
           </Button>
         </div>
       )}
       {confirming && (
         <ConfirmDialog
-          title="Delete this item?"
-          description={`"${title}" and every field in it will be removed for everyone.`}
-          confirmLabel="Delete item"
+          title={t('item.deleteTitle')}
+          description={t('item.deleteDescription', { title })}
+          confirmLabel={t('item.delete')}
           onConfirm={() => {
             onDelete();
-            toast.info('Item deleted');
+            toast.info(t('item.deleted'));
           }}
           onClose={() => setConfirming(false)}
           dataQa="list-item-delete-confirm"

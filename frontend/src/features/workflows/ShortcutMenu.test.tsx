@@ -27,7 +27,8 @@ vi.mock('@/features/apps', () => ({
 }));
 
 const toastError = vi.hoisted(() => vi.fn());
-vi.mock('@/shared/components/Toast', () => ({ toast: { error: toastError, success: vi.fn() } }));
+const toastSuccess = vi.hoisted(() => vi.fn());
+vi.mock('@/shared/components/Toast', () => ({ toast: { error: toastError, success: toastSuccess } }));
 
 const helpdesk = {
   app_id: 'app-1',
@@ -119,5 +120,48 @@ describe('ShortcutMenu in Japanese', () => {
 
     await waitFor(() => expect(toastError).toHaveBeenCalledWith(`「${hostile}」を使えませんでした`));
     expect(document.querySelector('[onerror]')).toBeNull();
+  });
+});
+
+describe.each([
+  ['en', `Started “${hostile}”`, `Couldn't start “${hostile}”`],
+  ['ja', `「${hostile}」を開始しました`, `「${hostile}」を開始できませんでした`],
+])('a workflow shortcut in %s', (language, started, failed) => {
+  beforeEach(async () => {
+    menu.workflows = [{ id: 'wf-1', name: hostile, description: null }];
+    menu.appShortcuts = [];
+    menu.start.mockReset();
+    toastError.mockReset();
+    toastSuccess.mockReset();
+    useWorkspaceStore.setState({ currentWorkspace: { id: 'ws-1' } as Workspace });
+    await i18n.changeLanguage(language);
+  });
+
+  afterEach(async () => {
+    await i18n.changeLanguage('en');
+    expect(document.querySelector('[onerror]')).toBeNull();
+  });
+
+  const runIt = async () => {
+    render(<ShortcutMenu channelId="ch-1" />);
+    fireEvent.click(screen.getByTestId('composer-workflows'));
+    fireEvent.click(await screen.findByRole('menuitem', { name: hostile }));
+  };
+
+  it('says it started, with the name as typed', async () => {
+    menu.start.mockResolvedValue(undefined);
+    await runIt();
+
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith(started));
+    expect(menu.start).toHaveBeenCalledWith('wf-1');
+    expect(toastError).not.toHaveBeenCalled();
+  });
+
+  it('says it could not start when the server gives no reason', async () => {
+    menu.start.mockRejectedValue(new Error(''));
+    await runIt();
+
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith(failed));
+    expect(toastSuccess).not.toHaveBeenCalled();
   });
 });

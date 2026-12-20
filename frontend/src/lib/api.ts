@@ -1,6 +1,7 @@
 import createClient, { type Client } from 'openapi-fetch';
 import type { components, paths } from '@/api/schema';
 import { ApiError, retryAfterSeconds } from './errors';
+import i18n from './i18n';
 
 export interface TypedResult<D> {
   data?: D;
@@ -207,7 +208,7 @@ export class ApiClient {
         if (event.lengthComputable) onProgress(event.loaded / event.total);
       };
       xhr.onload = () => resolve({ status: xhr.status, body: xhr.response });
-      xhr.onerror = () => reject(new ApiError(0, 'The connection dropped'));
+      xhr.onerror = () => reject(new ApiError(0, i18n.t('common:upload.connectionDropped')));
       xhr.onabort = () => reject(new DOMException('Upload canceled', 'AbortError'));
       signal?.addEventListener('abort', () => xhr.abort(), { once: true });
       xhr.send(formData);
@@ -223,7 +224,9 @@ export class ApiClient {
       const err = body as { error?: string; message?: string } | null;
       throw new ApiError(
         status,
-        err?.error ?? err?.message ?? (status >= 500 ? 'The server did not answer' : 'Upload failed'),
+        err?.error ??
+          err?.message ??
+          (status >= 500 ? i18n.t('common:upload.noAnswer') : i18n.t('common:upload.failed')),
       );
     }
     return body as T;

@@ -239,6 +239,26 @@ describe('WorkflowEditor', () => {
     expect(screen.queryByTestId('workflow-delete')).toBeNull();
   });
 
+  it('switches a weekday schedule to chosen days and keeps them open while picking', async () => {
+    create.mockResolvedValue(saved());
+    renderEditor();
+    fireEvent.change(screen.getByTestId('workflow-schedule-repeat'), { target: { value: 'custom' } });
+    expect(screen.getByTestId('workflow-schedule-repeat')).toHaveValue('custom');
+    expect(screen.getByTestId('workflow-day-fri')).toBeChecked();
+    expect(screen.getByTestId('workflow-day-sat')).not.toBeChecked();
+
+    fireEvent.click(screen.getByTestId('workflow-day-fri'));
+    fireEvent.click(screen.getByTestId('workflow-day-fri'));
+    expect(screen.getByTestId('workflow-schedule-repeat')).toHaveValue('custom');
+
+    fireEvent.click(screen.getByTestId('workflow-day-tue'));
+    fireEvent.click(screen.getByTestId('workflow-save'));
+    await waitFor(() => expect(create).toHaveBeenCalled());
+    expect(create.mock.calls[0][0].definition.trigger).toEqual(
+      expect.objectContaining({ type: 'schedule', days: ['mon', 'wed', 'thu', 'fri'] }),
+    );
+  });
+
   it('adds, reorders and removes steps', () => {
     renderEditor(saved());
     fireEvent.click(screen.getByTestId('workflow-step-add'));

@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { EmojiPicker } from '@/features/messaging';
 import { ReactionEmoji } from '@/shared/components/ReactionEmoji';
 import { Button } from '@/shared/components/Button/Button';
@@ -17,6 +18,7 @@ import {
   CHANNEL_NAME_MAX,
   MAX_INVITEES,
   TOPIC_MAX,
+  answerLabel,
   channelStepsBefore,
   personQuestionsBefore,
   type ChannelRef,
@@ -58,24 +60,25 @@ export function ChannelRefSelect({
   readOnly: boolean;
   onChange: (channel: ChannelRef) => void;
 }) {
+  const { t } = useTranslation('workflows');
   const created = channelStepsBefore(definition.steps, position);
   const triggered = 'channel_id' in definition.trigger;
   const options = [
-    ...(triggered ? [{ value: 'trigger', label: 'The channel it started in' }] : []),
-    ...created.map((at) => ({ value: `step:${at}`, label: `The channel step ${at + 1} creates` })),
+    ...(triggered ? [{ value: 'trigger', label: t('steps.channel.trigger') }] : []),
+    ...created.map((at) => ({ value: `step:${at}`, label: t('steps.channel.fromStep', { n: at + 1 }) })),
     ...channels.map((c) => ({ value: `channel:${c.id}`, label: `#${c.name}` })),
   ];
   const value = refValue(channel);
   return (
     <Select
-      label="Channel"
+      label={t('steps.card.channel')}
       value={options.some((o) => o.value === value) ? value : ''}
       disabled={readOnly}
       onChange={(e) => onChange(refFrom(e.target.value))}
       dataQa="workflow-step-channel-ref"
     >
       <option value="" disabled>
-        Pick a channel
+        {t('trigger.pickChannel')}
       </option>
       {options.map((option) => (
         <option key={option.value} value={option.value}>
@@ -97,6 +100,7 @@ export function CreateChannelFields({
   readOnly: boolean;
   onChange: (step: CreateStep) => void;
 }) {
+  const { t } = useTranslation('workflows');
   const { ref, insert } = useVariableInsert<HTMLInputElement>(step.name, (name) =>
     onChange({ ...step, name }),
   );
@@ -104,8 +108,8 @@ export function CreateChannelFields({
     <div className="space-y-3">
       <TextInput
         ref={ref}
-        label="Channel name"
-        hint="It’s made lowercase, with dashes for spaces. A name that’s taken stops the run."
+        label={t('steps.channel.name')}
+        hint={t('steps.channel.nameHint')}
         value={step.name}
         maxLength={CHANNEL_NAME_MAX}
         disabled={readOnly}
@@ -116,7 +120,7 @@ export function CreateChannelFields({
       <div className="flex flex-wrap items-center gap-4">
         {!readOnly && <VariablePicker variables={variables} onPick={insert} />}
         <Checkbox
-          label="Make it private"
+          label={t('steps.channel.private')}
           checked={step.private ?? false}
           disabled={readOnly}
           onChange={(on) => onChange({ ...step, private: on })}
@@ -138,6 +142,7 @@ export function TopicFields({
   readOnly: boolean;
   onChange: (step: TopicStep) => void;
 }) {
+  const { t } = useTranslation('workflows');
   const { ref, insert } = useVariableInsert<HTMLTextAreaElement>(step.topic, (topic) =>
     onChange({ ...step, topic }),
   );
@@ -145,12 +150,12 @@ export function TopicFields({
     <div className="space-y-3">
       <TextArea
         ref={ref}
-        label="Topic"
+        label={t('steps.channel.topic')}
         rows={2}
         value={step.topic}
         maxLength={TOPIC_MAX}
         disabled={readOnly}
-        placeholder="Launch on {{form.date}}"
+        placeholder={t('steps.channel.topicPlaceholder', { token: '{{form.date}}' })}
         onChange={(e) => onChange({ ...step, topic: e.target.value })}
         dataQa="workflow-step-topic"
       />
@@ -190,32 +195,37 @@ export function InviteeFields({
   readOnly: boolean;
   onChange: (step: InviteStep) => void;
 }) {
+  const { t } = useTranslation('workflows');
   const groups = useUserGroups(workspaceId, instanceUrl);
   const options = [
     ...(triggerPerson ? [{ key: 'trigger', label: triggerPerson }] : []),
     ...personQuestionsBefore(definition.steps, position).map((field) => ({
       key: `answer:${field.name}`,
-      label: `Answer: ${field.label || field.name}`,
+      label: answerLabel(field),
     })),
     ...(groups.data ?? []).map((group) => ({ key: `group:${group.id}`, label: `@${group.handle}` })),
   ];
   const chosen = step.people.map(inviteeKey);
   const labelOf = (key: string) =>
     options.find((o) => o.key === key)?.label ??
-    (key.startsWith('group:') ? 'A deleted group' : 'A question that’s gone');
+    (key.startsWith('group:') ? t('steps.channel.deletedGroup') : t('steps.channel.goneQuestion'));
   const rest = options.filter((o) => !chosen.includes(o.key));
 
   return (
     <div className="space-y-2">
-      <p className="text-sm font-medium text-fg-dim">People to add</p>
+      <p className="text-sm font-medium text-fg-dim">{t('steps.channel.people')}</p>
       {chosen.length > 0 ? (
-        <ul className="flex flex-wrap gap-2" aria-label="People to add" data-qa="workflow-step-invitees">
+        <ul
+          className="flex flex-wrap gap-2"
+          aria-label={t('steps.channel.people')}
+          data-qa="workflow-step-invitees"
+        >
           {chosen.map((key) => (
             <li key={key} className="flex items-center gap-1 rounded-full bg-raised py-0.5 pl-3 pr-1 text-sm">
               {labelOf(key)}
               {!readOnly && (
                 <IconButton
-                  label={`Don’t add ${labelOf(key)}`}
+                  label={t('steps.channel.dontAdd', { name: labelOf(key) })}
                   icon={<X className="h-3.5 w-3.5" />}
                   onClick={() =>
                     onChange({ ...step, people: step.people.filter((p) => inviteeKey(p) !== key) })
@@ -226,11 +236,11 @@ export function InviteeFields({
           ))}
         </ul>
       ) : (
-        <p className="text-xs text-muted">Nobody yet.</p>
+        <p className="text-xs text-muted">{t('steps.channel.nobody')}</p>
       )}
       {!readOnly && chosen.length < MAX_INVITEES && (
         <Select
-          label="Add people"
+          label={t('steps.channel.addPeople')}
           labelHidden
           className="w-64"
           value=""
@@ -239,7 +249,9 @@ export function InviteeFields({
           }
           dataQa="workflow-step-invitee-add"
         >
-          <option value="">{rest.length ? 'Add people…' : 'Nobody else to add'}</option>
+          <option value="">
+            {rest.length ? t('steps.channel.addPeopleMenu') : t('steps.channel.nobodyElse')}
+          </option>
           {rest.map((option) => (
             <option key={option.key} value={option.key}>
               {option.label}
@@ -260,10 +272,11 @@ export function EmojiField({
   readOnly: boolean;
   onChange: (step: ReactStep) => void;
 }) {
+  const { t } = useTranslation('workflows');
   const anchor = useRef<HTMLSpanElement>(null);
   const [picking, setPicking] = useState(false);
   return (
-    <Field label="Emoji" hint="It reacts to the message that set it off, as you.">
+    <Field label={t('trigger.emoji')} hint={t('steps.channel.emojiHint')}>
       {(control) => (
         <span ref={anchor} className="inline-block">
           <Button
@@ -277,7 +290,7 @@ export function EmojiField({
                 <ReactionEmoji emoji={step.emoji} />
               </span>
             ) : (
-              'Pick an emoji'
+              t('trigger.pickEmoji')
             )}
           </Button>
           {picking && (

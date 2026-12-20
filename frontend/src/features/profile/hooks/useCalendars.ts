@@ -2,10 +2,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { components } from '@/api/schema';
 import { useCurrentApi } from '@/shared/hooks/useCurrentApi';
 import { useWorkspaceStore } from '@/stores/workspace';
-import { QUERY_KEYS, ErrorLabels } from '@/shared/constants';
+import { QUERY_KEYS } from '@/shared/constants';
 import { toast } from '@/shared/components/Toast';
 import { toUserMessage } from '@/lib/errors';
 import { logger } from '@/lib/logger';
+import i18n from '@/lib/i18n';
 
 export type CalendarState = components['schemas']['CalendarState'];
 type CalendarList = components['schemas']['CalendarList'];
@@ -54,7 +55,7 @@ export function useUpdateCalendar() {
     onError: (err, _vars, context) => {
       if (context?.before) queryClient.setQueryData(key, context.before);
       logger.error('useUpdateCalendar', 'update', err);
-      toast.error(toUserMessage(err, ErrorLabels.CalendarSaveFailed));
+      toast.error(toUserMessage(err, i18n.t('profile:calendar.saveFailed')));
     },
     onSuccess: (saved) => queryClient.setQueryData<CalendarList>(key, (list) => replace(list, saved)),
   });

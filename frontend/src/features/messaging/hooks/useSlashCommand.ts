@@ -1,6 +1,7 @@
 import { useCallback, useEffect } from 'react';
 import { commandResultText, parseCommand, runCommand } from '@/lib/slashCommands';
 import { toUserMessage } from '@/lib/errors';
+import i18n from '@/lib/i18n';
 import { ANSWER_WAIT_MS, answerPlace, useCommandAnswerStore } from '@/stores/commandAnswer';
 
 const SHOWN_FOR_MS = 10_000;
@@ -38,7 +39,7 @@ export function useSlashCommand(
       if (!result) {
         show(place, {
           command: command.command,
-          text: `/${command.command} is not a command here. To post it as text, put it in \`backticks\`.`,
+          text: i18n.t('messages:commandAnswer.notACommand', { command: command.command }),
           pending: false,
         });
         throw new Error(`Unknown command /${command.command}`);

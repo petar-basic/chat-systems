@@ -158,6 +158,10 @@ pub async fn create(
     let title = clean_title(&req.title)?;
     let description = clean_description(&req.description)?;
     let columns = resolve_columns(&req.columns)?;
+    let view_name = match &req.view_name {
+        Some(name) => clean_view_name(name)?,
+        None => "Table".to_string(),
+    };
     match req.channel_id {
         Some(channel_id) => {
             let access = authz::require_channel_post(state, channel_id, user_id).await?;
@@ -194,7 +198,7 @@ pub async fn create(
         .insert_view_in(
             &mut tx,
             list.id,
-            "Table",
+            &view_name,
             ViewKind::Table,
             &ViewConfig::default(),
             user_id,
@@ -725,7 +729,7 @@ fn validate(columns: &[ListColumn], values: &Map<String, Value>) -> AppResult<Ed
     Ok(edit)
 }
 
-fn item_title(columns: &[ListColumn], values: &Value) -> String {
+fn item_title(columns: &[ListColumn], values: &Value) -> Option<String> {
     columns
         .iter()
         .find(|column| column.kind == ColumnKind::Text)
@@ -733,8 +737,7 @@ fn item_title(columns: &[ListColumn], values: &Value) -> String {
         .and_then(Value::as_str)
         .map(str::trim)
         .filter(|title| !title.is_empty())
-        .unwrap_or("Untitled")
-        .to_string()
+        .map(str::to_string)
 }
 
 fn assignees(

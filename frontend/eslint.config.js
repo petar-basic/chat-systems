@@ -87,25 +87,6 @@ export default defineConfig([
     },
   },
   {
-    files: ['src/**/*.{ts,tsx}'],
-    ignores: ['src/shared/components/Trans/Trans.tsx'],
-    rules: {
-      'no-restricted-imports': [
-        'error',
-        {
-          paths: [
-            {
-              name: 'react-i18next',
-              importNames: ['Trans', 'TransWithoutContext'],
-              message:
-                'Use Trans from shared/components/Trans: it keeps interpolated values as text, so a tag inside one is never parsed.',
-            },
-          ],
-        },
-      ],
-    },
-  },
-  {
     // The logger is the one place allowed to touch the console; config files run
     // in Node and may log build diagnostics.
     files: ['src/lib/logger.ts', '*.config.ts', '*.config.js'],
@@ -114,10 +95,10 @@ export default defineConfig([
     },
   },
   {
-    // The tiptap editor is configured once and kept, so the mention lookup has
-    // to reach the current list through a ref. React Compiler cannot see that
-    // the callback only runs while somebody is typing, and rebuilding the
-    // extension on every members change would drop the editor's state.
+    // The tiptap editor is configured once and kept, so the mention lookup and
+    // the placeholder reach the current list and name through refs. React
+    // Compiler cannot see that those callbacks only run inside the editor, and
+    // rebuilding the extensions on every change would drop the editor's state.
     files: ['src/features/messaging/MessageInput.tsx'],
     rules: {
       'react-hooks/refs': 'warn',

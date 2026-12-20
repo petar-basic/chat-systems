@@ -7,12 +7,14 @@ import enChannel from '@/locales/en/channel.json';
 import enCommon from '@/locales/en/common.json';
 import enMessages from '@/locales/en/messages.json';
 import enHuddle from '@/locales/en/huddle.json';
+import enLists from '@/locales/en/lists.json';
 import enNotifications from '@/locales/en/notifications.json';
 import enPolls from '@/locales/en/polls.json';
 import enProfile from '@/locales/en/profile.json';
 import enSearch from '@/locales/en/search.json';
 import enSidebar from '@/locales/en/sidebar.json';
 import enThreads from '@/locales/en/threads.json';
+import enWorkflows from '@/locales/en/workflows.json';
 import enWorkspace from '@/locales/en/workspace.json';
 import jaAdmin from '@/locales/ja/admin.json';
 import jaAuth from '@/locales/ja/auth.json';
@@ -20,12 +22,14 @@ import jaChannel from '@/locales/ja/channel.json';
 import jaCommon from '@/locales/ja/common.json';
 import jaMessages from '@/locales/ja/messages.json';
 import jaHuddle from '@/locales/ja/huddle.json';
+import jaLists from '@/locales/ja/lists.json';
 import jaNotifications from '@/locales/ja/notifications.json';
 import jaPolls from '@/locales/ja/polls.json';
 import jaProfile from '@/locales/ja/profile.json';
 import jaSearch from '@/locales/ja/search.json';
 import jaSidebar from '@/locales/ja/sidebar.json';
 import jaThreads from '@/locales/ja/threads.json';
+import jaWorkflows from '@/locales/ja/workflows.json';
 import jaWorkspace from '@/locales/ja/workspace.json';
 
 const STORAGE_KEY = 'chat_language';
@@ -45,6 +49,7 @@ export const resources = {
     channel: enChannel,
     common: enCommon,
     huddle: enHuddle,
+    lists: enLists,
     messages: enMessages,
     notifications: enNotifications,
     polls: enPolls,
@@ -52,6 +57,7 @@ export const resources = {
     search: enSearch,
     sidebar: enSidebar,
     threads: enThreads,
+    workflows: enWorkflows,
     workspace: enWorkspace,
   },
   ja: {
@@ -60,6 +66,7 @@ export const resources = {
     channel: jaChannel,
     common: jaCommon,
     huddle: jaHuddle,
+    lists: jaLists,
     messages: jaMessages,
     notifications: jaNotifications,
     polls: jaPolls,
@@ -67,29 +74,10 @@ export const resources = {
     search: jaSearch,
     sidebar: jaSidebar,
     threads: jaThreads,
+    workflows: jaWorkflows,
     workspace: jaWorkspace,
   },
 } as const;
-
-const ESCAPED: Record<string, string> = {
-  '&': '&amp;',
-  '<': '&lt;',
-  '>': '&gt;',
-  '"': '&quot;',
-  "'": '&#39;',
-  '/': '&#x2F;',
-  '{': '&#123;',
-  '}': '&#125;',
-};
-const UNESCAPED = Object.fromEntries(Object.entries(ESCAPED).map(([char, entity]) => [entity, char]));
-
-export function escapeText(value: unknown): string {
-  return String(value).replace(/[&<>"'/{}]/g, (char) => ESCAPED[char]);
-}
-
-export function unescapeText(text: string): string {
-  return text.replace(/&(?:amp|lt|gt|quot|#39|#x2F|#123|#125);/g, (entity) => UNESCAPED[entity]);
-}
 
 export function isLanguage(value: unknown): value is Language {
   return LANGUAGES.some((language) => language === value);
@@ -137,6 +125,7 @@ export const i18nOptions = {
     'channel',
     'common',
     'huddle',
+    'lists',
     'messages',
     'notifications',
     'polls',
@@ -144,11 +133,11 @@ export const i18nOptions = {
     'search',
     'sidebar',
     'threads',
+    'workflows',
     'workspace',
   ],
   initAsync: false,
   interpolation: { escapeValue: false },
-  react: { unescape: unescapeText },
 } satisfies InitOptions;
 
 void i18n

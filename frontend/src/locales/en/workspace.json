@@ -67,6 +67,14 @@
     "endingSoon": "Only guests whose access ends in the next 30 days",
     "noneEnding": "No guest's access ends in the next 30 days."
   },
+  "leave": {
+    "title": "Leave {{name}}?",
+    "body": "You leave every channel and stop getting its messages. To come back, somebody has to invite you again.",
+    "bodyOwner": "You leave every channel and stop getting its messages. To come back, somebody has to invite you again. The other owners keep running {{name}}.",
+    "onlyOwner": "You're the only owner of {{name}}. Make someone else an owner in Members first, then you can leave.",
+    "confirm": "Leave workspace",
+    "failed": "Could not leave the workspace. Try again."
+  },
   "inviteRequest": {
     "explain": "Only admins invite people to this workspace. Send them a request and they decide.",
     "emails": "Email addresses",
@@ -101,6 +109,19 @@
     "declineDescription": "They hear of it in Activity, with your note if you write one.",
     "note": "Note to {{name}}",
     "declined": "Request declined"
+  },
+  "page": {
+    "conversation": "Conversation",
+    "deleted": {
+      "notice": "This workspace has been soft-deleted and is not visible to regular members.",
+      "restore": "Restore workspace",
+      "restoring": "Restoring…"
+    },
+    "readOnly": "Only admins can post in this channel.",
+    "noChannels": {
+      "title": "No channels yet",
+      "hint": "Create one to start the conversation."
+    }
   },
   "profileFields": {
     "explain": "Fields every profile in this workspace has, such as a department, a manager or an office. Each person fills in their own; admins fill in the ones marked admins only.",
@@ -249,7 +270,8 @@
       "softHint": "Hides the workspace from members. Its admins and instance admins still see it, and its owner or an instance admin can restore it.",
       "hard": "Delete permanently",
       "hardHint": "Permanently deletes everything: channels, messages, members. This cannot be undone.",
-      "deleteFailed": "Failed to delete workspace"
+      "deleteFailed": "Failed to delete workspace",
+      "restoreFailed": "Couldn't restore the workspace"
     },
     "members": {
       "invitePeople": "Invite people",
@@ -750,6 +772,15 @@
         "save": "Save steps",
         "saved": "Saved",
         "failed": "The steps could not be saved"
+      },
+      "saveFailed": "Couldn't save the app",
+      "connectFailed": "Couldn't start connecting the app",
+      "callback": {
+        "cancelled": "You cancelled the connection.",
+        "noCode": "The app did not send us back a code.",
+        "failed": "Couldn't connect the app.",
+        "back": "Back to the workspace",
+        "connecting": "Connecting…"
       }
     },
     "integrations": {

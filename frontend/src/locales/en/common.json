@@ -15,6 +15,14 @@
     "title": "Something went wrong",
     "reload": "Reload"
   },
+  "installApp": {
+    "title": "Install Chat Systems",
+    "window": " — its own window, and notifications when it is closed",
+    "ios": " — tap <share/> then “Add to Home Screen”",
+    "share": "Share",
+    "install": "Install",
+    "dismiss": "Dismiss install prompt"
+  },
   "dropToUpload": "Drop to upload",
   "actions": "Actions",
   "cancel": "Cancel",
@@ -60,5 +68,17 @@
     "pending": "pending",
     "active": "active",
     "suspended": "suspended"
+  },
+  "genericError": "Something went wrong. Please try again.",
+  "passkey": {
+    "thisDevice": "This device",
+    "noRequest": "The server sent no passkey request",
+    "notCreated": "No passkey was created",
+    "notChosen": "No passkey was chosen"
+  },
+  "upload": {
+    "connectionDropped": "The connection dropped",
+    "noAnswer": "The server did not answer",
+    "failed": "Upload failed"
   }
 }

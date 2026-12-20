@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { useState } from 'react';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -6,6 +6,17 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { useWorkspaceStore, type Workspace } from '@/stores/workspace';
 import { placeIn, rememberPlace } from '../lastPlace';
 import { useWorkspaceRouting } from './useWorkspaceRouting';
+import i18n from '@/lib/i18n';
+
+const { toastError, gone } = vi.hoisted(() => ({ toastError: vi.fn(), gone: { value: false } }));
+vi.mock('@/shared/components/Toast', () => ({ toast: { error: toastError } }));
+vi.mock('@/features/messaging', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/features/messaging')>()),
+  useMessageLocation: (messageId: string | undefined) => ({
+    data: undefined,
+    isError: gone.value && !!messageId,
+  }),
+}));
 
 const workspace = { id: 'w1', name: 'Northwind', deleted_at: null } as unknown as Workspace;
 
@@ -44,6 +55,7 @@ function renderAt(path: string, probe: React.ReactElement) {
           <Route path="/app" element={probe} />
           <Route path="/app/:workspaceId" element={probe} />
           <Route path="/app/:workspaceId/:channelId" element={probe} />
+          <Route path="/app/:workspaceId/:channelId/:messageId" element={probe} />
           <Route path="/app/:workspaceId/c/:conversationId" element={probe} />
         </Routes>
       </MemoryRouter>
@@ -101,5 +113,35 @@ describe('a conversation url', () => {
     await act(async () => {});
 
     expect(screen.getByTestId('path')).toHaveTextContent('/app/w1/c/new');
+  });
+});
+
+describe('a message url', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    toastError.mockReset();
+    gone.value = true;
+    useWorkspaceStore.setState({ currentWorkspace: workspace, currentConversationId: null });
+  });
+
+  afterEach(async () => {
+    gone.value = false;
+    await i18n.changeLanguage('en');
+  });
+
+  it('says the message is gone and opens its channel instead', async () => {
+    renderAt('/app/w1/c1/m-gone', <Probe workspaces={[workspace]} />);
+
+    await waitFor(() => expect(screen.getByTestId('path')).toHaveTextContent(/^\/app\/w1\/c1$/));
+    expect(toastError).toHaveBeenCalledWith('That message was deleted or you can no longer see it');
+  });
+
+  it('says so in Japanese', async () => {
+    await i18n.changeLanguage('ja');
+    renderAt('/app/w1/c1/m-gone', <Probe workspaces={[workspace]} />);
+
+    await waitFor(() =>
+      expect(toastError).toHaveBeenCalledWith('このメッセージは削除されたか、閲覧できなくなりました'),
+    );
   });
 });
