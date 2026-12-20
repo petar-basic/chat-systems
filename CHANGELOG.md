@@ -17,7 +17,7 @@ instead of building from source (see [Upgrade](docs/RUNBOOK.md#upgrade)).
 
 ## [Unreleased]
 
-### Upgrading from 4.8.1
+### Upgrading from 4.8.2
 
 - Every API route moves from `/api` to `/api/v1`, and the realtime socket from `/ws` to
   `/ws/v1`. Nothing answers at the old paths, and nothing redirects. Restart `api`,
@@ -47,6 +47,50 @@ instead of building from source (see [Upgrade](docs/RUNBOOK.md#upgrade)).
   client sends its version in `X-Client-Version`. A server that no longer serves that
   version answers `426`, and the app says the server needs a newer app. A server with no
   `/api/v1` gets a banner saying it is too old for this app (CS-141).
+
+## [4.8.2] — 2026-12-20
+
+### Upgrading from 4.8.1
+
+- Set `VERSION=4.8.2`, pull the app images and restart `api`, `realtime`, `worker` and
+  `frontend` together. There are no migrations, and Postgres stays as it is.
+- The desktop app updates itself.
+- 4.8.2 is cut from 4.8.1 on the `release/4.8` branch. It carries everything merged since
+  4.8.1 except `/api/v1` (CS-141), which waits for 5.0.0, so no route, webhook or SSO
+  redirect changes.
+
+### Added
+
+- All of the web app's own text is in Japanese now, from cyberlib. This release brings the
+  install banner, the other servers switch, leaving a workspace, the quick switcher, the
+  notifications panel, All unreads, Later and reminders, the keyboard shortcuts dialog,
+  completing registration from an invite, Lists and list templates, Workflows (the panel, every
+  step editor, forms, the run history and the templates), the calendar preferences, the pages
+  shown while signing in with SSO or a passkey, the add-server panel, the app connect page, the
+  emoji picker, and the remaining notices and error messages (#453 – #509).
+- What the server sends is in Japanese too, for people whose language is Japanese: push
+  notifications, and what a calendar sets and sends, namely the meeting status, the reminder
+  before an event and the morning schedule (#494, #495).
+- An untitled list item, and a new list's first view, are named in the reader's language
+  (#498, #502).
+
+### Changed
+
+- Dependencies are updated, including jsonwebtoken 12, sqlx 0.9.1, eslint 10.16, vite 8.4
+  and vitest 5.1. `<Trans>` from react-i18next replaces the app's own wrapper (#487).
+
+### Fixed
+
+- A DM opened before the workspace's members had loaded (after a reload, or from a link)
+  kept saying *Message Unknown user* in the composer after the header showed the name (#468).
+- In the workflow editor, *Chosen days* under *Repeats* jumped back to *Every day* or
+  *Weekdays*, and the day checkboxes never showed (#482, #484).
+- Pausing notifications or marking them read said *We couldn't find that.* when it failed.
+  It now says what did not work (#477).
+- Advisories in `cross-spawn`, `serde_json` and `libsqlite3-sys` are fixed, and the audit has
+  no exceptions left (#483, #487, #500).
+- Advisories in `lettre` (SMTP and header injection), `cookie`, `url` and `p521` are fixed:
+  lettre 0.11.26, cookie 0.18.4, url 2.5.9, p521 0.14.1.
 
 ## [4.8.1] — 2026-11-23
 
@@ -79,9 +123,6 @@ instead of building from source (see [Upgrade](docs/RUNBOOK.md#upgrade)).
   `(`, a `,` or a `:`, as in `Chat Systems (Test)`. Any name works now. An `SMTP_FROM_ADDRESS`
   that is not an email address stops the `api` and the `worker` at start, instead of every
   email failing later (#444).
-- Security advisories in `lettre` (SMTP and email header injection), `cookie`, `url` and
-  `p521` are fixed by moving to `lettre` 0.11.26, `cookie` 0.18.4, `url` 2.5.9 and `p521`
-  0.14.1.
 
 ## [4.8.0] — 2026-11-20
 

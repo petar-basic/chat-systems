@@ -354,10 +354,16 @@ store, say — is a minor release with an upgrade note at the top of its CHANGEL
 2. Tag the merge commit on `main` and push the tag:
    `git tag -a vX.Y.Z -m "Chat Systems X.Y.Z" && git push origin vX.Y.Z`.
 
+A patch release that must leave out something already on `main` is cut from the last tag
+instead. Create `release/X.Y` from the last `vX.Y.*` tag (or reuse it), cherry-pick the
+merges it takes onto `chore/release-X.Y.Z`, open the PR into `release/X.Y`, and tag its merge
+commit there. Afterwards a PR into `main` moves the same CHANGELOG section there, so `main`
+keeps every release's notes.
+
 [`.github/workflows/release.yml`](../.github/workflows/release.yml) then refuses a tag
-that is not on `main` or has no dated CHANGELOG section, builds both images from the
-tagged commit, pushes them to GHCR as `X.Y.Z`, `X.Y` and `latest`, and creates the GitHub
-release with that CHANGELOG section as its notes.
+that is not on `main` or a `release/*` branch, or has no dated CHANGELOG section, builds both
+images from the tagged commit, pushes them to GHCR as `X.Y.Z`, `X.Y` and `latest`, and creates
+the GitHub release with that CHANGELOG section as its notes.
 
 When it succeeds, [`desktop-release.yml`](../.github/workflows/desktop-release.yml) builds the
 desktop app at version `X.Y.Z` (universal macOS and the Windows installer) and attaches it to
