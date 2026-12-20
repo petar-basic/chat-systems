@@ -58,6 +58,8 @@ instead of building from source (see [Upgrade](docs/RUNBOOK.md#upgrade)).
   It now says what did not work (#477).
 - Advisories in `cross-spawn`, `serde_json` and `libsqlite3-sys` are fixed, and the audit has
   no exceptions left (#483, #487, #500).
+- Advisories in `lettre` (SMTP and header injection), `cookie`, `url` and `p521` are fixed:
+  lettre 0.11.26, cookie 0.18.4, url 2.5.9, p521 0.14.1.
 
 ## [4.8.1] — 2026-11-23
 
