@@ -74,6 +74,7 @@ instead of building from source (see [Upgrade](docs/RUNBOOK.md#upgrade)).
 ### Fixed
 
 - Desktop notifications from the browser show the app's icon.
+- The spinner shown while a workspace loads is in the middle of the page.
 
 ## [4.8.2] — 2026-12-20
 
