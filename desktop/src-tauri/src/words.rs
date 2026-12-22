@@ -3,7 +3,10 @@ use std::sync::LazyLock;
 use serde::Serialize;
 use serde_json::Value;
 
-const TABLES: &[(&str, &str)] = &[("en", include_str!("../../locales/en.json"))];
+const TABLES: &[(&str, &str)] = &[
+    ("en", include_str!("../../locales/en.json")),
+    ("ja", include_str!("../../locales/ja.json")),
+];
 
 static WORDS: LazyLock<Words> =
     LazyLock::new(|| Words::for_locales(TABLES, sys_locale::get_locales()));
@@ -156,5 +159,59 @@ mod tests {
         let words = Words::for_locales(super::TABLES, ["en".to_string()]);
         assert!(words.en.is_object());
         assert_eq!(words.get("remove.confirm", &[]), "Remove");
+    }
+
+    fn flatten(prefix: &str, node: &Value, out: &mut Vec<(String, String)>) {
+        match node {
+            Value::Object(map) => map
+                .iter()
+                .for_each(|(key, child)| flatten(&format!("{prefix}.{key}"), child, out)),
+            Value::String(text) => out.push((prefix[1..].to_owned(), text.clone())),
+            other => panic!("{prefix} is not text: {other}"),
+        }
+    }
+
+    fn blanks(text: &str) -> Vec<&str> {
+        let mut names: Vec<&str> = text
+            .split("{{")
+            .skip(1)
+            .filter_map(|rest| rest.split_once("}}").map(|(name, _)| name))
+            .collect();
+        names.sort_unstable();
+        names
+    }
+
+    #[test]
+    fn every_shipped_translation_matches_an_english_word_and_its_blanks() {
+        let table = |json: &str| {
+            let mut words = Vec::new();
+            flatten("", &serde_json::from_str(json).unwrap(), &mut words);
+            words
+        };
+        let english: std::collections::HashMap<_, _> =
+            table(super::TABLES[0].1).into_iter().collect();
+        for (lang, json) in &super::TABLES[1..] {
+            for (key, text) in table(json) {
+                let source = english
+                    .get(&key)
+                    .unwrap_or_else(|| panic!("{lang}: {key} is not in en.json"));
+                assert!(!text.trim().is_empty(), "{lang}: {key} is empty");
+                assert_eq!(blanks(&text), blanks(source), "{lang}: {key}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_japanese_system_reads_japanese() {
+        let words = Words::for_locales(super::TABLES, ["ja-JP".to_string()]);
+        assert_eq!(words.lang, "ja");
+        assert_eq!(words.get("menu.addServer", &[]), "サーバーを追加…");
+        assert_eq!(words.count("rail.unread", 1, &[]), "未読 1件");
+        assert_eq!(words.count("rail.unread", 3, &[]), "未読 3件");
+        let name = r#"<img src=x onerror="alert(1)"> {{count}}"#;
+        assert_eq!(
+            words.get("remove.title", &[("name", name)]),
+            format!("{name} を外しますか?")
+        );
     }
 }
