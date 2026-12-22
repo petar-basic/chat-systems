@@ -19,6 +19,7 @@ import { useEmptyRailWhenSignedOut, useReportOtherServers } from '@/lib/desktopR
 import NewVersionBanner from '@/features/instance/NewVersionBanner';
 import ServerSupportBanner from '@/features/instance/ServerSupportBanner';
 import { AppLinks } from '@/features/instance/AppLinks';
+import { PhonePush } from '@/features/instance/PhonePush';
 
 const Router = BrowserRouter;
 
@@ -112,6 +113,7 @@ function AppContent() {
       <NotificationStream />
       <HuddleController />
       <AppLinks />
+      <PhonePush />
       <Suspense fallback={<SplashScreen />}>
         <Routes>
           <Route path="/add-instance" element={<AddInstancePage />} />

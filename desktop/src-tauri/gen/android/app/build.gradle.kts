@@ -14,6 +14,16 @@ val tauriProperties = Properties().apply {
     }
 }
 
+val firebaseProperties = Properties().apply {
+    val propFile = rootProject.file("firebase.properties")
+    if (propFile.exists()) {
+        propFile.inputStream().use { load(it) }
+    }
+}
+
+fun firebase(name: String, env: String): String? =
+    firebaseProperties.getProperty(name) ?: System.getenv(env)?.takeIf { it.isNotBlank() }
+
 android {
     compileSdk = 37
     namespace = "com.chatsystems.mobile"
@@ -24,6 +34,10 @@ android {
         targetSdk = 37
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
+        firebase("appId", "FIREBASE_APP_ID")?.let { resValue("string", "google_app_id", it) }
+        firebase("apiKey", "FIREBASE_API_KEY")?.let { resValue("string", "google_api_key", it) }
+        firebase("projectId", "FIREBASE_PROJECT_ID")?.let { resValue("string", "project_id", it) }
+        firebase("senderId", "FIREBASE_SENDER_ID")?.let { resValue("string", "gcm_defaultSenderId", it) }
     }
     buildTypes {
         getByName("debug") {

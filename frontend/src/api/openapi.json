@@ -5683,6 +5683,62 @@
         }
       }
     },
+    "/push/devices": {
+      "post": {
+        "tags": [
+          "push"
+        ],
+        "operationId": "register_device",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterDeviceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceRegistered"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "push"
+        ],
+        "operationId": "unregister_device",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnregisterDeviceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/push/key": {
       "get": {
         "tags": [
@@ -12427,6 +12483,7 @@
           "recovery_codes",
           "keywords",
           "push_subscriptions",
+          "push_devices",
           "sidebar_sections",
           "profile_fields",
           "drafts",
@@ -12466,6 +12523,11 @@
             "minimum": 0
           },
           "profile_fields": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "push_devices": {
             "type": "integer",
             "format": "int64",
             "minimum": 0
@@ -19687,6 +19749,29 @@
           }
         }
       },
+      "DevicePlatform": {
+        "type": "string",
+        "enum": [
+          "ios",
+          "android"
+        ]
+      },
+      "DeviceRegistered": {
+        "type": "object",
+        "required": [
+          "id",
+          "relay"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "relay": {
+            "type": "boolean"
+          }
+        }
+      },
       "DirectoryChannel": {
         "type": "object",
         "required": [
@@ -23668,7 +23753,8 @@
         "type": "object",
         "required": [
           "public_key",
-          "enabled"
+          "enabled",
+          "relay"
         ],
         "properties": {
           "enabled": {
@@ -23676,6 +23762,9 @@
           },
           "public_key": {
             "type": "string"
+          },
+          "relay": {
+            "type": "boolean"
           }
         }
       },
@@ -23908,6 +23997,35 @@
           },
           "token": {
             "type": "string"
+          }
+        }
+      },
+      "RegisterDeviceRequest": {
+        "type": "object",
+        "required": [
+          "platform",
+          "token",
+          "key_id",
+          "keys"
+        ],
+        "properties": {
+          "key_id": {
+            "type": "string"
+          },
+          "keys": {
+            "$ref": "#/components/schemas/SubscriptionKeys"
+          },
+          "platform": {
+            "$ref": "#/components/schemas/DevicePlatform"
+          },
+          "token": {
+            "type": "string"
+          },
+          "voip_token": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -26390,6 +26508,17 @@
               "null"
             ],
             "format": "int64"
+          }
+        }
+      },
+      "UnregisterDeviceRequest": {
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "properties": {
+          "token": {
+            "type": "string"
           }
         }
       },

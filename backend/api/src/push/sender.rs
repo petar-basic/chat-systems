@@ -1,10 +1,12 @@
 use serde::Serialize;
+use shared_common::push_relay::{Platform, PushKind, RelayPush};
 use uuid::Uuid;
 use web_push::{
     ContentEncoding, SubscriptionInfo, SubscriptionKeys, VapidSignatureBuilder,
     WebPushMessageBuilder,
 };
 
+use super::relay::{platform_of, seal, Delivery, PhonePush, RelayTarget};
 use super::repo::PushRepo;
 
 /// Long enough that a phone which was asleep still gets the mention, short
@@ -54,14 +56,16 @@ impl PushPayload {
 pub struct PushSender {
     repo: PushRepo,
     keys: VapidKeys,
+    relay: RelayTarget,
     http: reqwest::Client,
 }
 
 impl PushSender {
-    pub fn new(repo: PushRepo, keys: VapidKeys) -> Self {
+    pub fn new(repo: PushRepo, keys: VapidKeys, relay: RelayTarget) -> Self {
         Self {
             repo,
             keys,
+            relay,
             http: reqwest::Client::new(),
         }
     }
@@ -70,10 +74,88 @@ impl PushSender {
         self.keys.configured()
     }
 
+    pub fn relay_configured(&self) -> bool {
+        self.relay.configured()
+    }
+
+    pub async fn send_to_user(&self, user_id: Uuid, payload: &PushPayload) {
+        self.send_to_browsers(user_id, payload).await;
+        self.send_to_phones(user_id, PushKind::Message, &PhonePush::message(payload))
+            .await;
+    }
+
+    pub async fn ring_user(&self, user_id: Uuid, ring: &PhonePush) {
+        self.send_to_phones(user_id, PushKind::Ring, ring).await;
+    }
+
+    async fn send_to_phones(&self, user_id: Uuid, kind: PushKind, push: &PhonePush) {
+        if !self.relay.configured() {
+            return;
+        }
+        let devices = match self.repo.list_devices_for_user(user_id).await {
+            Ok(devices) => devices,
+            Err(e) => {
+                tracing::warn!("push: could not read devices for {}: {}", user_id, e);
+                return;
+            }
+        };
+        if devices.is_empty() {
+            return;
+        }
+        let plaintext = match serde_json::to_vec(push) {
+            Ok(plaintext) => plaintext,
+            Err(e) => {
+                tracing::warn!("push: could not serialize a phone push: {}", e);
+                return;
+            }
+        };
+        for device in devices {
+            let Some(platform) = platform_of(&device.platform) else {
+                continue;
+            };
+            let token = match (kind, platform) {
+                (PushKind::Ring, Platform::Apns) => match &device.voip_token {
+                    Some(token) => token.clone(),
+                    None => continue,
+                },
+                _ => device.token.clone(),
+            };
+            let payload = match seal(&device.p256dh, &device.auth, &plaintext) {
+                Ok(payload) => payload,
+                Err(e) => {
+                    tracing::warn!("push: could not seal for device {}: {}", device.id, e);
+                    continue;
+                }
+            };
+            let relay_push = RelayPush {
+                platform,
+                token,
+                kind,
+                key_id: device.key_id.clone(),
+                payload,
+            };
+            match self.relay.deliver(&self.http, &relay_push).await {
+                Delivery::Sent => {
+                    self.repo.touch_device(device.id).await;
+                    metrics::counter!("phone_push_sent_total").increment(1);
+                }
+                Delivery::Gone => {
+                    tracing::info!("push: pruning a phone the relay reported gone");
+                    let _ = self.repo.delete_device_by_id(device.id).await;
+                    metrics::counter!("phone_push_devices_pruned_total").increment(1);
+                }
+                Delivery::Failed(e) => {
+                    tracing::warn!("push: phone push not delivered: {}", e);
+                    metrics::counter!("phone_push_failed_total").increment(1);
+                }
+            }
+        }
+    }
+
     /// One request per live subscription. Failures are per subscription: a
     /// browser whose push service is down must not stop the person's other
     /// devices from being notified.
-    pub async fn send_to_user(&self, user_id: Uuid, payload: &PushPayload) {
+    async fn send_to_browsers(&self, user_id: Uuid, payload: &PushPayload) {
         if !self.is_configured() {
             return;
         }

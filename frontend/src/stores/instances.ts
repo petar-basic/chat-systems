@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { instanceManager, type InstanceClients } from '../lib/instances';
 import { otherServersAllowed } from '../lib/instanceInfo';
 import { forgetSession, keepSession, loadSession } from '../lib/sessionVault';
+import { leavePhonePush } from '../lib/phonePush';
 import i18n from '../lib/i18n';
 import { requestPasskey, wasCancelled } from '../lib/webauthn';
 import { signInInBrowser, type BrowserSignIn } from '../lib/browserSignIn';
@@ -371,7 +372,8 @@ export const useInstanceStore = create<InstancesState>((set, get) => ({
 
   removeInstance: (url) => {
     const normalized = instanceManager.normalize(url);
-    void instanceManager.get(normalized).api.signOut();
+    const { api } = instanceManager.get(normalized);
+    void leavePhonePush(normalized, api).then(() => api.signOut());
     instanceManager.remove(normalized);
     void forgetSession(normalized);
     const instances = get().instances.filter((i) => i.url !== normalized);

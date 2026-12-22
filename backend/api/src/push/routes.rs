@@ -17,12 +17,14 @@ pub fn router() -> OpenApiRouter<Arc<AppState>> {
         .routes(routes!(public_key))
         .routes(routes!(subscribe, unsubscribe))
         .routes(routes!(list))
+        .routes(routes!(register_device, unregister_device))
 }
 
 #[derive(Debug, serde::Serialize, utoipa::ToSchema)]
 pub struct PushKey {
     pub public_key: String,
     pub enabled: bool,
+    pub relay: bool,
 }
 
 #[derive(Debug, serde::Serialize, utoipa::ToSchema)]
@@ -50,6 +52,7 @@ async fn public_key(
     Ok(Json(PushKey {
         public_key: state.config.vapid_public_key.clone(),
         enabled: state.push_sender.is_configured(),
+        relay: state.push_sender.relay_configured(),
     }))
 }
 
@@ -128,4 +131,93 @@ async fn list(
         })
         .collect();
     Ok(Json(DataList { data }))
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum DevicePlatform {
+    Ios,
+    Android,
+}
+
+impl DevicePlatform {
+    fn as_str(self) -> &'static str {
+        match self {
+            DevicePlatform::Ios => "ios",
+            DevicePlatform::Android => "android",
+        }
+    }
+}
+
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
+pub struct RegisterDeviceRequest {
+    pub platform: DevicePlatform,
+    pub token: String,
+    pub voip_token: Option<String>,
+    pub key_id: String,
+    pub keys: SubscriptionKeys,
+}
+
+#[derive(Debug, serde::Serialize, utoipa::ToSchema)]
+pub struct DeviceRegistered {
+    pub id: uuid::Uuid,
+    pub relay: bool,
+}
+
+#[utoipa::path(post, path = "/push/devices", tag = "push", request_body = RegisterDeviceRequest, responses((status = 200, body = DeviceRegistered)))]
+async fn register_device(
+    State(state): State<Arc<AppState>>,
+    auth: AuthUser,
+    Json(req): Json<RegisterDeviceRequest>,
+) -> AppResult<Json<DeviceRegistered>> {
+    let opaque = |value: &str, most| shared_common::push_relay::is_opaque(value, most);
+    if !opaque(&req.token, 4096)
+        || !opaque(&req.key_id, 64)
+        || req.voip_token.as_deref().is_some_and(|t| !opaque(t, 4096))
+    {
+        return Err(AppError::Validation(
+            "A device needs a push token and a key id".into(),
+        ));
+    }
+    if !crate::push::relay::usable_keys(&req.keys.p256dh, &req.keys.auth) {
+        return Err(AppError::Validation(
+            "A device key is a P-256 public key and a 16-byte secret".into(),
+        ));
+    }
+    let device = state
+        .push_repo
+        .upsert_device(
+            auth.user_id,
+            &crate::push::repo::NewDevice {
+                platform: req.platform.as_str(),
+                token: &req.token,
+                voip_token: req.voip_token.as_deref(),
+                key_id: &req.key_id,
+                p256dh: &req.keys.p256dh,
+                auth: &req.keys.auth,
+            },
+        )
+        .await?;
+    Ok(Json(DeviceRegistered {
+        id: device.id,
+        relay: state.push_sender.relay_configured(),
+    }))
+}
+
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
+pub struct UnregisterDeviceRequest {
+    pub token: String,
+}
+
+#[utoipa::path(delete, path = "/push/devices", tag = "push", request_body = UnregisterDeviceRequest, responses((status = 200, body = StatusResponse)))]
+async fn unregister_device(
+    State(state): State<Arc<AppState>>,
+    auth: AuthUser,
+    Json(req): Json<UnregisterDeviceRequest>,
+) -> AppResult<Json<StatusResponse>> {
+    state
+        .push_repo
+        .delete_device(auth.user_id, &req.token)
+        .await?;
+    Ok(Json(StatusResponse::new("unregistered")))
 }

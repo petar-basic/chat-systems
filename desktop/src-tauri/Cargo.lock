@@ -547,6 +547,7 @@ dependencies = [
  "tauri-plugin-huddle",
  "tauri-plugin-notification",
  "tauri-plugin-opener",
+ "tauri-plugin-push",
  "tauri-plugin-single-instance",
  "tauri-plugin-updater",
  "tauri-plugin-window-state",
@@ -4394,6 +4395,14 @@ dependencies = [
  "url",
  "windows",
  "zbus",
+]
+
+[[package]]
+name = "tauri-plugin-push"
+version = "0.1.0"
+dependencies = [
+ "tauri",
+ "tauri-plugin",
 ]
 
 [[package]]

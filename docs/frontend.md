@@ -856,6 +856,20 @@ while the app is open*. A page counts as away when it is hidden as well as when 
 focus, since a phone app in the background keeps its focus. Both open from the *You* menu; the
 sidebar avatar opens *Edit profile*.
 
+With the app closed a phone hears through the push relay. `PhonePush` (mounted in `App`, a
+no-op outside the phone apps) registers every signed-in server with `lib/phonePush`: once
+notifications are allowed (at start, when the app comes back to the front, and right after the
+first grant through `whenNotificationsAllowed`) it asks the `push` plugin for the phone's
+token and this server's key and posts them to `POST /push/devices`; a server without a relay
+answers `relay: false` and the phone is never pushed. While the app is in the background and
+its server pushes to it (`pushedInstead`), `NotificationStream` shows nothing and plays
+nothing: the push is the notification, so one message never makes two banners. Removing a server signs the phone out of
+its push first (`leavePhonePush`, which forgets the key and calls `DELETE /push/devices`). A
+tap on a push, or *Answer* on a ring, reaches the page through the plugin's pending `opened`,
+taken at start and on its `opened` event, so a tap that launched the closed app is not lost:
+it switches to that server and opens the push's `path`, and for a ring it joins the huddle
+directly, with no ringing dialog.
+
 The account's preferences live on the server (`usePreferences`, `useUpdatePreferences`).
 `usePreferencesSync`, called by `WorkspacePage`, copies them where they are read:
 light, dark or system into the theme store, and the rest into `stores/display`, which every

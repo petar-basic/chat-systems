@@ -55,9 +55,12 @@
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER).chat-systems</string>
 		</dict>
 	</array>
+	<key>PushKeychainGroup</key>
+	<string>$(AppIdentifierPrefix)com.chatsystems.mobile.push</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
+		<string>voip</string>
 	</array>
 </dict>
 </plist>

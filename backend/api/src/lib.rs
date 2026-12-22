@@ -181,6 +181,10 @@ pub async fn build_state(pool: PgPool, config: AppConfig) -> anyhow::Result<Arc<
             private_key: config.vapid_private_key.clone(),
             subject: config.vapid_subject.clone(),
         },
+        crate::push::relay::RelayTarget {
+            url: config.push_relay_url.clone(),
+            key: config.push_relay_key.clone(),
+        },
     );
     let huddle_repo = HuddleRepo::new(pool.clone());
 

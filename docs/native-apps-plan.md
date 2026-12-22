@@ -132,5 +132,8 @@ mobile needs that desktop does not:
 - **Code signing.** Who holds the Apple Developer account (99 $ a year, also needed for
   iOS), the Windows certificate (Azure Trusted Signing, around 10 $ a month) and the Play
   upload key, and when. Nothing in Wave 29 waits on it; the phone release builds (CS-146) do.
-- **The push relay** (CS-145). Whether the project runs one. Without it, mobile stays the PWA on
-  iOS and an Android build that receives push through the instance itself.
+- **The push relay** (CS-145). Decided 2026-11-30: the project runs its own relay,
+  `chat-push-relay`, a Rust service in this repository (not gorush), and an instance points at
+  it with a key. It was built and checked against stand-ins for APNs and FCM. Still open: the
+  Firebase project, which the maintainer creates and hands over, and the APNs key, which needs
+  the paid Apple account (with CS-146). Until then a server with a relay pushes nothing real.
