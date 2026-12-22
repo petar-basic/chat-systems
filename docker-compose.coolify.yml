@@ -162,6 +162,9 @@ services:
       SMTP_FROM_ADDRESS: ${SMTP_FROM_ADDRESS:?SMTP_FROM_ADDRESS must be set}
       SMTP_FROM_NAME: ${SMTP_FROM_NAME:-Chat Systems}
       SMTP_TLS_MODE: ${SMTP_TLS_MODE:-starttls}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:admin@localhost}
       STORAGE_BACKEND: ${STORAGE_BACKEND:-s3}
       LOCAL_STORAGE_PATH: /data/files
       S3_ENDPOINT: http://rustfs:9000
