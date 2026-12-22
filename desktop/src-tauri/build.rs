@@ -25,6 +25,7 @@ fn main() {
             "load_session",
             "save_session",
             "forget_session",
+            "ui_words",
         ]),
     ))
     .expect("tauri build script");

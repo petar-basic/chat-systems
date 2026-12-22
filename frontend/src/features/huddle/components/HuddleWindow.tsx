@@ -125,9 +125,9 @@ export function HuddleWindow({ controls }: { controls: HuddleControls }) {
       />
 
       {!localStream ? (
-        <p className="text-xs text-muted text-center">Connecting…</p>
+        <p className="text-xs text-muted text-center">{t('window.connecting')}</p>
       ) : (
-        remotes.length === 0 && <p className="text-xs text-muted text-center">Waiting for others to join…</p>
+        remotes.length === 0 && <p className="text-xs text-muted text-center">{t('window.waiting')}</p>
       )}
     </div>
   );

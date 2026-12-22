@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { useTranslation } from 'react-i18next';
-import { Trans } from '@/shared/components/Trans/Trans';
+import { Trans, useTranslation } from 'react-i18next';
 import { KeyRound, RefreshCw, Trash2 } from 'lucide-react';
 import { Spinner } from '@/shared/components/Spinner/Spinner';
 import { Button } from '@/shared/components/Button/Button';

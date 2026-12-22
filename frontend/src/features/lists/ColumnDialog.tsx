@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Plus, X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { Modal } from '@/shared/components/Modal/Modal';
 import { Button } from '@/shared/components/Button/Button';
 import { IconButton } from '@/shared/components/IconButton/IconButton';
@@ -8,8 +9,9 @@ import { Select } from '@/shared/components/Form/Select';
 import { toUserMessage } from '@/lib/errors';
 import {
   CHOICE_COLORS,
-  KIND_LABELS,
+  COLUMN_KINDS,
   hasChoices,
+  kindLabel,
   type ChoiceColor,
   type ColumnKind,
   type ListColumn,
@@ -30,7 +32,6 @@ interface ChoiceRow {
 }
 
 const NAME_MAX = 100;
-const KINDS = Object.keys(KIND_LABELS) as ColumnKind[];
 
 const rowsOf = (column: ListColumn | null): ChoiceRow[] =>
   (column?.options.choices ?? []).map((choice) => ({
@@ -41,6 +42,7 @@ const rowsOf = (column: ListColumn | null): ChoiceRow[] =>
   }));
 
 export function ColumnDialog({ column, actions, onClose }: Props) {
+  const { t } = useTranslation('lists');
   const [name, setName] = useState(column?.name ?? '');
   const [kind, setKind] = useState<ColumnKind>(column?.kind ?? 'text');
   const [rows, setRows] = useState<ChoiceRow[]>(() => rowsOf(column));
@@ -73,7 +75,7 @@ export function ColumnDialog({ column, actions, onClose }: Props) {
   const save = async () => {
     const trimmed = name.trim();
     if (!trimmed) {
-      setError('A column needs a name');
+      setError(t('column.nameRequired'));
       return;
     }
     setBusy(true);
@@ -102,7 +104,7 @@ export function ColumnDialog({ column, actions, onClose }: Props) {
       onClose();
     } catch (err) {
       setClearing(null);
-      setError(toUserMessage(err, "Couldn't save the column"));
+      setError(toUserMessage(err, t('column.saveFailed')));
     } finally {
       setBusy(false);
     }
@@ -113,15 +115,13 @@ export function ColumnDialog({ column, actions, onClose }: Props) {
     void save();
   };
 
-  const cells = clearing === 1 ? 'cell' : 'cells';
-
   return (
     <Modal
-      title={column ? 'Edit column' : 'Add column'}
+      title={column ? t('column.editTitle') : t('column.add')}
       onClose={onClose}
       onSubmit={handleSubmit}
       dataQa="list-column-dialog"
-      dismissLabel="Cancel"
+      dismissLabel={t('cancel', { ns: 'common' })}
       actions={
         <Button
           type="submit"
@@ -129,13 +129,17 @@ export function ColumnDialog({ column, actions, onClose }: Props) {
           loading={busy}
           data-qa="list-column-save"
         >
-          {clearing ? `Clear ${clearing} ${cells} and save` : column ? 'Save' : 'Add column'}
+          {clearing
+            ? t('column.clearAndSave', { count: clearing })
+            : column
+              ? t('column.save')
+              : t('column.add')}
         </Button>
       }
     >
       <div className="space-y-5">
         <TextInput
-          label="Name"
+          label={t('column.name')}
           value={name}
           onChange={(e) => change(setName)(e.target.value)}
           maxLength={NAME_MAX}
@@ -145,25 +149,25 @@ export function ColumnDialog({ column, actions, onClose }: Props) {
           data-autofocus
         />
         <Select
-          label="Kind"
+          label={t('column.kind')}
           value={kind}
           onChange={(e) => change(setKind)(e.target.value as ColumnKind)}
           dataQa="list-column-kind"
         >
-          {KINDS.map((k) => (
+          {COLUMN_KINDS.map((k) => (
             <option key={k} value={k}>
-              {KIND_LABELS[k]}
+              {kindLabel(k)}
             </option>
           ))}
         </Select>
         {hasChoices(kind) && (
           <fieldset>
-            <legend className="mb-1.5 text-sm font-medium text-fg-dim">Choices</legend>
+            <legend className="mb-1.5 text-sm font-medium text-fg-dim">{t('column.choices')}</legend>
             <ul className="space-y-2">
               {rows.map((row, index) => (
                 <li key={row.key} className="flex items-center gap-2">
                   <TextInput
-                    label={`Choice ${index + 1}`}
+                    label={t('column.choice', { n: index + 1 })}
                     labelHidden
                     compact
                     value={row.label}
@@ -177,7 +181,7 @@ export function ColumnDialog({ column, actions, onClose }: Props) {
                     className="flex-1"
                   />
                   <Select
-                    label={`Choice ${index + 1} colour`}
+                    label={t('column.choiceColor', { n: index + 1 })}
                     labelHidden
                     compact
                     value={row.color}
@@ -192,12 +196,12 @@ export function ColumnDialog({ column, actions, onClose }: Props) {
                   >
                     {CHOICE_COLORS.map((color) => (
                       <option key={color} value={color}>
-                        {color}
+                        {t(`colors.${color}`)}
                       </option>
                     ))}
                   </Select>
                   <IconButton
-                    label={`Remove choice ${index + 1}`}
+                    label={t('column.removeChoice', { n: index + 1 })}
                     icon={<X className="h-4 w-4" />}
                     tone="danger"
                     onClick={() => change(setRows)(rows.filter((r) => r.key !== row.key))}
@@ -215,13 +219,13 @@ export function ColumnDialog({ column, actions, onClose }: Props) {
               }
               data-qa="list-column-add-choice"
             >
-              Add choice
+              {t('column.addChoice')}
             </Button>
           </fieldset>
         )}
         {clearing !== null && (
           <p role="alert" className="text-sm text-warning" data-qa="list-column-clearing">
-            This change clears {clearing} {cells} that can't be converted. Save again to confirm.
+            {t('column.clearing', { count: clearing })}
           </p>
         )}
       </div>

@@ -76,5 +76,17 @@
     "pending": "pending",
     "active": "active",
     "suspended": "suspended"
+  },
+  "genericError": "Something went wrong. Please try again.",
+  "passkey": {
+    "thisDevice": "This device",
+    "noRequest": "The server sent no passkey request",
+    "notCreated": "No passkey was created",
+    "notChosen": "No passkey was chosen"
+  },
+  "upload": {
+    "connectionDropped": "The connection dropped",
+    "noAnswer": "The server did not answer",
+    "failed": "Upload failed"
   }
 }

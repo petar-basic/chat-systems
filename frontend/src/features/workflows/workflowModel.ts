@@ -1,5 +1,6 @@
 import type { components } from '@/api/schema';
 import type { ListColumn } from '@/features/lists';
+import i18n from '@/lib/i18n';
 import { allows, ruleOf, type WhoMay } from '@/lib/workspaceRules';
 
 export type Workflow = components['schemas']['Workflow'];
@@ -36,18 +37,14 @@ export type Variable = { token: string; label: string };
 export type FormRequest = components['schemas']['FormRequest'];
 export type WorkflowShortcut = components['schemas']['Shortcut'];
 
-export const WEEKDAYS: { day: Weekday; label: string }[] = [
-  { day: 'mon', label: 'Mon' },
-  { day: 'tue', label: 'Tue' },
-  { day: 'wed', label: 'Wed' },
-  { day: 'thu', label: 'Thu' },
-  { day: 'fri', label: 'Fri' },
-  { day: 'sat', label: 'Sat' },
-  { day: 'sun', label: 'Sun' },
-];
+export const WEEKDAYS: Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+
+export function weekdayLabel(day: Weekday): string {
+  return i18n.t(`notifications:days.${day}.short`);
+}
 
 const WORK_WEEK: Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri'];
-const EVERY_DAY: Weekday[] = WEEKDAYS.map((w) => w.day);
+const EVERY_DAY: Weekday[] = [...WEEKDAYS];
 
 export type Repeat = 'daily' | 'weekdays' | 'custom';
 
@@ -71,13 +68,7 @@ export const MAX_INVITEES = 10;
 export const CHANNEL_NAME_MAX = 80;
 export const TOPIC_MAX = 500;
 
-export const FIELD_KINDS: { kind: FieldKind; label: string }[] = [
-  { kind: 'short_text', label: 'Short answer' },
-  { kind: 'long_text', label: 'Long answer' },
-  { kind: 'select', label: 'Choice' },
-  { kind: 'person', label: 'Person' },
-  { kind: 'date', label: 'Date' },
-];
+export const FIELD_KINDS: FieldKind[] = ['short_text', 'long_text', 'select', 'person', 'date'];
 
 export function repeatOf(days: Weekday[]): Repeat {
   const set = new Set(days);
@@ -107,13 +98,17 @@ export function timezones(current: string): string[] {
   return known.includes(current) ? known : [current, ...known];
 }
 
-export const TRIGGER_TYPES: { type: Trigger['type']; label: string }[] = [
-  { type: 'schedule', label: 'On a schedule' },
-  { type: 'webhook', label: 'When a webhook is called' },
-  { type: 'reaction_added', label: 'When a reaction is added' },
-  { type: 'member_joined', label: 'When someone joins a channel' },
-  { type: 'shortcut', label: 'From a shortcut in a channel' },
+export const TRIGGER_TYPES: Trigger['type'][] = [
+  'schedule',
+  'webhook',
+  'reaction_added',
+  'member_joined',
+  'shortcut',
 ];
+
+export function triggerTypeLabel(type: Trigger['type']): string {
+  return i18n.t(`workflows:trigger.types.${type}`);
+}
 
 export function blankTrigger(type: Trigger['type'], channelId = ''): Trigger {
   switch (type) {
@@ -131,10 +126,8 @@ export function blankTrigger(type: Trigger['type'], channelId = ''): Trigger {
 }
 
 export function triggerPerson(trigger: Trigger): string | null {
-  if (trigger.type === 'reaction_added') return 'The person who reacted';
-  if (trigger.type === 'member_joined') return 'The person who joined';
-  if (trigger.type === 'shortcut') return 'The person who ran it';
-  return null;
+  if (trigger.type === 'schedule' || trigger.type === 'webhook') return null;
+  return i18n.t(`workflows:steps.person.${trigger.type}`);
 }
 
 export function blankStep(
@@ -203,10 +196,9 @@ export function offeredStep(
 export function appStepProblem(step: AppStep, providers: StepProvider[] | undefined): string | null {
   if (!providers || !step.app_id) return null;
   const { provider, offered } = offeredStep(providers, step);
-  if (!provider) return 'The app that runs this step was removed. Runs fail here until you replace the step.';
-  if (provider.problem)
-    return `${provider.problem}. Runs fail here until that's fixed or you replace the step.`;
-  if (!offered) return `${provider.name} no longer offers this step. Runs fail here until you replace it.`;
+  if (!provider) return i18n.t('workflows:steps.app.removed');
+  if (provider.problem) return i18n.t('workflows:steps.app.problem', { problem: provider.problem });
+  if (!offered) return i18n.t('workflows:steps.app.gone', { app: provider.name });
   return null;
 }
 
@@ -241,15 +233,6 @@ export function typedVariables(definition: Definition, index: number, kind: Step
     (variable) => paramKindOf(definition, index, variable.token) === kind,
   );
 }
-
-const KIND_NOUNS: Record<StepParamKind, string> = {
-  text: 'text',
-  number: 'a number',
-  boolean: 'true or false',
-  person: 'a person',
-  channel: 'a channel',
-  date: 'a date',
-};
 
 function fitsKind(kind: StepParamKind, value: string): boolean {
   const text = value.trim();
@@ -594,27 +577,34 @@ export function personQuestionsBefore(steps: Step[], index: number): FormField[]
 }
 
 export function stepVariables(definition: Definition, index: number): Variable[] {
+  const t = i18n.getFixedT(null, 'workflows', 'steps.variables');
   const earlier = stepsBefore(definition.steps, index).flatMap(({ step, position }): Variable[] => {
-    const at = `Step ${position + 1}`;
+    const n = position + 1;
     if (step.type === 'form')
-      return step.fields
-        .filter((field) => field.name)
-        .map((field) => ({ token: `{{form.${field.name}}}`, label: `Answer: ${field.label || field.name}` }));
+      return step.fields.filter((field) => field.name).map((field) => answerVariable(field));
     if (step.type === 'create_channel')
       return [
-        { token: `{{step.${position + 1}.channel}}`, label: `${at}: the new channel` },
-        { token: `{{step.${position + 1}.channel_link}}`, label: `${at}: link to the new channel` },
+        { token: `{{step.${n}.channel}}`, label: t('newChannel', { n }) },
+        { token: `{{step.${n}.channel_link}}`, label: t('newChannelLink', { n }) },
       ];
     if (step.type === 'reply_in_thread')
-      return [{ token: `{{step.${position + 1}.message_link}}`, label: `${at}: link to the reply` }];
+      return [{ token: `{{step.${n}.message_link}}`, label: t('replyLink', { n }) }];
     if (step.type === 'app_step')
       return (step.outputs ?? []).map((output) => ({
-        token: `{{step.${position + 1}.${output.name}}}`,
-        label: `${at}: ${output.title}`,
+        token: `{{step.${n}.${output.name}}}`,
+        label: t('output', { n, title: output.title }),
       }));
     return [];
   });
   return [...variablesOf(definition.trigger), ...earlier];
+}
+
+export function answerLabel(field: FormField): string {
+  return i18n.t('workflows:steps.variables.answer', { label: field.label || field.name });
+}
+
+function answerVariable(field: FormField): Variable {
+  return { token: `{{form.${field.name}}}`, label: answerLabel(field) };
 }
 
 function fromAppStep(definition: Definition, token: string): boolean {
@@ -638,18 +628,8 @@ export function opsFor(kind: VariableKind): TestOp[] {
 }
 
 export function opLabel(op: TestOp, kind: VariableKind): string {
-  switch (op) {
-    case 'equals':
-      return 'is';
-    case 'one_of':
-      return 'is one of';
-    case 'contains':
-      return 'contains';
-    case 'greater_than':
-      return kind.kind === 'date' ? 'is after' : 'is greater than';
-    case 'is_empty':
-      return 'is empty';
-  }
+  const key = op === 'greater_than' && kind.kind === 'date' ? 'after' : op;
+  return i18n.t(`workflows:steps.branch.ops.${key}`);
 }
 
 export function operandsOf(test: Test): string[] {
@@ -699,6 +679,7 @@ export function blankDefinition(channelId = ''): Definition {
 }
 
 export function variablesOf(trigger: Trigger): Variable[] {
+  const t = i18n.getFixedT(null, 'workflows', 'steps.variables');
   switch (trigger.type) {
     case 'webhook':
       return trigger.variables
@@ -706,20 +687,20 @@ export function variablesOf(trigger: Trigger): Variable[] {
         .map((name) => ({ token: `{{webhook.${name}}}`, label: name }));
     case 'reaction_added':
       return [
-        { token: '{{trigger.user}}', label: 'Person who reacted' },
-        { token: '{{trigger.channel}}', label: 'Channel' },
-        { token: '{{trigger.message}}', label: 'Message they reacted to' },
-        { token: '{{trigger.message_link}}', label: 'Link to that message' },
+        { token: '{{trigger.user}}', label: t('reacted') },
+        { token: '{{trigger.channel}}', label: t('channel') },
+        { token: '{{trigger.message}}', label: t('message') },
+        { token: '{{trigger.message_link}}', label: t('messageLink') },
       ];
     case 'member_joined':
       return [
-        { token: '{{trigger.user}}', label: 'Person who joined' },
-        { token: '{{trigger.channel}}', label: 'Channel' },
+        { token: '{{trigger.user}}', label: t('joined') },
+        { token: '{{trigger.channel}}', label: t('channel') },
       ];
     case 'shortcut':
       return [
-        { token: '{{trigger.user}}', label: 'Person who ran it' },
-        { token: '{{trigger.channel}}', label: 'Channel' },
+        { token: '{{trigger.user}}', label: t('ran') },
+        { token: '{{trigger.channel}}', label: t('channel') },
       ];
     case 'schedule':
       return [];
@@ -737,10 +718,13 @@ export function insertAt(
   return { text: text.slice(0, at) + token + text.slice(until), caret: at + token.length };
 }
 
+const VARIABLE_NAME_MAX = 40;
+
 export function variableNameError(name: string): string | null {
   if (!name) return null;
-  if (!/^[a-z][a-z0-9_]*$/.test(name)) return 'Lowercase letters, digits and _, starting with a letter';
-  if (name.length > 40) return 'At most 40 characters';
+  if (!/^[a-z][a-z0-9_]*$/.test(name)) return i18n.t('workflows:trigger.variableName.pattern');
+  if (name.length > VARIABLE_NAME_MAX)
+    return i18n.t('workflows:trigger.variableName.tooLong', { max: VARIABLE_NAME_MAX });
   return null;
 }
 
@@ -748,47 +732,34 @@ export function triggerSummary(
   trigger: Trigger,
   channelName: (id: string) => string | undefined = () => undefined,
 ): string {
-  if (trigger.type === 'webhook') return 'Webhook';
+  const t = i18n.getFixedT(null, 'workflows', 'summary');
+  if (trigger.type === 'webhook') return t('webhook');
   if (trigger.type !== 'schedule') {
     const name = channelName(trigger.channel_id);
-    const where = name ? `#${name}` : 'a channel';
-    if (trigger.type === 'shortcut') return `Shortcut in ${where}`;
-    return trigger.type === 'reaction_added'
-      ? `When ${trigger.emoji} is added in ${where}`
-      : `When someone joins ${where}`;
+    const where = name ? `#${name}` : null;
+    if (trigger.type === 'shortcut') return where ? t('shortcut', { where }) : t('shortcutAnywhere');
+    if (trigger.type === 'reaction_added') {
+      return where
+        ? t('reaction', { where, emoji: trigger.emoji })
+        : t('reactionAnywhere', { emoji: trigger.emoji });
+    }
+    return where ? t('joined', { where }) : t('joinedAnywhere');
   }
   const repeat = repeatOf(trigger.days);
   const when =
     repeat === 'daily'
-      ? 'Every day'
+      ? i18n.t('notifications:schedule.everyDay')
       : repeat === 'weekdays'
-        ? 'Weekdays'
-        : WEEKDAYS.filter((w) => trigger.days.includes(w.day))
-            .map((w) => w.label)
-            .join(', ');
-  return `${when} at ${trigger.time}`;
+        ? i18n.t('notifications:schedule.weekdays')
+        : WEEKDAYS.filter((day) => trigger.days.includes(day))
+            .map(weekdayLabel)
+            .join(t('daySeparator'));
+  return t('schedule', { when, time: trigger.time });
 }
 
-const STEP_LABELS: Record<Step['type'], string> = {
-  send_message: 'Send a message',
-  send_dm: 'Send a DM',
-  form: 'Collect a form',
-  add_list_item: 'Add a list item',
-  update_list_item: 'Update the list item',
-  branch: 'Branch',
-  delay: 'Wait',
-  add_reaction: 'Add a reaction',
-  reply_in_thread: 'Reply in the thread',
-  create_channel: 'Create a channel',
-  add_to_channel: 'Add people to a channel',
-  set_topic: 'Set a channel topic',
-  archive_channel: 'Archive a channel',
-  app_step: 'Run a step from an app',
-};
-
 export function stepLabel(step: Step): string {
-  if (step.type === 'app_step') return step.title || STEP_LABELS.app_step;
-  return STEP_LABELS[step.type];
+  if (step.type === 'app_step' && step.title) return step.title;
+  return i18n.t(`workflows:steps.labels.${step.type}`);
 }
 
 function cleanSteps(steps: Step[]): Step[] {
@@ -842,35 +813,37 @@ export function cleanDefinition(definition: Definition): Definition {
 }
 
 function missing(step: Step): string | null {
+  const t = i18n.getFixedT(null, 'workflows', 'steps.missing');
   switch (step.type) {
     case 'send_message':
-      return step.channel_id ? null : 'pick a channel';
+      return step.channel_id ? null : t('channel');
     case 'send_dm':
     case 'form':
-      return step.to.kind === 'person' && !step.to.user_id ? 'pick a person' : null;
+      return step.to.kind === 'person' && !step.to.user_id ? t('person') : null;
     case 'add_list_item':
-      return step.list_id ? null : 'pick a list';
+      return step.list_id ? null : t('list');
     case 'branch':
-      if (!step.value) return 'pick what the branch tests';
-      return step.then.length + step.otherwise.length ? null : 'add a step to one of its branches';
+      if (!step.value) return t('branchValue');
+      return step.then.length + step.otherwise.length ? null : t('branchSteps');
     case 'add_reaction':
-      return step.emoji ? null : 'pick an emoji';
+      return step.emoji ? null : t('emoji');
     case 'add_to_channel':
     case 'set_topic':
     case 'archive_channel':
-      if (step.channel.kind === 'channel' && !step.channel.channel_id) return 'pick a channel';
-      return step.type === 'add_to_channel' && step.people.length === 0 ? 'pick who to add' : null;
+      if (step.channel.kind === 'channel' && !step.channel.channel_id) return t('channel');
+      return step.type === 'add_to_channel' && step.people.length === 0 ? t('invitees') : null;
     case 'app_step': {
-      if (!step.app_id || !step.callback_id) return 'pick the app step to run';
+      if (!step.app_id || !step.callback_id) return t('appStep');
       const empty = (step.inputs ?? []).find(
         (input) => input.required && !(step.values ?? {})[input.name]?.trim(),
       );
-      if (empty) return `fill in \u201c${empty.title}\u201d`;
+      if (empty) return t('fillIn', { title: empty.title });
       const wrong = (step.inputs ?? []).find((input) => {
         const value = (step.values ?? {})[input.name]?.trim();
         return value && !loneToken(value) && !fitsKind(input.kind, value);
       });
-      return wrong ? `\u201c${wrong.title}\u201d needs ${KIND_NOUNS[wrong.kind]}` : null;
+      if (!wrong || wrong.kind === 'text') return null;
+      return t(`needs.${wrong.kind}`, { title: wrong.title });
     }
     default:
       return null;
@@ -878,11 +851,12 @@ function missing(step: Step): string | null {
 }
 
 export function unpicked(definition: Definition): string | null {
+  const t = i18n.getFixedT(null, 'workflows', 'steps.missing');
   const trigger = definition.trigger;
-  if ('channel_id' in trigger && !trigger.channel_id) return 'Pick the channel it listens to';
+  if ('channel_id' in trigger && !trigger.channel_id) return t('triggerChannel');
   for (const node of flatten(definition.steps)) {
     const problem = missing(node.step);
-    if (problem) return `Step ${node.position + 1}: ${problem}`;
+    if (problem) return t('step', { n: node.position + 1, problem });
   }
   return null;
 }

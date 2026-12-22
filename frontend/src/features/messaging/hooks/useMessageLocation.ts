@@ -5,6 +5,7 @@ import type { components } from '@/api/schema';
 import type { ApiClient } from '@/lib/api';
 import { getApiForInstance, useCurrentApi } from '@/shared/hooks/useCurrentApi';
 import { QUERY_KEYS, ROUTES } from '@/shared/constants';
+import i18n from '@/lib/i18n';
 import { toast } from '@/shared/components/Toast';
 
 export type MessageLocation = components['schemas']['MessageLocation'];
@@ -41,7 +42,7 @@ export function useOpenMessage() {
         const location = await queryClient.fetchQuery(locate(client, messageId));
         navigate(messagePath(location, messageId, thread));
       } catch {
-        toast.error('That message was deleted or you can no longer see it');
+        toast.error(i18n.t('messages:toasts.messageGone'));
       }
     },
     [apiClient, queryClient, navigate],

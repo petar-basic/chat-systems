@@ -1,10 +1,11 @@
 import { queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import type { components } from '@/api/schema';
 import { getApiForInstance } from '@/shared/hooks/useCurrentApi';
-import { ErrorLabels, QUERY_KEYS } from '@/shared/constants';
+import { QUERY_KEYS } from '@/shared/constants';
 import { fromChannelContext } from '@/features/channel';
 import { toast } from '@/shared/components/Toast';
 import { toUserMessage } from '@/lib/errors';
+import i18n from '@/lib/i18n';
 import {
   byRank,
   movedRank,
@@ -136,7 +137,7 @@ export function useRenameList(listId: string, instanceUrl?: string) {
       patchDetail(queryClient, listId, (detail) => ({ ...detail, list }));
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.listsOf(list.workspace_id) });
     },
-    onError: (err) => toast.error(toUserMessage(err, ErrorLabels.ListFailed)),
+    onError: (err) => toast.error(toUserMessage(err, i18n.t('lists:errors.list'))),
   });
 }
 
@@ -160,7 +161,7 @@ export function useColumnActions(listId: string, instanceUrl?: string) {
       ...detail,
       columns: detail.columns.map((c) => (c.id === column.id ? column : c)),
     }));
-  const failed = (err: unknown) => toast.error(toUserMessage(err, ErrorLabels.ListColumnFailed));
+  const failed = (err: unknown) => toast.error(toUserMessage(err, i18n.t('lists:errors.column')));
 
   const add = useMutation({
     mutationFn: (body: NewColumn) =>
@@ -279,10 +280,11 @@ export function useItemActions(listId: string, instanceUrl?: string) {
     await queryClient.cancelQueries({ queryKey: key });
     return { before: queryClient.getQueryData<ListItem[]>(key) };
   };
-  const rollback = (label: string) => (err: unknown, _vars: unknown, context: Snapshot | undefined) => {
-    if (context?.before) queryClient.setQueryData(key, context.before);
-    toast.error(toUserMessage(err, label));
-  };
+  const rollback =
+    (label: 'cell' | 'item') => (err: unknown, _vars: unknown, context: Snapshot | undefined) => {
+      if (context?.before) queryClient.setQueryData(key, context.before);
+      toast.error(toUserMessage(err, i18n.t(`lists:errors.${label}`)));
+    };
   const place = (item: ListItem) => patchItems(queryClient, listId, (items) => upsertItem(items, item));
 
   const create = useMutation({
@@ -291,7 +293,7 @@ export function useItemActions(listId: string, instanceUrl?: string) {
         c.POST('/lists/{list_id}/items', { params: { path: { list_id: listId } }, body }),
       ),
     onSuccess: place,
-    onError: (err) => toast.error(toUserMessage(err, ErrorLabels.ListItemFailed)),
+    onError: (err) => toast.error(toUserMessage(err, i18n.t('lists:errors.item'))),
   });
 
   const update = useMutation({
@@ -307,7 +309,7 @@ export function useItemActions(listId: string, instanceUrl?: string) {
       return context;
     },
     onSuccess: place,
-    onError: rollback(ErrorLabels.ListCellFailed),
+    onError: rollback('cell'),
   });
 
   const remove = useMutation({
@@ -320,7 +322,7 @@ export function useItemActions(listId: string, instanceUrl?: string) {
       patchItems(queryClient, listId, (items) => removeItem(items, itemId));
       return context;
     },
-    onError: rollback(ErrorLabels.ListItemFailed),
+    onError: rollback('item'),
   });
 
   const move = useMutation({
@@ -341,7 +343,7 @@ export function useItemActions(listId: string, instanceUrl?: string) {
       return context;
     },
     onSuccess: place,
-    onError: rollback(ErrorLabels.ListItemFailed),
+    onError: rollback('item'),
   });
 
   return { create, update, remove, move };
@@ -366,7 +368,7 @@ export function useCommentActions(itemId: string, instanceUrl?: string) {
       comments ? change(comments) : comments,
     );
   const place = (comment: ListComment) => patch((comments) => upsertComment(comments, comment));
-  const failed = (err: unknown) => toast.error(toUserMessage(err, ErrorLabels.ListCommentFailed));
+  const failed = (err: unknown) => toast.error(toUserMessage(err, i18n.t('lists:errors.comment')));
 
   const add = useMutation({
     mutationFn: (content: string) =>
@@ -416,7 +418,7 @@ export function useViewActions(listId: string, instanceUrl?: string) {
         : [...detail.views, view],
     }));
   const failed = (err: unknown) => {
-    toast.error(toUserMessage(err, ErrorLabels.ListViewFailed));
+    toast.error(toUserMessage(err, i18n.t('lists:errors.view')));
     queryClient.invalidateQueries({ queryKey: QUERY_KEYS.list(listId) });
   };
 
@@ -426,7 +428,7 @@ export function useViewActions(listId: string, instanceUrl?: string) {
         c.POST('/lists/{list_id}/views', { params: { path: { list_id: listId } }, body }),
       ),
     onSuccess: replaceView,
-    onError: (err) => toast.error(toUserMessage(err, ErrorLabels.ListViewFailed)),
+    onError: (err) => toast.error(toUserMessage(err, i18n.t('lists:errors.view'))),
   });
 
   const update = useMutation({

@@ -1,3 +1,5 @@
+import { t } from './words.js';
+
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 
@@ -34,20 +36,20 @@ function row(server) {
   url.textContent = server.url;
   who.append(name, url);
 
-  const remove = button('Remove', 'remove', async () => {
+  const remove = button(t('picker.remove'), 'remove', async () => {
     if (remove.dataset.armed !== 'true') {
       remove.dataset.armed = 'true';
-      remove.textContent = 'Remove?';
+      remove.textContent = t('picker.removeConfirm');
       return;
     }
     await invoke('remove_server', { url: server.url }).catch((e) => showError(String(e)));
   });
   remove.addEventListener('blur', () => {
     remove.dataset.armed = 'false';
-    remove.textContent = 'Remove';
+    remove.textContent = t('picker.remove');
   });
 
-  const open = button('Open', '', () =>
+  const open = button(t('picker.open'), '', () =>
     invoke('switch_server', { url: server.url }).catch((e) => showError(String(e))),
   );
   item.append(who, open, remove);
@@ -63,13 +65,13 @@ form.addEventListener('submit', async (event) => {
   event.preventDefault();
   showError('');
   submit.disabled = true;
-  submit.textContent = 'Connecting…';
+  submit.textContent = t('picker.connecting');
   const [result] = await Promise.allSettled([
     invoke('add_server', { address: address.value }),
     new Promise((resolve) => setTimeout(resolve, 400)),
   ]);
   submit.disabled = false;
-  submit.textContent = 'Connect';
+  submit.textContent = t('picker.connect');
   if (result.status === 'fulfilled') {
     address.value = '';
     return;

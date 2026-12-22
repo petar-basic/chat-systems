@@ -1,10 +1,12 @@
 import { useEffect, useRef, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
 import { autoUpdate, flip, offset, shift, useFloating } from '@floating-ui/react-dom';
 import { useEscapeToClose } from '@/shared/hooks/useEscapeToClose';
 import { useThemeStore } from '@/stores/theme';
 import { useLinkedCustomEmoji } from '@/shared/hooks/useMediaUrl';
 import { pickedEmojiText, pickerCategories, scopePickerData } from '@/lib/customEmoji';
+import type { Language } from '@/lib/i18n';
 
 interface Props {
   anchorRef: RefObject<HTMLElement | null>;
@@ -13,6 +15,10 @@ interface Props {
 }
 
 type PickerCtor = new (props: Record<string, unknown>) => HTMLElement;
+
+const PICKER_TEXT: Partial<Record<Language, () => Promise<{ default: unknown }>>> = {
+  ja: () => import('@emoji-mart/data/i18n/ja.json'),
+};
 
 const CATEGORIES = [
   'frequent',
@@ -28,6 +34,9 @@ const CATEGORIES = [
 ];
 
 export default function EmojiPicker({ anchorRef, onSelect, onClose }: Props) {
+  const { t, i18n } = useTranslation('messages');
+  const language = i18n.resolvedLanguage as Language | undefined;
+  const workspaceName = t('emojiPicker.workspace');
   const ref = useRef<HTMLDivElement>(null);
   const theme = useThemeStore((s) => s.resolved);
   const custom = useLinkedCustomEmoji();
@@ -56,13 +65,16 @@ export default function EmojiPicker({ anchorRef, onSelect, onClose }: Props) {
     (async () => {
       const mart = await import('emoji-mart');
       const data = (await import('@emoji-mart/data')).default;
+      const text = language ? PICKER_TEXT[language] : undefined;
+      const pickerI18n = text ? (await text()).default : undefined;
       if (cancelled || !host) return;
-      const categories = pickerCategories(custom);
+      const categories = pickerCategories(custom, workspaceName);
       scopePickerData(mart.Data, categories);
       mart.SearchIndex.reset();
       const Picker = mart.Picker as unknown as PickerCtor;
       const el = new Picker({
         data,
+        i18n: pickerI18n,
         theme,
         custom: categories,
         categories: CATEGORIES,
@@ -80,7 +92,7 @@ export default function EmojiPicker({ anchorRef, onSelect, onClose }: Props) {
       cancelled = true;
       if (host) host.innerHTML = '';
     };
-  }, [theme, custom]);
+  }, [theme, custom, language, workspaceName]);
 
   useEffect(() => {
     const onDown = (e: MouseEvent) => {

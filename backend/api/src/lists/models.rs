@@ -236,6 +236,8 @@ pub struct CreateListRequest {
     pub channel_id: Option<Uuid>,
     #[serde(default)]
     pub columns: Vec<NewColumn>,
+    #[serde(default)]
+    pub view_name: Option<String>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]

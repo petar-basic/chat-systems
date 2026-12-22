@@ -1,4 +1,5 @@
 import type { components } from '@/api/schema';
+import i18n from '@/lib/i18n';
 import { byRank, choiceOf, type ColumnKind, type ListColumn, type ListItem } from './listModel';
 
 export type SavedView = components['schemas']['ListView'];
@@ -27,27 +28,27 @@ export const OPS_BY_KIND: Record<ColumnKind, FilterOp[]> = {
 export function opLabel(op: FilterOp, kind: ColumnKind): string {
   switch (op) {
     case 'contains':
-      return 'contains';
+      return i18n.t('lists:ops.contains');
     case 'is':
-      return kind === 'multi_select' ? 'has' : 'is';
+      return kind === 'multi_select' ? i18n.t('lists:ops.has') : i18n.t('lists:ops.is');
     case 'is_not':
-      return kind === 'multi_select' ? "doesn't have" : 'is not';
+      return kind === 'multi_select' ? i18n.t('lists:ops.hasNot') : i18n.t('lists:ops.isNot');
     case 'lt':
-      return kind === 'date' ? 'is before' : 'is less than';
+      return kind === 'date' ? i18n.t('lists:ops.before') : i18n.t('lists:ops.lessThan');
     case 'gt':
-      return kind === 'date' ? 'is after' : 'is more than';
+      return kind === 'date' ? i18n.t('lists:ops.after') : i18n.t('lists:ops.moreThan');
     case 'this_week':
-      return 'is this week';
+      return i18n.t('lists:ops.thisWeek');
     case 'overdue':
-      return 'is overdue';
+      return i18n.t('lists:ops.overdue');
     case 'empty':
-      return 'is empty';
+      return i18n.t('lists:ops.empty');
     case 'not_empty':
-      return 'is not empty';
+      return i18n.t('lists:ops.notEmpty');
     case 'checked':
-      return 'is checked';
+      return i18n.t('lists:ops.checked');
     case 'unchecked':
-      return 'is not checked';
+      return i18n.t('lists:ops.unchecked');
   }
 }
 
@@ -247,7 +248,7 @@ export const sameRule = (a: FilterRule, b: FilterRule) =>
   JSON.stringify(a.value ?? null) === JSON.stringify(b.value ?? null);
 
 export function nextViewName(views: SavedView[], kind: ViewKind): string {
-  const base = kind === 'board' ? 'Board' : 'Table';
+  const base = kind === 'board' ? i18n.t('lists:views.board') : i18n.t('lists:views.table');
   const taken = new Set(views.map((view) => view.name));
   if (!taken.has(base)) return base;
   let n = 2;

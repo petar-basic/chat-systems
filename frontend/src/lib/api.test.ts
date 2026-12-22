@@ -3,6 +3,7 @@ import { ApiClient } from './api';
 import { ApiError } from './errors';
 import { useMediaTokenStore } from '@/stores/mediaTokens';
 import { useServerSupportStore } from '@/stores/serverSupport';
+import i18n from '@/lib/i18n';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -376,5 +377,116 @@ describe('ApiClient for a server on another origin', () => {
 
     expect(fetchMock).not.toHaveBeenCalled();
     expect(useMediaTokenStore.getState().tokens).toEqual({});
+  });
+});
+
+describe('ApiClient and the server version in Japanese', () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+
+  beforeEach(async () => {
+    fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    useServerSupportStore.setState({ problems: {} });
+    await i18n.changeLanguage('ja');
+  });
+
+  afterEach(async () => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    await i18n.changeLanguage('en');
+  });
+
+  it('says the server needs a newer app when it answers 426', async () => {
+    const client = new ApiClient('http://api.test');
+    fetchMock.mockResolvedValue(
+      makeResponse(426, { error: 'This server needs a newer app', min_client_version: '6.0.0' }),
+    );
+
+    await expect(client.typed((c) => c.GET('/users/me'))).rejects.toMatchObject({
+      status: 426,
+      message: 'このサーバーには新しいアプリが必要です（Chat Systems 6.0.0 以降）。',
+    });
+  });
+
+  it('says the server is too old when it has no /api/v1 but answers at the old path', async () => {
+    const client = new ApiClient('http://api.test');
+    fetchMock.mockImplementation((input: string | URL | Request) => {
+      const url = requested(input).url;
+      if (url === 'http://api.test/api/instance/info')
+        return Promise.resolve(makeResponse(200, { name: 'Old' }));
+      return Promise.resolve(new Response('', { status: 404 }));
+    });
+
+    await expect(client.typed((c) => c.GET('/instance/info'), { anonymous: true })).rejects.toMatchObject({
+      status: 404,
+      message:
+        'このサーバーの Chat Systems は古いバージョンです。このアプリを使うには、サーバー側が 5.0 以降である必要があります。',
+    });
+  });
+});
+
+describe.each([
+  ['en', 'The connection dropped', 'The server did not answer', 'Upload failed'],
+  ['ja', '接続が切れました', 'サーバーから応答がありませんでした', 'アップロードに失敗しました'],
+])('an upload that fails (%s)', (language, dropped, noAnswer, failed) => {
+  type Outcome = { status: number; response: unknown } | 'drop';
+  let outcome: Outcome = 'drop';
+
+  class FakeXhr {
+    status = 0;
+    response: unknown = null;
+    responseType = '';
+    withCredentials = false;
+    upload: { onprogress?: unknown } = {};
+    onload: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    onabort: (() => void) | null = null;
+    open() {}
+    setRequestHeader() {}
+    abort() {}
+    send() {
+      queueMicrotask(() => {
+        if (outcome === 'drop') return this.onerror?.();
+        this.status = outcome.status;
+        this.response = outcome.response;
+        this.onload?.();
+      });
+    }
+  }
+
+  beforeEach(async () => {
+    vi.stubGlobal('XMLHttpRequest', FakeXhr);
+    await i18n.changeLanguage(language);
+  });
+
+  afterEach(async () => {
+    vi.unstubAllGlobals();
+    await i18n.changeLanguage('en');
+  });
+
+  async function upload(result: Outcome) {
+    outcome = result;
+    const error = await new ApiClient()
+      .uploadWithProgress('/files/upload/ws-1', new FormData(), () => {})
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    return (error as ApiError).message;
+  }
+
+  it('says the connection dropped', async () => {
+    expect(await upload('drop')).toBe(dropped);
+  });
+
+  it('says the server did not answer', async () => {
+    expect(await upload({ status: 502, response: null })).toBe(noAnswer);
+  });
+
+  it('says the upload failed', async () => {
+    expect(await upload({ status: 400, response: null })).toBe(failed);
+  });
+
+  it("keeps the server's own reason as it comes", async () => {
+    const hostile = '<img src=x onerror="alert(1)"> {{name}}';
+    expect(await upload({ status: 413, response: { error: hostile } })).toBe(hostile);
   });
 });

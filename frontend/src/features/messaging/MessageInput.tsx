@@ -144,11 +144,6 @@ export default function MessageInput({
     allowEmptyRef.current = allowEmpty;
     draftPlaceRef.current = draftPlace;
   });
-  const placeholderText =
-    placeholder ??
-    (isDm
-      ? t('composer.placeholderDm', { name: channelName })
-      : t('composer.placeholder', { name: channelName }));
 
   const addFiles = useCallback((files: File[]) => {
     attachmentsRef.current?.add(files);
@@ -186,6 +181,13 @@ export default function MessageInput({
   useEffect(() => {
     mentionItemsRef.current = mentionItems;
   }, [mentionItems]);
+
+  const placeholderText =
+    placeholder ??
+    (isDm
+      ? t('composer.placeholderDm', { name: channelName })
+      : t('composer.placeholder', { name: channelName }));
+  const placeholderRef = useRef(placeholderText);
 
   useSlashCommands(workspace?.id, workspace?.instanceUrl, slashCommands);
   const queryClient = useQueryClient();
@@ -277,12 +279,7 @@ export default function MessageInput({
     },
     extensions: [
       ...createEditorExtensions(),
-      Placeholder.configure({
-        placeholder: ({ editor: ed }) => {
-          const attributes = ed.options.editorProps?.attributes;
-          return typeof attributes === 'object' ? (attributes['aria-placeholder'] ?? '') : '';
-        },
-      }),
+      Placeholder.configure({ placeholder: () => placeholderRef.current }),
       submitExtension,
       ...(isDm ? [] : [mentionExtension]),
       ...(slashCommands ? [commandExtension] : []),
@@ -304,6 +301,12 @@ export default function MessageInput({
       }, DRAFT_SAVE_DEBOUNCE_MS);
     },
   });
+
+  useEffect(() => {
+    if (placeholderRef.current === placeholderText) return;
+    placeholderRef.current = placeholderText;
+    if (editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr);
+  }, [editor, placeholderText]);
 
   const [showSchedule, setShowSchedule] = useState(false);
   const [customSendAt, setCustomSendAt] = useState('');

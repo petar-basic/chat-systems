@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ui-words"
+description = "Enables the ui_words command without any pre-configured scope."
+commands.allow = ["ui_words"]
+
+[[permission]]
+identifier = "deny-ui-words"
+description = "Denies the ui_words command without any pre-configured scope."
+commands.deny = ["ui_words"]

@@ -1,0 +1,58 @@
+{
+  "menu": {
+    "workspaces": "Workspaces",
+    "addServer": "Add Server…",
+    "hide": "Hide from Sidebar",
+    "leave": "Leave Workspace…",
+    "showHidden_one": "Show {{count}} Hidden Workspace",
+    "showHidden_other": "Show {{count}} Hidden Workspaces",
+    "remove": "Remove {{name}}…",
+    "create": "Create Workspace on {{name}}…"
+  },
+  "tray": {
+    "open": "Open Chat Systems",
+    "openAtLogin": "Open at Login",
+    "quit": "Quit Chat Systems",
+    "unread_one": "Chat Systems: {{count}} unread",
+    "unread_other": "Chat Systems: {{count}} unread"
+  },
+  "remove": {
+    "title": "Remove {{name}}?",
+    "body": "{{url}} leaves the sidebar. You can add it again with its address.",
+    "confirm": "Remove",
+    "cancel": "Cancel"
+  },
+  "update": {
+    "title": "Chat Systems {{version}} is ready",
+    "body": "Restart now to finish updating, or keep working and update later.",
+    "restart": "Restart Now",
+    "later": "Later"
+  },
+  "add": {
+    "empty": "Enter your server's address",
+    "notAddress": "{{address}} is not a web address",
+    "unreachable": "Could not reach a Chat Systems server at {{address}}"
+  },
+  "overlay": {
+    "title": "Drawing"
+  },
+  "picker": {
+    "title": "Add a server",
+    "tagline": "Connect to your team's server",
+    "address": "Server address",
+    "placeholder": "chat.yourcompany.com",
+    "connect": "Connect",
+    "connecting": "Connecting…",
+    "saved": "Your servers",
+    "open": "Open",
+    "remove": "Remove",
+    "removeConfirm": "Remove?"
+  },
+  "rail": {
+    "label": "Workspaces",
+    "add": "Create a workspace or add a server",
+    "deleted": "{{name}} (deleted)",
+    "unread_one": "{{count}} unread",
+    "unread_other": "{{count}} unread"
+  }
+}

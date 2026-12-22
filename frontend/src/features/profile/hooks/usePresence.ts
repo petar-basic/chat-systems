@@ -5,6 +5,7 @@ import { useWorkspaceStore } from '@/stores/workspace';
 import { toast } from '@/shared/components/Toast';
 import { toUserMessage } from '@/lib/errors';
 import { logger } from '@/lib/logger';
+import i18n from '@/lib/i18n';
 
 export const useSetAway = (userId: string) => {
   const instanceUrl = useWorkspaceStore((s) => s.currentWorkspace?.instanceUrl);
@@ -21,7 +22,7 @@ export const useSetAway = (userId: string) => {
     onError: (err, _away, ctx) => {
       logger.error('useSetAway', 'mutationFn', err);
       if (ctx) setStatus(userId, ctx.previous);
-      toast.error(toUserMessage(err, 'Could not change your status'));
+      toast.error(toUserMessage(err, i18n.t('profile:status.changeFailed')));
     },
   });
 };

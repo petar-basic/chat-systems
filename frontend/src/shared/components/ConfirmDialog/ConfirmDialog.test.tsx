@@ -1,5 +1,6 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import i18n from '@/lib/i18n';
 import { ConfirmDialog } from './ConfirmDialog';
 
 const renderDialog = (onConfirm: () => Promise<void> | void, onClose = vi.fn()) => {
@@ -45,5 +46,33 @@ describe('ConfirmDialog', () => {
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(onClose).toHaveBeenCalled();
     expect(onConfirm).not.toHaveBeenCalled();
+  });
+});
+
+describe.each([
+  ['en', 'Something went wrong. Please try again.'],
+  ['ja', '問題が発生しました。もう一度お試しください。'],
+])('ConfirmDialog when the action fails without a reason (%s)', (language, generic) => {
+  afterEach(async () => {
+    await i18n.changeLanguage('en');
+  });
+
+  it('says something went wrong and stays open', async () => {
+    await i18n.changeLanguage(language);
+    const onClose = renderDialog(() => Promise.reject({ status: 0 }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(generic);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("keeps the action's own reason, as text", async () => {
+    await i18n.changeLanguage(language);
+    const hostile = '<img src=x onerror="alert(1)"> {{name}}';
+    renderDialog(() => Promise.reject(new Error(hostile)));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+
+    expect((await screen.findByRole('alert')).textContent).toBe(hostile);
+    expect(document.querySelector('[onerror]')).toBeNull();
   });
 });

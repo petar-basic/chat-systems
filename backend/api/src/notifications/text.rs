@@ -236,17 +236,100 @@ mod tests {
 
     #[test]
     fn the_server_says_what_the_client_says() {
-        let client: Value = serde_json::from_str(include_str!(
-            "../../../../frontend/src/locales/en/notifications.json"
-        ))
-        .expect("the client's strings");
-        let server: Value =
-            serde_json::from_str(include_str!("../../locales/en.json")).expect("the server's");
-        let server = server["activity"].as_object().expect("activity");
-        assert!(!server.is_empty());
-        for (key, text) in server {
-            assert_eq!(client["activity"][key], *text, "activity.{key}");
+        let parse = |source| serde_json::from_str::<Value>(source).expect("a catalog");
+        let english = parse(include_str!("../../locales/en.json"));
+        let english = english["activity"].as_object().expect("activity");
+        assert!(!english.is_empty());
+        for (language, server, client) in [
+            (
+                "en",
+                include_str!("../../locales/en.json"),
+                include_str!("../../../../frontend/src/locales/en/notifications.json"),
+            ),
+            (
+                "ja",
+                include_str!("../../locales/ja.json"),
+                include_str!("../../../../frontend/src/locales/ja/notifications.json"),
+            ),
+        ] {
+            let (server, client) = (parse(server), parse(client));
+            for key in english.keys() {
+                assert!(
+                    server["activity"][key].is_string(),
+                    "{language} activity.{key}"
+                );
+                assert_eq!(
+                    server["activity"][key], client["activity"][key],
+                    "{language} activity.{key}"
+                );
+            }
         }
+    }
+
+    const HOSTILE: &str = r#"<img src=x onerror="alert(1)"> {{name}}"#;
+
+    #[test]
+    fn a_reader_in_japanese_gets_each_kind_in_japanese_with_names_as_written() {
+        let ja = words(Language::Ja);
+        let none = NotificationData::default();
+        assert_eq!(title(&ja, "mention", &none), "あなたがメンションされました");
+        assert_eq!(title(&ja, "reply", &none), "スレッドに新しい返信があります");
+        assert_eq!(title(&ja, "dm", &none), "誰か");
+
+        let sent = NotificationData {
+            sender_name: Some(HOSTILE.into()),
+            channel_name: Some(HOSTILE.into()),
+            keyword: Some(HOSTILE.into()),
+            ..Default::default()
+        };
+        assert_eq!(title(&ja, "dm", &sent), HOSTILE);
+        assert_eq!(
+            title(&ja, "message", &sent),
+            format!("{HOSTILE} さん（#{HOSTILE}）")
+        );
+        assert_eq!(
+            title(&ja, "keyword", &sent),
+            format!("#{HOSTILE} で「{HOSTILE}」に一致しました")
+        );
+        let anywhere = NotificationData {
+            channel_name: None,
+            ..sent.clone()
+        };
+        assert_eq!(
+            title(&ja, "keyword", &anywhere),
+            format!("「{HOSTILE}」に一致しました")
+        );
+        let unnamed = NotificationData {
+            channel_name: Some("general".into()),
+            ..Default::default()
+        };
+        assert_eq!(title(&ja, "message", &unnamed), "誰か さん（#general）");
+
+        let assigned = NotificationData {
+            sender_name: Some(HOSTILE.into()),
+            item_title: Some(HOSTILE.into()),
+            list_title: Some(HOSTILE.into()),
+            assigned: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            title(&ja, "list", &assigned),
+            format!("{HOSTILE} さんが、あなたを「{HOSTILE}」の担当にしました")
+        );
+        assert_eq!(
+            body(&ja, "list", &assigned, ""),
+            format!("リスト: {HOSTILE}")
+        );
+        let mentioned = NotificationData {
+            assigned: false,
+            item_title: None,
+            ..assigned
+        };
+        assert_eq!(
+            title(&ja, "list", &mentioned),
+            format!("{HOSTILE} さんが「無題」であなたをメンションしました")
+        );
+        assert_eq!(body(&ja, "list", &mentioned, HOSTILE), HOSTILE);
     }
 
     #[test]

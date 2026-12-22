@@ -1,6 +1,5 @@
 import { Hash } from 'lucide-react';
-import { useTranslation } from 'react-i18next';
-import { Trans } from '@/shared/components/Trans/Trans';
+import { Trans, useTranslation } from 'react-i18next';
 import { Button } from '@/shared/components/Button/Button';
 import { toast } from '@/shared/components/Toast';
 import { toUserMessage } from '@/lib/errors';
