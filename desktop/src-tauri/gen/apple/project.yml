@@ -41,6 +41,8 @@ targets:
         buildPhase: resources
         type: folder
       - path: LaunchScreen.storyboard
+      - path: PrivacyInfo.xcprivacy
+        buildPhase: resources
     info:
       path: chat-systems-desktop_iOS/Info.plist
       properties:
@@ -64,6 +66,7 @@ targets:
     entitlements:
       path: chat-systems-desktop_iOS/chat-systems-desktop_iOS.entitlements
       properties:
+        aps-environment: production
         keychain-access-groups:
           - $(AppIdentifierPrefix)com.chatsystems.mobile.push
     scheme:
@@ -80,6 +83,9 @@ targets:
         ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES: true
         EXCLUDED_ARCHS[sdk=iphoneos*]: x86_64
         CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]: chat-systems-desktop_iOS/simulator.entitlements
+      configs:
+        debug:
+          CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]: chat-systems-desktop_iOS/personal.entitlements
       groups: [app]
     dependencies:
       - target: PushService
@@ -103,6 +109,9 @@ targets:
   PushService:
     type: app-extension
     platform: iOS
+    configFiles:
+      debug: App.xcconfig
+      release: App.xcconfig
     sources:
       - path: PushService
       - path: ../../plugins/push/ios/Sources/PushKeys.swift
@@ -112,8 +121,8 @@ targets:
     info:
       path: PushService/Info.plist
       properties:
-        CFBundleDisplayName: Chat Systems
-        CFBundleShortVersionString: 0.1.0
+        CFBundleDisplayName: $(PHONE_APP_NAME)
+        CFBundleShortVersionString: $(PHONE_APP_VERSION)
         CFBundleVersion: "0.1.0"
         PushKeychainGroup: $(AppIdentifierPrefix)com.chatsystems.mobile.push
         NSExtension:
@@ -126,6 +135,6 @@ targets:
           - $(AppIdentifierPrefix)com.chatsystems.mobile.push
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.chatsystems.mobile.PushService
+        PRODUCT_BUNDLE_IDENTIFIER: $(PHONE_APP_ID).PushService
         ARCHS: [arm64]
         EXCLUDED_ARCHS[sdk=iphoneos*]: x86_64

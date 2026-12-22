@@ -1555,8 +1555,9 @@ the gateway moves a huddle and the browsers follow is checked with two browsers 
 ## Phone push (the relay)
 
 Apple and Google take a push only from the publisher of an app, so a phone app with the
-app closed hears about a message only through `chat-push-relay`, which the publisher of the
-phone apps runs. An instance does not run it: it is handed a URL and a key.
+app closed hears about a message only through `chat-push-relay`, run by whoever publishes that
+app. That is normally you, next to your own server: [phone-apps.md](./phone-apps.md#4-push)
+sets both up. One relay can also serve several instances whose people share one app.
 
 **On an instance.** Set `PUSH_RELAY_URL` and `PUSH_RELAY_KEY` on both `chat-api` and
 `chat-worker` (the api tells the app the relay is there and stores the phones, the worker
@@ -1569,7 +1570,7 @@ again when it opens), on erasure, and when the relay reports its token dead. Wat
 `phone_push_failed_total` on the worker: a steady rise is a relay that is down or refuses
 the key.
 
-**Running the relay.** Only for whoever publishes the apps:
+**Running the relay.** For whoever publishes the apps:
 
 ```
 docker compose --profile relay up -d push-relay
@@ -1596,8 +1597,9 @@ and is `<server id>.<HMAC>`: the relay keeps no list of instances. To cut one of
 server id (the part before the dot) to `RELAY_REVOKED_SERVERS`, comma-separated, and
 restart. `RELAY_PUSHES_PER_MINUTE` (600) caps one instance; past it the relay answers `429`
 and the instance drops that push. The log has one line per push with the server, platform,
-kind and outcome, never a token or a payload. Put it behind TLS like the rest; it serves
-`POST /v1/push` and `/livez` on `:3100`.
+kind and outcome, never a token or a payload. It serves `POST /v1/push` and `/livez` on `:3100`,
+published on the host's loopback only: an instance in the same compose project reaches it at
+`http://push-relay:3100`, and one elsewhere needs a TLS proxy in front of it.
 
 ## Importing a Slack export
 

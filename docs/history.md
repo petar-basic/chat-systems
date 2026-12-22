@@ -4619,3 +4619,31 @@ so the extension opening a real push waits for an APNs sandbox push and the paid
 in CS-146, with the iPhone build signed with the extension and the keychain group. The
 simulator has no VoIP token, so the CallKit ring waits for an iPhone. Android end to end, the
 push and the `ConnectionService` ring, waits for the Firebase project.
+
+### [CS-146] Phone release builds, signed by whoever runs the server ✅ shipped
+
+The ticket waited on who would hold the Apple Developer account and the Play upload key. The
+answer, on 2026-12-22, is that the project holds neither: each operator publishes their own
+phone apps and runs their own push relay. What is left for them is the accounts. A fork takes
+its settings as repository variables and secrets, and `phone-release.yml` builds both apps,
+sends iOS to TestFlight and, when it has a service account, Android to Play's internal track.
+[phone-apps.md](./phone-apps.md) goes through it.
+
+The app's id, name, version and team come from files git ignores: `own.conf.json` for Tauri,
+`own.xcconfig` for the push extension, which Tauri does not name, and `own.properties` for
+Android, where the Tauri identifier has to stay because it is the Kotlin package. iOS signs in
+Apple's cloud with an App Store Connect key, so there is no certificate or profile to make. The
+app gained a privacy manifest, which the App Store asks for.
+
+The project moved to Tauri 2.13 and tao 0.38, so a `chat-systems://open` link that starts the
+closed iPhone app is no longer dropped.
+
+Building with settings filled in for the first time found these faults:
+- Any Firebase value broke the Android build, because Gradle's `resValues` was off.
+- `FIREBASE_*` in the environment never reached Gradle, which Tauri starts with an environment of
+  its own. The values are read from `own.properties` only.
+- With an App Store Connect key Tauri archives unsigned, and then `$(AppIdentifierPrefix)` is
+  empty in `Info.plist` and copied as it stands into the signature. The app could not have
+  written its push keys. The workflow puts the team id in before the build.
+- The push extension kept the project's id and version whatever the app was called.
+- The relay's port was open on every interface without TLS; it is on the loopback now.

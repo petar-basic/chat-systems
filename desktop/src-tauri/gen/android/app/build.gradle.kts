@@ -14,30 +14,43 @@ val tauriProperties = Properties().apply {
     }
 }
 
-val firebaseProperties = Properties().apply {
-    val propFile = rootProject.file("firebase.properties")
+fun optionalProperties(name: String) = Properties().apply {
+    val propFile = rootProject.file(name)
     if (propFile.exists()) {
-        propFile.inputStream().use { load(it) }
+        propFile.reader().use { load(it) }
     }
 }
 
-fun firebase(name: String, env: String): String? =
-    firebaseProperties.getProperty(name) ?: System.getenv(env)?.takeIf { it.isNotBlank() }
+val ownProperties = optionalProperties("own.properties")
+val keystoreProperties = optionalProperties("keystore.properties")
+
+fun own(name: String): String? = ownProperties.getProperty(name)?.trim()?.takeIf { it.isNotEmpty() }
 
 android {
     compileSdk = 37
     namespace = "com.chatsystems.mobile"
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
-        applicationId = "com.chatsystems.mobile"
+        manifestPlaceholders["appName"] = own("appName") ?: "Chat Systems"
+        applicationId = own("applicationId") ?: "com.chatsystems.mobile"
         minSdk = 26
         targetSdk = 37
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
-        firebase("appId", "FIREBASE_APP_ID")?.let { resValue("string", "google_app_id", it) }
-        firebase("apiKey", "FIREBASE_API_KEY")?.let { resValue("string", "google_api_key", it) }
-        firebase("projectId", "FIREBASE_PROJECT_ID")?.let { resValue("string", "project_id", it) }
-        firebase("senderId", "FIREBASE_SENDER_ID")?.let { resValue("string", "gcm_defaultSenderId", it) }
+        own("firebaseAppId")?.let { resValue("string", "google_app_id", it) }
+        own("firebaseApiKey")?.let { resValue("string", "google_api_key", it) }
+        own("firebaseProjectId")?.let { resValue("string", "project_id", it) }
+        own("firebaseSenderId")?.let { resValue("string", "gcm_defaultSenderId", it) }
+    }
+    signingConfigs {
+        if (!keystoreProperties.isEmpty) {
+            create("upload") {
+                storeFile = rootProject.file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+            }
+        }
     }
     buildTypes {
         getByName("debug") {
@@ -53,6 +66,7 @@ android {
             }
         }
         getByName("release") {
+            signingConfig = signingConfigs.findByName("upload")
             optimization {
                enable = true
             }
@@ -70,6 +84,7 @@ android {
     }
     buildFeatures {
         buildConfig = true
+        resValues = true
     }
 }
 

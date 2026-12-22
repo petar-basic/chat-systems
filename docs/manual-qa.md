@@ -690,9 +690,6 @@ reaches the Mac's `localhost`; the Android emulator needs `adb reverse tcp:8080 
       `chat-systems://open?url=` and a message link, URL-encoded (`xcrun simctl openurl booted '…'`,
       or `adb shell am start -a android.intent.action.VIEW -d '…'`): the app opens that message.
       A link to a server the app is not signed in to opens *Add a server* with it filled in.
-      Known gap: on iOS a link that starts a closed app only opens it where it was left, because
-      tao 0.37 drops the URL a scene is launched with (fixed in tao 0.38, which Tauri 2.12
-      does not take yet; CS-146 moves to it). Open in the background, the app follows it.
 - [ ] **Another server.** From the drawer, *Add instance* shows its form over the page, and
       the drawer closes.
 - [ ] **Notifications.** Opening a workspace the first time, the phone asks to allow

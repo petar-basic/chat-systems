@@ -173,9 +173,8 @@ without a body, which the script skips, and the alias carries its filter.
 `chat-systems://open?url=<a link to a server>` opens the app at that link: a server, a channel
 or a message on a server it is signed in to, or *Add a server* with that server filled in. The
 deep-link plugin registers the scheme for the host `open` (`plugins.deep-link.mobile` in
-`tauri.conf.json`), so on Android neither link asks which app should open it. On iOS a link
-that launches the closed app is lost until Tauri takes tao 0.38 (CS-146); with the app running
-or in the background it arrives.
+`tauri.conf.json`), so on Android neither link asks which app should open it. A link that
+launches the closed app is asked for at start.
 
 A message that notifies, while the app is open or in the background, goes through
 `tauri-plugin-notification`, which asks the phone the first time. Tapping it opens the message
@@ -200,11 +199,9 @@ data message that Android shows as a full-screen call (`ConnectionService`); *An
 app in the huddle.
 
 Push needs the publisher's accounts. iOS needs the `aps-environment` entitlement, which only a
-paid Apple Developer team can sign, so for now only the simulator build carries it
-(`simulator.entitlements`) and a device build signs as before, without push; CS-146 adds it to
-the device build. Android needs a Firebase project: put its `appId`, `apiKey`, `projectId` and
-`senderId` in `src-tauri/gen/android/firebase.properties` (ignored by git) or in
-`FIREBASE_APP_ID`, `FIREBASE_API_KEY`, `FIREBASE_PROJECT_ID` and `FIREBASE_SENDER_ID`, and the
+paid Apple Developer team can sign: a release build carries it, and a debug build for a device
+signs with `personal.entitlements`, without push, so a free Apple ID can still sign it. Android
+needs a Firebase project, whose values go in `src-tauri/gen/android/own.properties`, and the
 build writes them as the resources Firebase reads. Without them Firebase stays off and the app
 registers nothing.
 
@@ -231,5 +228,8 @@ chat-systems-desktop_iOS -destination id=<the phone's UDID> -allowProvisioningUp
 DEVELOPMENT_TEAM=<team id>` once: `tauri ios build` builds for a generic device, so without it
 the phone is never registered with the team.
 
-Release builds for TestFlight and Play wait on the signing accounts (CS-146).
+Signed builds under your own name, id and accounts, from
+[`phone-release.yml`](../.github/workflows/phone-release.yml) or by hand, are in
+[docs/phone-apps.md](../docs/phone-apps.md). `App.xcconfig` gives the push extension the app's
+id, name and version, which Tauri writes only into the app itself.
 
