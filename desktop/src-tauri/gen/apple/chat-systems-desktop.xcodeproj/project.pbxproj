@@ -23,6 +23,7 @@
 		E2C1629A9652474219CEEF8E /* assets in Resources */ = {isa = PBXBuildFile; fileRef = 3F4BE58B393B7203A07A6659 /* assets */; };
 		EC7E127A68BF17E40B69F0D1 /* CoreGraphics.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6835B5328D5F17D4FA2F0CD6 /* CoreGraphics.framework */; };
 		F32208D3763F4D4BFB62148C /* UIKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 8ED77DE4D3DDD3DE3C7B83D8 /* UIKit.framework */; };
+		FAADAE91D67A490DD933A90A /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 83DDF7CBAC1C0BF527273F91 /* PrivacyInfo.xcprivacy */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -57,6 +58,7 @@
 		1A3C05A27493566C17969BC0 /* session.rs */ = {isa = PBXFileReference; path = session.rs; sourceTree = "<group>"; };
 		216373067585EFA6B4FCA049 /* main.rs */ = {isa = PBXFileReference; path = main.rs; sourceTree = "<group>"; };
 		350A759F3316C62B718D51E1 /* servers.rs */ = {isa = PBXFileReference; path = servers.rs; sourceTree = "<group>"; };
+		3734FA297FC1056742385E98 /* personal.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = personal.entitlements; sourceTree = "<group>"; };
 		3AF7D89FF2F7E1754C557829 /* lib.rs */ = {isa = PBXFileReference; path = lib.rs; sourceTree = "<group>"; };
 		3F4BE58B393B7203A07A6659 /* assets */ = {isa = PBXFileReference; lastKnownFileType = folder; path = assets; sourceTree = SOURCE_ROOT; };
 		436238FC5078091F1EB88DFC /* PushKeys.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PushKeys.swift; path = ../../../plugins/push/ios/Sources/PushKeys.swift; sourceTree = "<group>"; };
@@ -70,8 +72,10 @@
 		6572CD78681E1C8FE7DFE79E /* simulator.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = simulator.entitlements; sourceTree = "<group>"; };
 		6815ADABBBCC941946D07CC4 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		6835B5328D5F17D4FA2F0CD6 /* CoreGraphics.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreGraphics.framework; path = System/Library/Frameworks/CoreGraphics.framework; sourceTree = SDKROOT; };
+		6936409746AE649726CB573D /* App.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = App.xcconfig; sourceTree = "<group>"; };
 		6FFDCC9B3FAE1FEDF4DDE1B6 /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
 		744B2BE76041290913879832 /* bridge.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = bridge.js; sourceTree = "<group>"; };
+		83DDF7CBAC1C0BF527273F91 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		877ED86289752D2C015513ED /* chat-systems-desktop_iOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "chat-systems-desktop_iOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		8ED77DE4D3DDD3DE3C7B83D8 /* UIKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = UIKit.framework; path = System/Library/Frameworks/UIKit.framework; sourceTree = SDKROOT; };
 		904F96166298C20CC867D8D0 /* updates.rs */ = {isa = PBXFileReference; path = updates.rs; sourceTree = "<group>"; };
@@ -87,6 +91,7 @@
 		CA444E27289645192A695459 /* QuartzCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = QuartzCore.framework; path = System/Library/Frameworks/QuartzCore.framework; sourceTree = SDKROOT; };
 		D59998E92C84CB29571129A5 /* mod.rs */ = {isa = PBXFileReference; path = mod.rs; sourceTree = "<group>"; };
 		D5EB493643CA1880BE5B6CBA /* chat-systems-desktop_iOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "chat-systems-desktop_iOS.entitlements"; sourceTree = "<group>"; };
+		F0548101068EA5DA2533E264 /* words.rs */ = {isa = PBXFileReference; path = words.rs; sourceTree = "<group>"; };
 		F6D60848B18BDF7ECF3F2897 /* PushService.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = PushService.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		FDA22ABA19755A77A109AFC8 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -154,6 +159,7 @@
 				96FFB69E9C593896AD349B71 /* sso.rs */,
 				6322B927E0AE4D75AB308DD5 /* titlebar.rs */,
 				904F96166298C20CC867D8D0 /* updates.rs */,
+				F0548101068EA5DA2533E264 /* words.rs */,
 				BC5DACCBBD38BFAE98BB245D /* workspaces.rs */,
 			);
 			path = desktop;
@@ -181,11 +187,21 @@
 			name = Frameworks;
 			sourceTree = "<group>";
 		};
+		5EB62E0731D4BB499C56A5A7 /* apple */ = {
+			isa = PBXGroup;
+			children = (
+				6936409746AE649726CB573D /* App.xcconfig */,
+			);
+			name = apple;
+			path = .;
+			sourceTree = "<group>";
+		};
 		6DB9B179CE023081BF488FDA /* chat-systems-desktop_iOS */ = {
 			isa = PBXGroup;
 			children = (
 				D5EB493643CA1880BE5B6CBA /* chat-systems-desktop_iOS.entitlements */,
 				FDA22ABA19755A77A109AFC8 /* Info.plist */,
+				3734FA297FC1056742385E98 /* personal.entitlements */,
 				6572CD78681E1C8FE7DFE79E /* simulator.entitlements */,
 			);
 			path = "chat-systems-desktop_iOS";
@@ -226,6 +242,8 @@
 				3F4BE58B393B7203A07A6659 /* assets */,
 				6815ADABBBCC941946D07CC4 /* Assets.xcassets */,
 				6FFDCC9B3FAE1FEDF4DDE1B6 /* LaunchScreen.storyboard */,
+				83DDF7CBAC1C0BF527273F91 /* PrivacyInfo.xcprivacy */,
+				5EB62E0731D4BB499C56A5A7 /* apple */,
 				6DB9B179CE023081BF488FDA /* chat-systems-desktop_iOS */,
 				57BEAD793F67EBE0F13E8E2C /* Externals */,
 				9F4525C6E7A3B303CE500DE3 /* PushService */,
@@ -242,20 +260,6 @@
 				0D2E1F0FFB9668AA966054C3 /* chat-systems-desktop */,
 			);
 			path = Sources;
-			sourceTree = "<group>";
-		};
-		"TEMP_260537E4-76EC-4341-AD79-5EB004A769D8" /* arm64 */ = {
-			isa = PBXGroup;
-			children = (
-			);
-			path = arm64;
-			sourceTree = "<group>";
-		};
-		"TEMP_A78E6120-931E-4C9F-AB11-7F1C25D9DC1A" /* x86_64 */ = {
-			isa = PBXGroup;
-			children = (
-			);
-			path = x86_64;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -338,6 +342,7 @@
 			files = (
 				367AEEB072FA2DA3E117AAF0 /* Assets.xcassets in Resources */,
 				C28A9ED9C49E441CE6F7E9EE /* LaunchScreen.storyboard in Resources */,
+				FAADAE91D67A490DD933A90A /* PrivacyInfo.xcprivacy in Resources */,
 				E2C1629A9652474219CEEF8E /* assets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -463,6 +468,7 @@
 				);
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = "chat-systems-desktop_iOS/chat-systems-desktop_iOS.entitlements";
+				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = "chat-systems-desktop_iOS/personal.entitlements";
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = "chat-systems-desktop_iOS/simulator.entitlements";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				ENABLE_BITCODE = NO;
@@ -488,6 +494,7 @@
 		};
 		39B051B150E4A67A847D1A43 /* debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 6936409746AE649726CB573D /* App.xcconfig */;
 			buildSettings = {
 				ARCHS = (
 					arm64,
@@ -500,7 +507,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.chatsystems.mobile.PushService;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PHONE_APP_ID).PushService";
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -540,6 +547,7 @@
 		};
 		91A7FCE5DA36800E0F1F6964 /* release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 6936409746AE649726CB573D /* App.xcconfig */;
 			buildSettings = {
 				ARCHS = (
 					arm64,
@@ -552,7 +560,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.chatsystems.mobile.PushService;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(PHONE_APP_ID).PushService";
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};

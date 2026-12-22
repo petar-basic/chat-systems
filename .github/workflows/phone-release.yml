@@ -1,0 +1,206 @@
+name: Phone release
+
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Chat Systems version this code is, such as 5.0.0
+        required: true
+
+concurrency:
+  group: phone-release-${{ inputs.version || github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  RELEASE: ${{ inputs.version || github.event.workflow_run.head_branch }}
+  APP_ID: ${{ vars.PHONE_APP_ID }}
+  APP_NAME: ${{ vars.PHONE_APP_NAME || 'Chat Systems' }}
+
+jobs:
+  ios:
+    name: iOS
+    if: >-
+      vars.PHONE_APP_ID != '' && vars.APPLE_TEAM_ID != '' &&
+      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+      APPLE_API_KEY: ${{ vars.APPLE_API_KEY_ID }}
+      APPLE_API_ISSUER: ${{ vars.APPLE_API_ISSUER }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && format('refs/tags/{0}', github.event.workflow_run.head_branch) || github.ref }}
+
+      - name: Version
+        run: |
+          version="${RELEASE#v}"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "APP_VERSION=$version" >> "$GITHUB_ENV"
+
+      - uses: dtolnay/rust-toolchain@1.98.0
+        with:
+          targets: aarch64-apple-ios
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: |
+            desktop/package-lock.json
+            frontend/package-lock.json
+
+      - name: Install dependencies
+        run: |
+          npm ci --prefix desktop
+          npm ci --prefix frontend
+
+      - name: The app's own name, id and team
+        working-directory: desktop/src-tauri
+        run: |
+          jq -n --arg id "$APP_ID" --arg name "$APP_NAME" --arg version "$APP_VERSION" \
+            --arg team "$TEAM_ID" --arg build "$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" \
+            '{identifier: $id, productName: $name, version: $version,
+              bundle: {iOS: {developmentTeam: $team, bundleVersion: $build}}}' > own.conf.json
+          {
+            echo "PHONE_APP_ID = $APP_ID"
+            echo "PHONE_APP_NAME = $APP_NAME"
+            echo "PHONE_APP_VERSION = $APP_VERSION"
+            echo "DEVELOPMENT_TEAM = $TEAM_ID"
+          } > gen/apple/own.xcconfig
+          grep -rlF '$(AppIdentifierPrefix)' Info.ios.plist gen/apple --include='*.plist' --include='*.entitlements' |
+            xargs sed -i '' "s/\$(AppIdentifierPrefix)/$TEAM_ID./"
+
+      - name: App Store Connect key
+        env:
+          KEY: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          path="$HOME/.appstoreconnect/private_keys/AuthKey_$APPLE_API_KEY.p8"
+          mkdir -p "$(dirname "$path")"
+          (umask 077; printf '%s\n' "$KEY" > "$path")
+          echo "APPLE_API_KEY_PATH=$path" >> "$GITHUB_ENV"
+
+      - name: Build
+        working-directory: desktop
+        run: npx tauri ios build --export-method app-store-connect --config src-tauri/own.conf.json
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ios-${{ env.APP_VERSION }}
+          path: desktop/src-tauri/gen/apple/build/arm64/*.ipa
+          if-no-files-found: error
+
+      - name: Send to TestFlight
+        run: |
+          xcrun altool --upload-app --type ios --file desktop/src-tauri/gen/apple/build/arm64/*.ipa \
+            --apiKey "$APPLE_API_KEY" --apiIssuer "$APPLE_API_ISSUER"
+
+  android:
+    name: Android
+    if: >-
+      vars.PHONE_APP_ID != '' && vars.ANDROID_KEY_ALIAS != '' &&
+      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      TO_PLAY: ${{ secrets.PLAY_SERVICE_ACCOUNT != '' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && format('refs/tags/{0}', github.event.workflow_run.head_branch) || github.ref }}
+
+      - name: Version
+        run: |
+          version="${RELEASE#v}"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "APP_VERSION=$version" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
+
+      - uses: dtolnay/rust-toolchain@1.98.0
+        with:
+          targets: aarch64-linux-android, armv7-linux-androideabi, x86_64-linux-android
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: |
+            desktop/package-lock.json
+            frontend/package-lock.json
+
+      - name: Install dependencies
+        run: |
+          npm ci --prefix desktop
+          npm ci --prefix frontend
+
+      - name: The app's own name, id and Firebase project
+        working-directory: desktop/src-tauri
+        env:
+          FIREBASE_APP_ID: ${{ vars.FIREBASE_APP_ID }}
+          FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
+          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+          FIREBASE_SENDER_ID: ${{ vars.FIREBASE_SENDER_ID }}
+        run: |
+          jq -n --arg version "$APP_VERSION" \
+            --argjson code "$((10000000 + GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT))" \
+            '{version: $version, bundle: {android: {versionCode: $code}}}' > own.conf.json
+          {
+            echo "applicationId=$APP_ID"
+            echo "appName=$APP_NAME"
+            echo "firebaseAppId=$FIREBASE_APP_ID"
+            echo "firebaseApiKey=$FIREBASE_API_KEY"
+            echo "firebaseProjectId=$FIREBASE_PROJECT_ID"
+            echo "firebaseSenderId=$FIREBASE_SENDER_ID"
+          } > gen/android/own.properties
+
+      - name: Upload key
+        working-directory: desktop/src-tauri/gen/android
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ vars.ANDROID_KEY_ALIAS }}
+        run: |
+          umask 077
+          printf '%s' "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/upload.jks"
+          {
+            echo "storeFile=$RUNNER_TEMP/upload.jks"
+            echo "storePassword=${KEYSTORE_PASSWORD//\\/\\\\}"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=${KEY_PASSWORD//\\/\\\\}"
+          } > keystore.properties
+
+      - name: Build
+        working-directory: desktop
+        run: >-
+          npx tauri android build --aab --apk --target aarch64 armv7 x86_64
+          --config src-tauri/own.conf.json
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android-${{ env.APP_VERSION }}
+          path: |
+            desktop/src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk
+            desktop/src-tauri/gen/android/app/build/outputs/bundle/universalRelease/*.aab
+          if-no-files-found: error
+
+      - name: Send to Play's internal track
+        if: env.TO_PLAY == 'true'
+        uses: r0adkll/upload-google-play@v1.1.5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT }}
+          packageName: ${{ vars.PHONE_APP_ID }}
+          releaseFiles: desktop/src-tauri/gen/android/app/build/outputs/bundle/universalRelease/*.aab
+          track: internal

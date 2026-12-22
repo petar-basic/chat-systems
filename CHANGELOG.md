@@ -47,6 +47,15 @@ instead of building from source (see [Upgrade](docs/RUNBOOK.md#upgrade)).
   client sends its version in `X-Client-Version`. A server that no longer serves that
   version answers `426`, and the app says the server needs a newer app. A server with no
   `/api/v1` gets a banner saying it is too old for this app (CS-141).
+- Phone apps for iOS and Android. Each operator builds, signs and publishes their own, under
+  their own name and id: a fork, a page of settings and the *Phone release* workflow, which sends
+  iOS to TestFlight and makes an APK and an AAB for Android. The apps sign in by password, SSO,
+  passkey or emailed code, keep the session in the Keychain or the Keystore, hold huddles with
+  the screen locked and open `chat-systems://` links. Step by step in `docs/phone-apps.md`
+  (CS-143, CS-144, CS-146).
+- Push to the phone apps with the app closed, and a ring for a huddle, through
+  `chat-push-relay`, a small service the operator runs next to the server. It forwards encrypted
+  payloads and never sees a message. `PUSH_RELAY_URL` and `PUSH_RELAY_KEY` turn it on (CS-145).
 - The desktop app speaks the system's language, for its menus, dialogs, tray and *Add a
   server*, once that language has a file in `desktop/locales/`. Until then, and for any word
   a file leaves out, it speaks English.

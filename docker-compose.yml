@@ -345,7 +345,7 @@ services:
     volumes:
       - ${RELAY_CREDENTIALS_DIR:-./relay-credentials}:/credentials:ro
     ports:
-      - "3100:3100"
+      - "127.0.0.1:3100:3100"
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3100/livez"]
       interval: 30s
