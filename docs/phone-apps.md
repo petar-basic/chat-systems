@@ -38,6 +38,19 @@ git checkout src-tauri/icons
 
 The last line keeps the desktop icons; leave it out to change those too.
 
+Two more places hold the logo shown while the app starts and on the sign-in page:
+
+- `frontend/public/favicon.svg`, the logo inside the app and on your server's web page.
+- The same picture as PNGs, for the launch screens. From `desktop/`:
+
+  ```bash
+  npx tauri icon ../frontend/public/favicon.svg -p 80 -p 160 -p 240 -p 320 -o launch
+  ```
+
+  The first three replace `LaunchLogo.png`, `LaunchLogo@2x.png` and `LaunchLogo@3x.png` in
+  `src-tauri/gen/apple/Assets.xcassets/LaunchLogo.imageset`, and `320x320.png` replaces
+  `src-tauri/gen/android/app/src/main/res/drawable-xxxhdpi/launch_logo.png`.
+
 ## 2. iOS
 
 1. In [Certificates, Identifiers & Profiles](https://developer.apple.com/account/resources/identifiers/list),

@@ -228,7 +228,7 @@ export function showNotification(
 
   const notification = new Notification(title, {
     body,
-    icon: '/favicon.ico',
+    icon: '/icons/icon-192.png',
     tag,
   });
 

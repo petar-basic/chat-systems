@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/shared/components/Button/Button';
 import { TextInput } from '@/shared/components/Form/TextInput';
-import { Plus, ServerCrash, RefreshCw, Upload } from 'lucide-react';
+import { Plus, Server, RefreshCw, Upload } from 'lucide-react';
 import type { Workspace } from '@/stores/workspace';
 import { useInstanceStore } from '@/stores/instances';
 import { useWsStatusStore } from '@/stores/wsStatus';
@@ -255,7 +255,7 @@ export default function WorkspaceSidebar({
                 data-tooltip-side="right"
                 aria-label={t('rail.addInstance')}
               >
-                <ServerCrash className="w-4 h-4" />
+                <Server className="w-4 h-4" />
               </button>
             </>
           )}

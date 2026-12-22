@@ -6,8 +6,14 @@ pub fn use_device_store() -> keyring_core::Result<()> {
     #[cfg(target_os = "ios")]
     keyring_core::set_default_store(apple_native_keyring_store::protected::Store::new()?);
     #[cfg(target_os = "android")]
-    keyring_core::set_default_store(android_native_keyring_store::Store::new()?);
+    keyring_core::set_default_store(android_store()?);
     Ok(())
+}
+
+#[cfg(target_os = "android")]
+fn android_store() -> keyring_core::Result<std::sync::Arc<android_native_keyring_store::Store>> {
+    use android_native_keyring_store::Store;
+    Store::new().or_else(|_| Store::new())
 }
 
 #[tauri::command(async)]

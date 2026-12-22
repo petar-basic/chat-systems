@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/shared/components/Button/Button';
 import { TextInput } from '@/shared/components/Form/TextInput';
 import { PanelHeader } from '@/shared/components/PanelHeader/PanelHeader';
-import { ServerCrash, LogIn } from 'lucide-react';
+import { Server, LogIn } from 'lucide-react';
 import { useInstanceStore } from '@/stores/instances';
 import { isTotpRequired } from '@/lib/errors';
 
@@ -46,7 +46,7 @@ export default function AddInstancePanel({ onClose }: Props) {
       <div className="relative z-10 w-80 bg-surface border-r border-line flex flex-col h-full shadow-2xl">
         <PanelHeader
           title={t('workspace:rail.addInstance')}
-          icon={<ServerCrash className="h-4 w-4 text-accent" />}
+          icon={<Server className="h-4 w-4 text-accent" />}
           onClose={onClose}
         />
 

@@ -65,6 +65,16 @@ instead of building from source (see [Upgrade](docs/RUNBOOK.md#upgrade)).
   app that does not update itself, instead of one that updates into this project's app. If your
   fork edited `tauri.release.conf.json`, set `DESKTOP_UPDATER_PUBKEY` now.
 
+### Changed
+
+- The sign-in page, the invitation page and the loading screen show the app's logo, and buttons
+  use the logo's purple. The page shows the logo while the app is still loading, instead of
+  nothing.
+
+### Fixed
+
+- Desktop notifications from the browser show the app's icon.
+
 ## [4.8.2] — 2026-12-20
 
 ### Upgrading from 4.8.1
