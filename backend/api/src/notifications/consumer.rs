@@ -44,7 +44,9 @@ pub async fn start_consumer(
                         )
                         .await;
                     }
-                    "huddle.ring" => notify_ring(&repo, &mut pub_conn, &delivery.event).await,
+                    "huddle.ring" => {
+                        notify_ring(&app_state, &repo, &push, &mut pub_conn, &delivery.event).await;
+                    }
                     "list.comment_upserted" | "list.assigned" => {
                         notify_list(&app_state, &repo, &push, &mut pub_conn, &delivery.event).await;
                     }
@@ -436,15 +438,7 @@ async fn deliver(
         return;
     }
 
-    let language = state
-        .profile_repo
-        .preferences(uid)
-        .await
-        .ok()
-        .flatten()
-        .map(|prefs| prefs.language)
-        .unwrap_or_default();
-    let words = super::text::words(language);
+    let words = words_for(state, uid).await;
     let badge = repo.unread_count_everywhere(uid).await.unwrap_or(0);
     push.send_to_user(
         uid,
@@ -461,12 +455,29 @@ async fn deliver(
     .await;
 }
 
+async fn words_for(
+    state: &crate::state::AppState,
+    user_id: uuid::Uuid,
+) -> super::text::Words<'static> {
+    let language = state
+        .profile_repo
+        .preferences(user_id)
+        .await
+        .ok()
+        .flatten()
+        .map(|prefs| prefs.language)
+        .unwrap_or_default();
+    super::text::words(language)
+}
+
 /// A ring that reaches the worker late — redelivered after a crash, or read
 /// from a backlog — is dropped rather than rung: a call announced a minute
 /// after it started is worse than one not announced. A ring delivered twice
 /// creates one notification, because the row is unique per person and call.
 pub async fn notify_ring(
+    state: &crate::state::AppState,
     repo: &NotificationRepo,
+    push: &PushSender,
     pub_conn: &mut redis::aio::ConnectionManager,
     event: &Event,
 ) {
@@ -529,6 +540,32 @@ pub async fn notify_ring(
     });
     let json = serde_json::to_string(&notif_event).unwrap_or_default();
     let _: Result<(), _> = pub_conn.publish("events:notification", &json).await;
+
+    if crate::presence::is_active(pub_conn, to_user_id).await {
+        return;
+    }
+    let words = words_for(state, to_user_id).await;
+    let caller = match data.from_user_id {
+        Some(from) => state
+            .profile_repo
+            .name(workspace_id, from)
+            .await
+            .ok()
+            .flatten(),
+        None => None,
+    }
+    .unwrap_or_else(|| words.get("activity.someone", &[]));
+    push.ring_user(
+        to_user_id,
+        &crate::push::relay::PhonePush::ring(
+            caller,
+            words.get("activity.call", &[]),
+            workspace_id,
+            huddle_id,
+            data.from_user_id,
+        ),
+    )
+    .await;
 }
 
 pub async fn notify_list(

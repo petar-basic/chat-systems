@@ -36,6 +36,7 @@ pub struct AppConfig {
     pub instance_icon_url: Option<String>,
 
     pub cors_origins: String,
+    pub app_origins: String,
 
     pub storage_backend: StorageBackend,
     pub local_storage_path: String,
@@ -93,6 +94,8 @@ pub struct AppConfig {
     pub vapid_public_key: String,
     pub vapid_private_key: String,
     pub vapid_subject: String,
+    pub push_relay_url: String,
+    pub push_relay_key: String,
 
     pub oidc_issuer: String,
     pub oidc_client_id: String,
@@ -161,6 +164,7 @@ impl AppConfig {
             instance_name: env_or("INSTANCE_NAME", "Chat Systems"),
             instance_icon_url: std::env::var("INSTANCE_ICON_URL").ok(),
             cors_origins: env_or("CORS_ORIGINS", "http://localhost:3001"),
+            app_origins: env_or("APP_ORIGINS", shared_common::cors::APP_ORIGINS),
             storage_backend,
             local_storage_path: env_or("LOCAL_STORAGE_PATH", "./data/files"),
             s3_endpoint: env_or("S3_ENDPOINT", "http://localhost:9000"),
@@ -211,6 +215,8 @@ impl AppConfig {
             vapid_public_key: env_or("VAPID_PUBLIC_KEY", ""),
             vapid_private_key: env_or("VAPID_PRIVATE_KEY", ""),
             vapid_subject: env_or("VAPID_SUBJECT", "mailto:admin@localhost"),
+            push_relay_url: env_or("PUSH_RELAY_URL", ""),
+            push_relay_key: env_or("PUSH_RELAY_KEY", ""),
         };
         let mut config = config;
         config.smtp_tls_mode = resolve_smtp_tls_mode(&config.smtp_host);
@@ -359,6 +365,7 @@ impl AppConfig {
             instance_name: "Test".to_string(),
             instance_icon_url: None,
             cors_origins: String::new(),
+            app_origins: String::new(),
             storage_backend: StorageBackend::Local,
             local_storage_path: "./data/files".to_string(),
             s3_endpoint: String::new(),
@@ -399,6 +406,8 @@ impl AppConfig {
             vapid_public_key: String::new(),
             vapid_private_key: String::new(),
             vapid_subject: "mailto:test@test.local".into(),
+            push_relay_url: String::new(),
+            push_relay_key: String::new(),
             login_attempts_per_email: 10,
             login_attempts_per_ip: 30,
             login_attempts_window_secs: 900,

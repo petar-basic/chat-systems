@@ -354,6 +354,10 @@ async fn followers_hear_about_a_reply_and_the_mentioned_hear_it_once(pool: PgPoo
             private_key: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8".into(),
             subject: "mailto:ops@test.local".into(),
         },
+        crate::push::relay::RelayTarget {
+            url: String::new(),
+            key: String::new(),
+        },
     );
     let mut payload = reply.clone();
     payload["workspace_id"] = json!(room.ws_id);

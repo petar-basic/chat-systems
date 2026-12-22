@@ -80,6 +80,7 @@ pub struct AccountErased {
     pub recovery_codes: u64,
     pub keywords: u64,
     pub push_subscriptions: u64,
+    pub push_devices: u64,
     pub sidebar_sections: u64,
     pub profile_fields: u64,
     pub drafts: u64,
@@ -382,6 +383,10 @@ impl ExportRepo {
                 .execute(&mut *tx)
                 .await?
                 .rows_affected();
+        let push_devices = sqlx::query!("DELETE FROM push_devices WHERE user_id = $1", user_id)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
         let sidebar_sections =
             sqlx::query!("DELETE FROM sidebar_sections WHERE user_id = $1", user_id)
                 .execute(&mut *tx)
@@ -481,6 +486,7 @@ impl ExportRepo {
             recovery_codes,
             keywords,
             push_subscriptions,
+            push_devices,
             sidebar_sections,
             profile_fields,
             drafts,

@@ -18,6 +18,8 @@ import { applyLanguage } from '@/lib/i18n';
 import { useEmptyRailWhenSignedOut, useReportOtherServers } from '@/lib/desktopRail';
 import NewVersionBanner from '@/features/instance/NewVersionBanner';
 import ServerSupportBanner from '@/features/instance/ServerSupportBanner';
+import { AppLinks } from '@/features/instance/AppLinks';
+import { PhonePush } from '@/features/instance/PhonePush';
 
 const Router = BrowserRouter;
 
@@ -54,7 +56,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 function SignedInLayout() {
   return (
     <ProtectedRoute>
-      <div className="h-dvh flex flex-col bg-app">
+      <div className="h-dvh flex flex-col bg-app pt-safe">
         <NewVersionBanner />
         <ServerSupportBanner />
         <div className="flex-1 min-h-0 flex flex-col">
@@ -110,6 +112,8 @@ function AppContent() {
     <Router>
       <NotificationStream />
       <HuddleController />
+      <AppLinks />
+      <PhonePush />
       <Suspense fallback={<SplashScreen />}>
         <Routes>
           <Route path="/add-instance" element={<AddInstancePage />} />

@@ -5,6 +5,9 @@ the web client: each server is a webview in one window, showing that server's ow
 so the app always matches the version of the server it talks to. Why it is built this way is
 in [docs/native-apps-plan.md](../docs/native-apps-plan.md).
 
+The same project builds the phone apps for iOS and Android, which work the other way: they
+carry a copy of the web client. See [Phones](#phones).
+
 ## Download
 
 Every [release](https://github.com/petar-basic/chat-systems/releases/latest) carries the app:
@@ -28,16 +31,16 @@ signed with your accounts.
 | Path | What it is |
 |---|---|
 | `ui/` | The app's own pages: the workspace rail (`rail.html`) and *Add a server* (`index.html`) |
-| `src-tauri/src/lib.rs` | The window, its webviews, the menu and the commands the app's pages call |
-| `src-tauri/src/servers.rs` | Normalising an address, checking it is a Chat Systems server, and the saved list |
-| `src-tauri/src/navigation.rs` | Which links stay in the app, and where downloads go |
-| `src-tauri/src/bridge.js` | `window.chatSystemsDesktop`, injected into each server's page: how the page reports its workspaces, its theme and its workspace's colours, raises a notification, starts SSO or a passkey sign-in and hears the rail's and the notifications' clicks |
-| `src-tauri/src/workspaces.rs` | What the app accepts from a page's report: ids, names, unread counts, and an icon only as a small PNG the page drew |
-| `src-tauri/src/updates.rs` | Checking for an update, and asking to restart into it |
+| `src-tauri/src/desktop/mod.rs` | The window, its webviews, the menu and the commands the app's pages call |
+| `src-tauri/src/desktop/servers.rs` | Normalising an address, checking it is a Chat Systems server, and the saved list |
+| `src-tauri/src/desktop/navigation.rs` | Which links stay in the app, and where downloads go |
+| `src-tauri/src/desktop/bridge.js` | `window.chatSystemsDesktop`, injected into each server's page: how the page reports its workspaces, its theme and its workspace's colours, raises a notification, starts SSO or a passkey sign-in and hears the rail's and the notifications' clicks |
+| `src-tauri/src/desktop/workspaces.rs` | What the app accepts from a page's report: ids, names, unread counts, and an icon only as a small PNG the page drew |
+| `src-tauri/src/desktop/updates.rs` | Checking for an update, and asking to restart into it |
 | `locales/` | The app's own words, one JSON file per language, read by the menus, the dialogs and the pages in `ui/` |
-| `src-tauri/src/words.rs` | Which language the app speaks: the first of the system's languages that has a file in `locales/`, else English. A word missing from that file comes in English. A new language is its file plus one line in `TABLES` |
+| `src-tauri/src/desktop/words.rs` | Which language the app speaks: the first of the system's languages that has a file in `locales/`, else English. A word missing from that file comes in English. A new language is its file plus one line in `TABLES` |
 | `src-tauri/tauri.release.conf.json` | What a release build adds: the updater, its endpoint and public key, and signed update bundles |
-| `src-tauri/src/notifications.rs` | What the app accepts from a page's notification: a key it can hand back, a title and a body cut to banner length |
+| `src-tauri/src/desktop/notifications.rs` | What the app accepts from a page's notification: a key it can hand back, a title and a body cut to banner length |
 | `src-tauri/capabilities/` | Which pages may call the app: the rail and *Add a server*; a server's page gets only `report_workspaces`, `report_theme`, `report_colours`, `report_creation`, `report_other_servers`, `open_link`, `notify`, `start_sso` and `start_passkey`, granted at run time for its own origin |
 
 ## Run and build
@@ -118,6 +121,8 @@ npx tauri signer generate -w ~/.tauri/your-app.key
 | Secret | `APPLE_API_KEY_P8` | The whole text of the `.p8` file |
 
 With the certificate and no API key, the app is signed but not notarised, and macOS still warns.
+The [phone apps](../docs/phone-apps.md) take their API key from the same three settings and need
+one with the *Admin* role, which does for both.
 
 **Windows signing.** Without it SmartScreen warns on install. Azure Artifact Signing (formerly
 Trusted Signing) needs an Azure subscription and an identity Microsoft has validated:
@@ -211,3 +216,101 @@ runs the passkey, gets the same one-minute code from the server and hands it to 
 
 The servers you add are kept in `servers.json` in the app's config directory
 (`~/Library/Application Support/com.chatsystems.desktop` on macOS, or under your own id).
+
+## Phones
+
+The iOS and Android apps are targets of this project (Wave 37, CS-144). A store app that
+only loads a remote page is likely to be rejected, so a phone app carries its own build of
+the web client (`frontend/dist`) instead of a server's page. The client then talks to any
+server across origins with tokens and no cookies, as CS-143 made it and the server do: the
+app's origin is `tauri://localhost` on iOS and `http://tauri.localhost` on Android, which the
+server allows through `APP_ORIGINS`.
+
+| Path | What it is |
+|---|---|
+| `src-tauri/src/phone.rs` | The phone app: one window with the web client, a link that leaves it opened in the system browser, and on iOS the web view kept below the status bar |
+| `src-tauri/src/phone/session.rs` | Each server's refresh token, in the iOS Keychain (the data-protection keychain, readable while the phone is unlocked) or in shared preferences encrypted with an Android Keystore key: `load_session`, `save_session` and `forget_session`, keyed by the server's URL, through `keyring-core` and its Apple and Android stores |
+| `src-tauri/capabilities/phone.json` | On a phone, the app's own copy of the client may open a link in the browser, the mail app or the phone app, keep a server's session, open the sign-in sheet, hear the app's links, show a notification and hear it tapped, register for push and hear a push opened, and on Android hold a huddle in the background; it calls nothing else |
+| `src-tauri/plugins/push` | `tauri-plugin-push`, the app's own: `register` makes a P-256 key for a server (in the Keychain on iOS, in shared preferences under an Android Keystore key) and returns it with the APNs token (and the PushKit VoIP token) or, on Android, the Firebase Installation ID that `FirebaseMessaging.register()` hands `onRegistered`; `forget` drops a server's key; `take_opened` and the `opened` event hand the page a tapped push or an answered ring. A push is opened on the phone: on iOS by the `PushService` Notification Service Extension, which reads the key from the shared keychain group, on Android by its `FirebaseMessagingService`. A ring shows through CallKit on iOS and a self-managed `ConnectionService` with a full-screen call notification on Android |
+| `src-tauri/gen/apple/PushService` | The Notification Service Extension: opens the sealed push with the key `register` left in the keychain group `PushKeychainGroup` names, and shows its title, body, badge and thread |
+| `src-tauri/plugins/huddle` | `tauri-plugin-huddle`, the app's own: on Android, `begin` starts a foreground service of the microphone type with an ongoing *In a huddle* notification and `end` stops it, so the microphone stays open with the screen locked |
+| `src-tauri/tauri.ios.conf.json`, `tauri.android.conf.json` | What a phone build changes: the identifier `com.chatsystems.mobile`, the web client as the frontend, built first, and a content security policy that lets it reach any server |
+| `src-tauri/Info.ios.plist` | Merged into the iOS app's `Info.plist`: why it asks for the camera and the microphone, the `audio` background mode that keeps a huddle going with the screen locked, the `voip` mode a ring arrives through, and `PushKeychainGroup`, the keychain group the app and its extension share |
+| `src-tauri/gen/apple`, `src-tauri/gen/android` | The Xcode and Android Studio projects, generated by `tauri ios init` and `tauri android init` and committed with the changes below |
+| `src-tauri/gen/android/.../MainActivity.kt` | Keeps the web view clear of the status bar, the navigation bar and the keyboard: Android 15 and later draw an app under them |
+| `src-tauri/icons/phone.svg` | The phone icon, a full square that iOS and Android round themselves; `npx tauri icon src-tauri/icons/phone.svg --ios-color '#7c3aed'` writes it into both projects (then restore `icons/`, which holds the desktop icons) |
+
+*Sign in with SSO* and *Sign in with a passkey* take the desktop app's way back, through a
+sign-in sheet over the app instead of the system browser: `ASWebAuthenticationSession` on iOS
+and a Custom Tab on Android, through `tauri-plugin-auth-session`. The sheet opens the same
+`/auth/oidc/start?client=desktop` or `/passkey/desktop` page with a nonce and closes when the
+server's `/sso/desktop` page opens `chat-systems://sso?code=…&nonce=…`. The client checks the
+nonce and trades the code at `/auth/oidc/exchange` for the session. On Android that link goes
+to the plugin's `AuthSessionActivity` through the manifest's `.SsoCallback` alias, which holds
+the filter for the host `sso`. The deep-link plugin's build script copies its own filter into
+every `<activity>…</activity>` in the manifest, so `AuthSessionActivity` is declared there
+without a body, which the script skips, and the alias carries its filter.
+
+`chat-systems://open?url=<a link to a server>` opens the app at that link: a server, a channel
+or a message on a server it is signed in to, or *Add a server* with that server filled in. The
+deep-link plugin registers the scheme for the host `open` (`plugins.deep-link.mobile` in
+`tauri.conf.json`), so on Android neither link asks which app should open it. A link that
+launches the closed app is asked for at start.
+
+A message that notifies, while the app is open or in the background, goes through
+`tauri-plugin-notification`, which asks the phone the first time. Tapping it opens the message
+on iOS; on Android it only brings the app forward, because the plugin's Android side drops the
+notification's data and the tap arrives without its id (tauri-apps/plugins-workspace#3550).
+With the app closed a push comes through the relay (CS-145, below). The Android manifest
+declares the microphone, the camera and the audio settings, which the web view asks for when a
+huddle or a clip starts; the web view cannot share the screen, so a huddle there has no
+*Share screen*.
+
+A huddle keeps its microphone with the screen locked: the `audio` background mode on iOS, the
+huddle plugin's foreground service on Android. The Android web view still freezes a page that
+has been hidden for about five minutes with nothing playing, so in a huddle where nobody makes
+a sound, the page cannot reconnect when its sign-in token runs out. The phone then drops out of
+the huddle until the screen comes on, when it rejoins within seconds.
+
+With the app closed, a server that has a push relay (`PUSH_RELAY_URL`, see the RUNBOOK) pushes
+through it. The push is sealed for the phone with RFC 8291, the encryption of Web Push, so the
+relay forwards ciphertext; the phone opens it and shows it, and a tap opens the message. A
+huddle ring arrives as a VoIP push that iOS shows as a call (CallKit) and as a high-priority
+data message that Android shows as a full-screen call (`ConnectionService`); *Answer* opens the
+app in the huddle.
+
+Push needs the publisher's accounts. iOS needs the `aps-environment` entitlement, which only a
+paid Apple Developer team can sign: a release build carries it, and a debug build for a device
+signs with `personal.entitlements`, without push, so a free Apple ID can still sign it. Android
+needs a Firebase project, whose values go in `src-tauri/gen/android/own.properties`, and the
+build writes them as the resources Firebase reads. Without them Firebase stays off and the app
+registers nothing.
+
+Needs, on a Mac, Xcode with an iOS simulator, the Android SDK with an NDK and JDK 17, and
+Rust with the targets `aarch64-apple-ios`, `aarch64-apple-ios-sim` and
+`aarch64-linux-android`. Each build builds the web client first.
+
+```bash
+npx tauri ios build --debug --target aarch64-sim
+xcrun simctl install booted "src-tauri/gen/apple/build/arm64-sim/Chat Systems.app"
+xcrun simctl launch booted com.chatsystems.mobile
+```
+
+```bash
+npx tauri android build --debug --target aarch64 --apk
+adb install -r src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk
+adb shell am start -n com.chatsystems.mobile/.MainActivity
+```
+
+On an iPhone, a free Apple ID signs the app for seven days. Set `APPLE_DEVELOPMENT_TEAM` to
+the team ID Xcode shows for it and build with `--target aarch64`. The first time, run
+`xcodebuild -project src-tauri/gen/apple/chat-systems-desktop.xcodeproj -scheme
+chat-systems-desktop_iOS -destination id=<the phone's UDID> -allowProvisioningUpdates
+DEVELOPMENT_TEAM=<team id>` once: `tauri ios build` builds for a generic device, so without it
+the phone is never registered with the team.
+
+Signed builds under your own name, id and accounts, from
+[`phone-release.yml`](../.github/workflows/phone-release.yml) or by hand, are in
+[docs/phone-apps.md](../docs/phone-apps.md). `App.xcconfig` gives the push extension the app's
+id, name and version, which Tauri writes only into the app itself.
+

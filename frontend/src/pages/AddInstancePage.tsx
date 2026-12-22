@@ -1,7 +1,7 @@
 import { useState, useEffect, type FormEvent } from 'react';
 import { Button } from '@/shared/components/Button/Button';
 import { TextInput } from '@/shared/components/Form/TextInput';
-import { Link, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Fingerprint, KeyRound, ServerCrash, LogIn } from 'lucide-react';
 import { useInstanceStore } from '@/stores/instances';
@@ -11,15 +11,40 @@ import { passkeysSupported } from '@/lib/webauthn';
 import { PENDING_INVITE_KEY, ROUTES } from '@/shared/constants';
 import { ssoStartUrl, startSsoInDesktop } from '@/features/instance/ssoStart';
 import { desktopShell } from '@/lib/desktopShell';
+import { inPhoneApp } from '@/lib/phoneApp';
 import { afterSignIn, SECOND_FACTOR_ANSWERS } from '@/lib/signIn';
+import type { BrowserSignIn } from '@/lib/browserSignIn';
+import { useDebouncedValue } from '@/shared/hooks/useDebouncedValue';
+
+function offeredServer(state: unknown): string | null {
+  if (state && typeof state === 'object' && 'server' in state && typeof state.server === 'string')
+    return state.server;
+  return null;
+}
 
 export default function AddInstancePage() {
+  const location = useLocation();
+  return <AddInstanceForm key={location.key} offered={offeredServer(location.state)} />;
+}
+
+function AddInstanceForm({ offered }: { offered: string | null }) {
   const { t } = useTranslation('auth');
   const navigate = useNavigate();
-  const { addInstance, addInstanceWithPasskey, instances, hydrated, loading, error, clearError } =
-    useInstanceStore();
+  const {
+    addInstance,
+    addInstanceWithPasskey,
+    addInstanceInBrowser,
+    instances,
+    hydrated,
+    loading,
+    error,
+    clearError,
+  } = useInstanceStore();
 
-  const [url, setUrl] = useState(window.location.origin);
+  const { data: instance, isError } = useInstanceInfo(window.location.origin);
+  const noServerHere = inPhoneApp || isError;
+  const [typedUrl, setUrl] = useState<string | null>(offered);
+  const url = typedUrl ?? (noServerHere ? '' : window.location.origin);
   const [wsUrl, setWsUrl] = useState('');
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [email, setEmail] = useState('');
@@ -29,23 +54,31 @@ export default function AddInstancePage() {
   const [passkeyAccepted, setPasskeyAccepted] = useState(false);
   const [needsPasskey, setNeedsPasskey] = useState(false);
 
-  const { data: instance } = useInstanceInfo(window.location.origin);
   const inDesktop = desktopShell() !== null;
-  const othersAllowed = instance?.other_servers_allowed === true;
+  const othersAllowed = noServerHere || instance?.other_servers_allowed === true;
 
   const sameOrigin = url.trim().replace(/\/$/, '') === window.location.origin;
   const offerPasskeys = sameOrigin && !inDesktop && passkeysSupported();
   const startPasskeyInDesktop = desktopShell()?.startPasskey;
+
+  const server = url.trim().replace(/\/$/, '');
+  const settledServer = useDebouncedValue(server, 400);
+  const { data: typedInstance } = useInstanceInfo(
+    inPhoneApp && /^https?:\/\/[^/]/.test(settledServer) ? settledServer : window.location.origin,
+  );
+  const inBrowser = inPhoneApp && server !== '';
+  const ssoHere = instance?.sso_enabled === true && sameOrigin;
+  const ssoInBrowser = inBrowser && settledServer === server && typedInstance?.sso_enabled === true;
 
   useEffect(() => {
     if (instance?.setup_required) navigate('/setup', { replace: true });
   }, [instance?.setup_required, navigate]);
 
   useEffect(() => {
-    if (hydrated && instances.length > 0 && !url && !email && !password) {
+    if (hydrated && instances.length > 0 && typedUrl === '' && !email && !password) {
       navigate(afterSignIn(), { replace: true });
     }
-  }, [hydrated, instances.length, navigate, url, email, password]);
+  }, [hydrated, instances.length, navigate, typedUrl, email, password]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -73,6 +106,21 @@ export default function AddInstancePage() {
     clearError();
     try {
       await addInstanceWithPasskey(url.trim(), afterPassword ? { email: email.trim(), password } : undefined);
+      navigate(afterSignIn(), { replace: true });
+    } catch {
+      return;
+    }
+  };
+
+  const signInElsewhere = async (way: BrowserSignIn) => {
+    clearError();
+    try {
+      await addInstanceInBrowser(
+        server,
+        way,
+        way === 'sso' ? sessionStorage.getItem(PENDING_INVITE_KEY) : null,
+      );
+      sessionStorage.removeItem(PENDING_INVITE_KEY);
       navigate(afterSignIn(), { replace: true });
     } catch {
       return;
@@ -182,26 +230,28 @@ export default function AddInstancePage() {
               required
             />
 
-            {sameOrigin && (
+            {(sameOrigin || url.trim()) && (
               <div className="-mt-2 flex items-center justify-end gap-4">
-                {instance?.email_code_sign_in && (
+                {(!sameOrigin || instance?.email_code_sign_in) && (
                   <Link
                     to={ROUTES.emailCode}
-                    state={{ email: email.trim() }}
+                    state={{ email: email.trim(), ...(sameOrigin ? {} : { server: url.trim() }) }}
                     data-qa="email-code"
                     className="mr-auto text-sm text-accent hover:text-accent-soft"
                   >
                     {t('signIn.emailCode')}
                   </Link>
                 )}
-                <Link
-                  to={ROUTES.forgotPassword}
-                  state={{ email: email.trim() }}
-                  data-qa="forgot-password"
-                  className="text-sm text-accent hover:text-accent-soft"
-                >
-                  {t('signIn.forgotPassword')}
-                </Link>
+                {sameOrigin && (
+                  <Link
+                    to={ROUTES.forgotPassword}
+                    state={{ email: email.trim() }}
+                    data-qa="forgot-password"
+                    className="text-sm text-accent hover:text-accent-soft"
+                  >
+                    {t('signIn.forgotPassword')}
+                  </Link>
+                )}
               </div>
             )}
 
@@ -245,12 +295,16 @@ export default function AddInstancePage() {
             {inDesktop ? t('signIn.desktopSubmit') : t('signIn.submit')}
           </Button>
 
-          {((offerPasskeys && !needsTotp && !needsPasskey) || startPasskeyInDesktop) && (
+          {((offerPasskeys && !needsTotp && !needsPasskey) || startPasskeyInDesktop || inBrowser) && (
             <Button
               variant="secondary"
               fullWidth
               onClick={() =>
-                startPasskeyInDesktop ? startPasskeyInDesktop() : void signInWithPasskey(false)
+                startPasskeyInDesktop
+                  ? startPasskeyInDesktop()
+                  : inBrowser
+                    ? void signInElsewhere('passkey')
+                    : void signInWithPasskey(false)
               }
               disabled={loading}
               icon={<Fingerprint className="h-4 w-4" />}
@@ -261,26 +315,38 @@ export default function AddInstancePage() {
             </Button>
           )}
 
-          {instance?.sso_enabled && sameOrigin && (
-            <>
-              <div className="flex items-center gap-3 my-6">
-                <div className="h-px flex-1 bg-raised" />
-                <span className="text-xs uppercase tracking-wide text-subtle">{t('signIn.or')}</span>
-                <div className="h-px flex-1 bg-raised" />
-              </div>
-              <a
-                href={ssoStartUrl(sessionStorage.getItem(PENDING_INVITE_KEY))}
-                onClick={(event) => {
-                  startSsoInDesktop(event, sessionStorage.getItem(PENDING_INVITE_KEY));
-                  sessionStorage.removeItem(PENDING_INVITE_KEY);
-                }}
-                data-qa="sso-start"
-                className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-raised hover:bg-elevated text-fg font-medium rounded-lg transition"
-              >
-                <KeyRound className="w-4 h-4" />
-                {t('signIn.sso')}
-              </a>
-            </>
+          {(ssoHere || ssoInBrowser) && (
+            <div className="flex items-center gap-3 my-6">
+              <div className="h-px flex-1 bg-raised" />
+              <span className="text-xs uppercase tracking-wide text-subtle">{t('signIn.or')}</span>
+              <div className="h-px flex-1 bg-raised" />
+            </div>
+          )}
+          {ssoInBrowser && (
+            <Button
+              variant="secondary"
+              fullWidth
+              onClick={() => void signInElsewhere('sso')}
+              disabled={loading}
+              icon={<KeyRound className="h-4 w-4" />}
+              data-qa="sso-start"
+            >
+              {t('signIn.sso')}
+            </Button>
+          )}
+          {ssoHere && (
+            <a
+              href={ssoStartUrl(sessionStorage.getItem(PENDING_INVITE_KEY))}
+              onClick={(event) => {
+                startSsoInDesktop(event, sessionStorage.getItem(PENDING_INVITE_KEY));
+                sessionStorage.removeItem(PENDING_INVITE_KEY);
+              }}
+              data-qa="sso-start"
+              className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-raised hover:bg-elevated text-fg font-medium rounded-lg transition"
+            >
+              <KeyRound className="w-4 h-4" />
+              {t('signIn.sso')}
+            </a>
           )}
         </form>
 

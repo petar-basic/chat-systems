@@ -100,6 +100,28 @@ cd frontend && npm install && npm run dev    # http://localhost:3001
 - **Expected:** 200; logging in with the old password fails, new password works; other sessions revoked.
 - 🟠 **Edge:** wrong current password → 401/error, password unchanged.
 
+### 1.5 🔴 Signing in from a page the server does not serve
+- **Reach:** the built web client on an origin with no server behind it, standing in for the
+  phone app: `cd frontend && npm run build && python3 -m http.server 4173 --directory dist`
+  (not `vite preview`, which proxies `/api` and so is a server), with the stack started with
+  `APP_ORIGINS=tauri://localhost,http://tauri.localhost,https://tauri.localhost,http://localhost:4173`
+  so the api and the gateway accept it. Open `http://localhost:4173/`; the static server has no
+  fallback, so a reload on a deeper path is a 404.
+- **Steps:** the sign-in page asks for the server, empty, and offers no SSO or passkey. Enter
+  `http://localhost:8080` and an address, sign in by password, then sign out and in again by
+  *Email me a sign-in code* (the code from MailHog on `:8025`). Reload.
+- **Expected:** the workspace opens, and after the reload is still signed in; photos, workspace
+  icons, custom emoji, image previews, the gallery, a clip and a file download all load; an
+  upload works; a message from another account arrives live. In devtools every API request has an `Authorization` header and no
+  cookie, every file request ends in `?media=`, and no response sets a cookie.
+- 🔴 **Edge — sign-out:** *Sign out* → `POST /auth/logout` carries the refresh token; a
+  `POST /auth/refresh` with that token afterwards is a 401.
+- 🔴 **Edge — revoked:** revoke the account's sessions from the instance admin → the page signs
+  out at its next request, and a file link it held answers 401.
+- 🟠 **Edge — machine routes:** `curl -si -X OPTIONS -H 'Origin: http://localhost:4173' -H 'Access-Control-Request-Method: GET' localhost:8080/api/v1/scim/v2/Users` → no `Access-Control-Allow-Origin`.
+- 🟢 **The web client is unchanged:** `http://localhost:8080` still signs in with cookies and
+  its file links carry no token.
+
 ---
 
 ## 2. Instance admin
@@ -240,6 +262,7 @@ cd frontend && npm install && npm run dev    # http://localhost:3001
 - **Expected:** formatting renders in the message and round-trips on edit.
 - 🔴 **Edge — XSS:** send a message containing `<img src=x onerror=alert(1)>`, `<script>alert(1)</script>`, and a `[click](javascript:alert(1))` markdown link.
   - **Expected:** rendered as inert text/markdown — **no alert fires**, no clickable `javascript:`/`data:` link, no raw HTML injected. (tiptap renders through a schema; raw HTML is stripped.)
+- 🟢 **Message link:** *Copy link* on a message and send it in another channel, then click it → the message opens in this tab, not a new one. ⌘-click opens a new tab. A link to the server's `/invite/…` or to a file still opens a new tab.
 
 ### 5.7 🟢 Search
 - **Reach:** Search panel (`GET /api/v1/search?workspace_id=<id>&q=…`, optional `channel_id`/`user_id`).
@@ -614,6 +637,96 @@ HTTPS deployment rather than `http://192.168.x.x`.
       for the installed PWA.
 - [ ] **Huddle.** Joining is audio-only and says so; the call survives the screen
       locking.
+
+### 12a. In the phone apps
+
+The iOS and Android apps carry their own build of the web client and talk to the server
+across origins (CS-143). Build and install them as in [desktop/README.md](../desktop/README.md#phones),
+on the iOS simulator or an iPhone, and on the Android emulator or a phone. The iOS simulator
+reaches the Mac's `localhost`; the Android emulator needs `adb reverse tcp:8080 tcp:8080`.
+
+- [ ] **Add a server.** The first page asks for the server at once, with no passkey or SSO
+      button until a server is typed in. Enter `http://localhost:8080` and sign in by password,
+      and once by *Email me a sign-in code*.
+- [ ] **SSO.** With SSO set up (the local stack's mock provider), *Sign in with SSO* shows once
+      the server is typed in and opens a sheet over the app, not the system browser. Signing in
+      there closes the sheet and opens the workspace. On Android no dialog asks which app should
+      open the link. The local provider is `http://oidc:8090`: in the iOS simulator the sheet
+      first tries it over HTTPS and sits on a blank page for about a minute before it loads. The
+      Android emulator cannot resolve `oidc`; before the step run
+      `adb shell "echo \"_ --host-resolver-rules='MAP oidc 127.0.0.1'\" > /data/local/tmp/chrome-command-line"`,
+      `adb reverse tcp:8090 tcp:8090` and `adb shell am force-stop com.android.chrome`, and
+      afterwards remove the file and the reverse.
+- [ ] **Passkey.** *Sign in with a passkey* opens the server's passkey page in the same sheet.
+      Closing the sheet (*Cancel* on iOS, the X on Android) leaves the sign-in page with no error.
+- [ ] **No zoom on a field.** On iOS, tapping the server, email or code field does not zoom
+      the page, and once signed in the channel header is in view. The composer does not zoom
+      in landscape either.
+- [ ] **Stays signed in.** Close the app and open it again: the workspace opens.
+- [ ] **Nothing in the page's storage.** In Safari's or Chrome's inspector for the app's web
+      view, local storage has `chat_instances` and no `chat_tokens`, and no key or value holds
+      a token.
+- [ ] **Signing out forgets the session.** Sign out from the menu, close the app and open it
+      again: it asks for the server.
+- [ ] **Revoked.** Sign in again, then suspend that account as an admin from a browser (and
+      activate it afterwards). Use an account with no hooks, workflows or apps: suspending
+      turns them off and activating does not turn them back on. The app shows the session
+      ended and asks for the server, and it still does after a restart.
+- [ ] **Offline at start.** Signed in, stop the server (`docker compose -p chat-systems stop
+      frontend`), close the app and open it: it opens with the connection banner, not the server
+      page and not *You're not in a workspace yet*, and the session is still in the Keychain or
+      the Keystore. Start the server again: the app connects and loads without a restart.
+- [ ] **System bars.** The channel header is below the status bar and the notch, and the status
+      bar shows the page's colour, not a white strip. The composer is docked to the bottom edge with
+      no gap at the sides, above the home indicator or the navigation bar. While typing it sits
+      right on the keyboard, on iOS with no bar of arrows between them, and the header stays on
+      screen. A tap on the messages closes the keyboard.
+- [ ] **Messages.** Read, send, and see a message from another account arrive live.
+- [ ] **Photo.** The paperclip opens the system picker; a photo uploads and shows.
+- [ ] **Links.** *Copy link* on a message copies the server's address, not `tauri://localhost`.
+      That link sent in a message opens the message in the app, on the other server when it is
+      one. Any other link in a message opens in the system browser, and the app stays as it was.
+- [ ] **App link.** With the app closed, and again with it open, open
+      `chat-systems://open?url=` and a message link, URL-encoded (`xcrun simctl openurl booted '…'`,
+      or `adb shell am start -a android.intent.action.VIEW -d '…'`): the app opens that message.
+      A link to a server the app is not signed in to opens *Add a server* with it filled in.
+- [ ] **Another server.** From the drawer, *Add instance* shows its form over the page, and
+      the drawer closes.
+- [ ] **Notifications.** Opening a workspace the first time, the phone asks to allow
+      notifications. With the app in the background, a direct message from another account
+      shows as a system notification, on Android as a banner in the *Messages* channel with the
+      app's speech-bubble icon. Tapping it opens the message on iOS; on Android it only brings
+      the app forward (tauri-apps/plugins-workspace#3550). *Preferences → Notifications*
+      says *Notifications while the app is open*, and says they are off in the phone's settings
+      when they are.
+- [ ] **Push with the app closed.** On a server with `PUSH_RELAY_URL` and `PUSH_RELAY_KEY`,
+      sign in on the phone, allow notifications and close the app. A direct message from another
+      account shows on the phone with who sent it and what they said, and tapping it opens the
+      app at that message, on that server. The relay's log has one line for it, with no token
+      and no text. Remove the server from the app: the next message pushes nothing. On a server
+      without a relay, the app still signs in and notifies while open, and nothing else changes.
+      Without the publisher's accounts, check iOS on the simulator with a stand-in APNs that
+      hands each push to `xcrun simctl push` (the relay's `APNS_ENDPOINT` pointed at it). The
+      simulator does not run a Notification Service Extension for `simctl push`, so there the
+      banner keeps the stand-in *Chat Systems / New message*; the extension needs a real APNs
+      push (sandbox to the simulator, or an iPhone). With the app in the background, one
+      message makes one banner, not one from the push and one from the page.
+- [ ] **Ring with the app closed.** Start a huddle with this account from another device: the
+      phone rings as a call (CallKit on iOS, a full-screen call on Android). *Answer* opens the
+      app in the huddle; *Decline*, or 45 seconds, ends it. This needs a real iPhone with the
+      paid team's push entitlement, or an Android phone or emulator with Firebase; the
+      simulator has no VoIP push.
+- [ ] **Huddle.** Join a huddle with someone on another device. The phone asks for the
+      microphone once. On Android an ongoing *In a huddle* notification with a headset icon
+      stays while in it, tapping it returns to the app, and it goes when the huddle is left.
+      There is no *Share screen* on Android.
+- [ ] **Locked for ten minutes.** In that huddle, with someone on the other device talking now
+      and then, lock the phone for ten minutes: the other side still hears it and it still
+      hears them, and unlocked it is still in the huddle. Then lock the other phone instead.
+      Known gap: on Android, after about five minutes in which nothing is heard, the web view
+      freezes the page, and the phone leaves the huddle when its sign-in token next runs out;
+      turned on, it rejoins within seconds. The iOS simulator has no microphone and does not
+      suspend the app, so the iOS side of this needs an iPhone.
 
 ---
 

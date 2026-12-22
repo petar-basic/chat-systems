@@ -138,13 +138,18 @@ is persisted depends on origin:
 |---------|-------------|---------------|---------|
 | Same-origin web | in memory | server cookie (`/api/v1/auth`) | cookie (`credentials: 'include'`) |
 | Cross-origin web | in memory | `localStorage` (`chat_tokens`, per-URL) | `Authorization: Bearer` header + WS `bearer` subprotocol |
+| Phone app | in memory | iOS Keychain / Android Keystore, per URL, through the app's `load_session` / `save_session` / `forget_session` | `Authorization: Bearer` header + WS `bearer` subprotocol |
 
 **Consequences for the frontend:**
-- All `fetch` calls use `credentials: 'include'`; cross-origin/desktop also attach `Authorization: Bearer <access>`
+- Same-origin calls use `credentials: 'include'`; cross-origin calls use `credentials: 'omit'` and `Authorization: Bearer <access>` only, so a server that does not serve the page never sees a cookie from it (it refuses one from its `APP_ORIGINS`)
 - `WebSocketClient` resolves a valid token (`api.getValidToken()`) and opens the socket with `['bearer', token]` as the WS subprotocol; if no token is available it connects without one (relying on the cookie)
-- On 401, `ApiClient` refreshes once (single-flight) then retries; same-origin refresh is a cookie-only `POST /auth/refresh`, cross-origin sends the stored refresh token as a bearer header. If refresh fails, `onSessionExpired` removes the instance.
-- The backend requires `CORS_ORIGINS` (comma-separated allowed origins) and validates the WS upgrade `Origin` against it; wildcard `*` is not allowed when credentials are enabled
+- On 401, `ApiClient` refreshes once (single-flight) then retries; same-origin refresh is a cookie-only `POST /auth/refresh`, cross-origin sends the stored refresh token as a bearer header. If the server refuses the refresh (401), `onSessionExpired` removes the instance; a refresh that does not reach the server, times out after 15 s or gets another error keeps the session and fails only that request. The socket's token comes through the same refresh (`getValidToken`), so a session revoked while the app was offline ends as soon as the socket can ask.
+- The backend requires `CORS_ORIGINS` (comma-separated allowed origins) and validates the WS upgrade `Origin` against it; wildcard `*` is not allowed when credentials are enabled. A page on an app origin (`APP_ORIGINS`, the Tauri ones by default) is allowed without credentials
+- A page whose own origin answers no `/instance/info` (the bundled phone app, or a static copy of the build) is no server: the sign-in page asks for the server, empty, offers other servers (`useOtherServersAllowed` is true), and offers an emailed code for the server typed in, which `EmailCodePage` asks and signs in to (`state.server`). In the phone app *Sign in with a passkey*, and *Sign in with SSO* when the typed server has it, run for that server in the sign-in sheet (`addInstanceInBrowser`); elsewhere SSO and passkeys stay with the page's own server, and password reset always does
+- Signing out of a cross-origin server (`removeInstance` → `ApiClient.signOut()`) posts `/auth/logout` with the refresh token as the bearer, which is what ends the session there
+- **Media links.** A cross-origin server's files, photos and emoji need `?media=<token>`, since an `<img>` sends no header. `ApiClient.keepMediaLinks()` asks `/auth/media-token` when the server is signed in or restored (awaited, so the first token is there before anything renders), keeps it in `useMediaTokenStore` under the instance URL, and renews it five minutes before its hour is up. `mediaUrl()` adds the token to a URL under `/api/v1/files/download/` whose origin has one and leaves every other URL as it is. Components use `useMediaUrl(src)` / `useMediaLinks()` (live, for `<img>` and download links), `useMediaSource(src)` for `<video>`/`<audio>` (the link stays while it plays and is replaced on an error), and `useLinkedCustomEmoji()` for custom emoji. `Avatar`, `WorkspaceIcon` and `CachedImage` do it themselves; a new raw `<img>` of a server file has to go through one of these
 - `localStorage` (`chat_instances`) stores only `{ url, wsUrl?, user }` per instance — no tokens for same-origin; cross-origin tokens live in the separate `chat_tokens` map
+- `lib/sessionVault.ts` is the one place a cross-origin session is kept: `loadSession(url)` gives the refresh token to restore from, `keepSession` follows `onTokensChanged`, `forgetSession` runs on sign-out, on an expired or revoked session and for a server the page may no longer use. In the phone app (`inPhoneApp`) it keeps only the refresh token, in the Keychain or the Keystore, writes in order and skips a token it already holds, so nothing about the session is in the page's storage; elsewhere it is the `chat_tokens` map. A restore sets the refresh token alone and refreshes, so the access token is only ever in memory
 
 ---
 
@@ -187,7 +192,8 @@ and description. On *Home* the message list, typing indicator and composer are n
   commands through `useSlashCommand`, uploads, typing) and `useMessageActions` (save, forward). `noWorkspaces` is
   true once both workspace lists have loaded empty: routing then moves a workspace url to
   `/app`, and the page says *You're not in a workspace yet* instead of waiting on channels
-  that will never load.
+  that will never load. A list no server answered is an error, not an empty list, so an app
+  started offline waits with the connection banner instead.
 - **`features/workspace/hooks/useRightPanel`** — open-panel state (members / settings /
   thread / search / pins / channel members / notifications), Esc-to-close, reset on
   conversation change.
@@ -202,6 +208,12 @@ and no *Advanced options* and signs in to this origin only. `useInstanceStore` h
 rule on its own (`lib/instanceInfo.otherServersAllowed`): a sign-in to another origin is refused
 with `auth:signIn.otherServersOff`, and `restoreInstances` drops every other saved server and its
 tokens before it reconnects any. If `/instance/info` cannot be read, both go on as before.
+In the phone apps (`lib/phoneApp.inPhoneApp`: the page is on `tauri://localhost` or
+`tauri.localhost`) nothing serves the page, so the page asks for the server at once, never asks
+its own origin for instance info, and always allows other servers. Once the server field has
+been still for 400 ms it reads that server's instance info, and shows *Sign in with SSO* when it
+says `sso_enabled`. A `chat-systems://open` link to a server the app is not signed in to opens
+this page with `state.server`, which fills the field.
 
 **Reads:** form input (instance URL, email, password, optional WS URL)
 **Writes:** `useInstanceStore.addInstance()` → POST `/auth/login` → stores `{ url, wsUrl?, user }` in `chat_instances`; access token kept in memory, refresh token persisted per the table above
@@ -454,6 +466,13 @@ mutation hooks (`useEditMessage`, `useDeleteMessage`, `useReactToMessage`,
 
 A message with `metadata.poll` renders `PollCard` instead of its text and cannot be edited;
 digit keys 1–9 on the focused row vote for that option.
+
+On a touch device (`hover: none`) holding a row for 400 ms (`useLongPress`) opens
+`MessageActionSheet` in place of the toolbar. The row's text cannot be selected there, as in
+Slack, so a hold never also starts the system's selection and its Copy / Look Up menu; *Copy
+text* in the sheet puts the message on the clipboard as it reads (`lib/messageText.ts`: marks
+dropped, mentions as `@Name`, one line per paragraph or list item). Inputs and the edit box
+inside a row stay selectable. A mouse keeps ordinary selection.
 
 ---
 
@@ -832,8 +851,28 @@ push, *Desktop notifications while the app is open* (`DesktopNotificationsPanel`
 mention emails. An in-tab desktop notification is tagged with its channel, as the push is, so
 one replaces the other instead of showing twice. It carries the instance whose socket sent it,
 and a click locates the message through that instance's API, so a notification from a second
-server opens its message there. Both open from the *You*
-menu; the sidebar avatar opens *Edit profile*.
+server opens its message there. The phone apps' web views have no `Notification`;
+`tauri-plugin-notification` puts one in the page, so the switch asks the phone, and
+`showNotification` sends through the plugin with a number for an id and runs the click handler
+when `onAction` reports that id tapped (on iOS; the plugin's Android side reports a tap without
+the id, so there the tap only brings the app forward). There the panel is *Notifications
+while the app is open*. A page counts as away when it is hidden as well as when it has no
+focus, since a phone app in the background keeps its focus. Both open from the *You* menu; the
+sidebar avatar opens *Edit profile*.
+
+With the app closed a phone hears through the push relay. `PhonePush` (mounted in `App`, a
+no-op outside the phone apps) registers every signed-in server with `lib/phonePush`: once
+notifications are allowed (at start, when the app comes back to the front, and right after the
+first grant through `whenNotificationsAllowed`) it asks the `push` plugin for the phone's
+token and this server's key and posts them to `POST /push/devices`; a server without a relay
+answers `relay: false` and the phone is never pushed. While the app is in the background and
+its server pushes to it (`pushedInstead`), `NotificationStream` shows nothing and plays
+nothing: the push is the notification, so one message never makes two banners. Removing a server signs the phone out of
+its push first (`leavePhonePush`, which forgets the key and calls `DELETE /push/devices`). A
+tap on a push, or *Answer* on a ring, reaches the page through the plugin's pending `opened`,
+taken at start and on its `opened` event, so a tap that launched the closed app is not lost:
+it switches to that server and opens the push's `path`, and for a ring it joins the huddle
+directly, with no ringing dialog.
 
 The account's preferences live on the server (`usePreferences`, `useUpdatePreferences`).
 `usePreferencesSync`, called by `WorkspacePage`, copies them where they are read:
@@ -1015,8 +1054,9 @@ Key methods:
 
 ### `useInstanceStore`
 Manages all connected instances and the active one. `{ url, wsUrl?, user }` per instance is
-persisted to `localStorage` (`chat_instances`). For cross-origin instances, tokens are kept in a
-separate `chat_tokens` map; same-origin uses cookies
+persisted to `localStorage` (`chat_instances`). For cross-origin instances, tokens are kept by
+`lib/sessionVault.ts` (the `chat_tokens` map, or the Keychain / Keystore in the phone app);
+same-origin uses cookies
 storage (see Authentication Model).
 
 | State | Description |
@@ -1030,12 +1070,13 @@ Key methods:
 | Method | Description |
 |--------|-------------|
 | `addInstance(url, email, pass, wsUrl?)` | POST `/auth/login`, wires `ApiClient`/WS, persists tokens per origin, saves `{ url, wsUrl?, user }`, connects WS |
+| `addInstanceInBrowser(url, way, invite?)` | Phone app: SSO or a passkey for `url` in the sign-in sheet. `lib/browserSignIn` opens `/auth/oidc/start?client=desktop` or `/passkey/desktop` with a nonce through `tauri-plugin-auth-session`, takes the code from the `chat-systems://sso` hand-back only for that nonce, and the store trades it at POST `/auth/oidc/exchange` and signs in as `addInstance` does. Closing the sheet is a cancel and shows no error |
 | `addValidatedInstance(config)` | Adds an already-authenticated instance (used after complete-registration) |
 | `removeInstance(url)` | POST `/auth/logout`, disconnect WS, clear stored tokens, remove from store + localStorage |
 | `setActiveInstance(url)` | Switch active instance |
 | `updateInstanceUser(url, user)` | Replace the cached user for an instance |
 | `refreshInstanceUser(url)` | Refresh the session (sharing a refresh already in flight, since refresh tokens rotate) and replace the cached user with the one it returns, or with `GET /users/me` |
-| `restoreInstances()` | Re-hydrate instances; refresh the session (same-origin GET `/users/me`, cross-origin token refresh); a failed refresh removes the stale instance, then reconnect WS |
+| `restoreInstances()` | Re-hydrate instances; refresh the session (same-origin GET `/users/me`, cross-origin token refresh). A server that refuses it (401) is removed with its stored token; one that cannot be reached is kept with the user it had, and when its socket first connects the client refetches every query, starts the media links and reloads that user. Then reconnect WS |
 
 ---
 
@@ -1066,7 +1107,7 @@ Token refresh is **not** a hook — `ApiClient` refreshes automatically on 401 /
 ### Workspaces
 | Hook | Call | Description |
 |------|------|-------------|
-| `useWorkspaces()` | GET `/workspaces` (all instances, parallel) | All workspaces across all instances |
+| `useWorkspaces()` | GET `/workspaces` (all instances, parallel) | All workspaces across all instances; a server that cannot be reached is left out, and the query fails only when none answered |
 | `useWorkspace(wsId)` | GET `/workspaces/{id}` | Single workspace |
 | `useWorkspaceMembers(wsId, instanceUrl)` | GET `/workspaces/{id}/members` | Workspace members |
 | `useFormerMembers(wsId, instanceUrl)` | GET `/workspaces/{id}/former-members` | People who left, with the name and photo they had; only feeds `useUserCache` |
@@ -1165,6 +1206,16 @@ over the gateway on both, so nothing else cares which one carries the media. Who
 comes from `useSpeaking` on the mesh and from LiveKit on the SFU (`useHuddleStore.transport`
 says which).
 
+A locked phone keeps the huddle. In the Android app `useHuddleInBackground` (in
+`HuddleController`) starts the app's `huddle` plugin while the microphone is open: a foreground
+service of the microphone type, shown as an ongoing *In a huddle* notification, without which
+Android stops the microphone once the screen locks. The iOS app has the `audio` background mode
+for the same. The Android web view still freezes a page hidden for about five minutes with
+nothing playing, and a frozen page cannot reconnect when its token runs out, so a silent huddle
+loses a locked Android phone until its screen comes on. Where the screen cannot be shared (`lib/media.canShareScreen`: no
+`getDisplayMedia`, as in the Android web view) the control bar has no *Share screen*. On a
+narrow screen the bar wraps onto a second row instead of pushing its ends out of reach.
+
 Every huddle starts on the mesh. When the gateway moves it (`huddle.transport`, or `transport:
 "sfu"` in the `huddle.members` snapshot a late joiner gets), the controller swaps in a
 `Promotion`: it opens the SFU with `openSfu`, publishes the same microphone, camera, screen and
@@ -1214,8 +1265,8 @@ An `openapi-fetch` client typed by `src/api/schema.d.ts`. All requests include
 - `typed((c) => c.GET('/channels/{ch_id}/messages', { params }))` — the only way to call a JSON route; paths, params, bodies and responses come from the schema
 - `upload<T>(path, formData)` — the one multipart path (files, avatars, Slack archives)
 - Regenerate with `npm run api:types` after `cargo run --bin chat-openapi > src/api/openapi.json`
-- On 401: single-flight refresh once, then retry via `POST /auth/refresh`; if refresh fails, fires `onSessionExpired`
-- `onTokensChanged` lets the store persist rotated tokens (cross-origin `chat_tokens`)
+- On 401: single-flight refresh once, then retry via `POST /auth/refresh`; if the server refuses the refresh (401), fires `onSessionExpired`, and any other failure is thrown as the request's error
+- `onTokensChanged` lets the store persist rotated tokens (cross-origin, through `lib/sessionVault.ts`)
 - Singleton `api` for default instance; `instanceManager.get(url).api` for others
 
 ### `ws.ts` — `WebSocketClient`
@@ -1248,6 +1299,16 @@ Registry of `{ api: ApiClient, ws: WebSocketClient }` per instance URL.
 - `get(url)` — get or create client pair
 - `remove(url)` — disconnect WS + remove from registry
 - Used by all hooks/stores that need instance-aware requests
+
+### Links into the app — `lib/appLinks.ts`, `features/instance/AppLinks`
+`AppLinks`, mounted once inside the router, takes a plain left click on any `<a>` whose link is
+a page under `/app` on a server the client is signed in to (`placeOf`), switches to that server
+and navigates there instead of opening a tab or the browser, as Slack does with a message link.
+A click with a modifier key, a `download` link, a click a handler already took, and any other
+page of a server (an invite, a file) are left to the browser. In the phone app it also follows
+`chat-systems://open?url=<link>` (`linkInside`), the one that started the app (`getCurrent`) and
+those that arrive while it runs (`onOpenUrl`): a link on a signed-in server opens there, any
+other opens *Add a server* with that server filled in.
 
 ### `globalEventBus.ts` — `GlobalEventBus`
 Typed pub/sub bus over the `ServerFrame` union generated into `src/api/serverFrames.ts`
@@ -1340,6 +1401,6 @@ typing, and `notification` events are handled separately — by `usePresenceStor
 | Thread messages | React Query | API |
 | Conversations | React Query | API + WS `conversation.created`; their messages are the message list keyed by the conversation id |
 | Instance config (url + wsUrl? + user) | Zustand + localStorage (`chat_instances`) | Login response `{ user }` |
-| Auth tokens | Access in memory (`ApiClient`); refresh in cookie (same-origin) / `chat_tokens` localStorage (cross-origin) | `/auth/login`, `/auth/refresh` |
+| Auth tokens | Access in memory (`ApiClient`); refresh in cookie (same-origin) / `chat_tokens` localStorage (cross-origin) / Keychain or Keystore (phone app) | `/auth/login`, `/auth/refresh` |
 | Current user | Zustand (from instance) | Login response |
 | User display cache | Zustand | Populated from members list |

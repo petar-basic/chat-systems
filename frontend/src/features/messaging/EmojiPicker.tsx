@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { autoUpdate, flip, offset, shift, useFloating } from '@floating-ui/react-dom';
 import { useEscapeToClose } from '@/shared/hooks/useEscapeToClose';
 import { useThemeStore } from '@/stores/theme';
-import { useCustomEmojiStore } from '@/stores/customEmoji';
+import { useLinkedCustomEmoji } from '@/shared/hooks/useMediaUrl';
 import { pickedEmojiText, pickerCategories, scopePickerData } from '@/lib/customEmoji';
 import type { Language } from '@/lib/i18n';
 
@@ -39,7 +39,7 @@ export default function EmojiPicker({ anchorRef, onSelect, onClose }: Props) {
   const workspaceName = t('emojiPicker.workspace');
   const ref = useRef<HTMLDivElement>(null);
   const theme = useThemeStore((s) => s.resolved);
-  const custom = useCustomEmojiStore((s) => s.byName);
+  const custom = useLinkedCustomEmoji();
   const onSelectRef = useRef(onSelect);
   const onCloseRef = useRef(onClose);
   useEffect(() => {

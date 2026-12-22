@@ -1,11 +1,16 @@
 import { create } from 'zustand';
 import { instanceManager, type InstanceClients } from '../lib/instances';
 import { otherServersAllowed } from '../lib/instanceInfo';
+import { forgetSession, keepSession, loadSession } from '../lib/sessionVault';
+import { leavePhonePush } from '../lib/phonePush';
 import i18n from '../lib/i18n';
 import { requestPasskey, wasCancelled } from '../lib/webauthn';
+import { signInInBrowser, type BrowserSignIn } from '../lib/browserSignIn';
 import { useWsStatusStore } from './wsStatus';
-import { backfillAfterReconnect } from '../lib/realtimeBackfill';
+import { backfillAfterReconnect, refetchAfterOfflineStart } from '../lib/realtimeBackfill';
 import { giveUpOnAnswers } from '../lib/commandAnswers';
+import { ApiError } from '../lib/errors';
+import { logger } from '../lib/logger';
 import { toast } from '@/shared/components/Toast';
 import type { components } from '@/api/schema';
 
@@ -58,36 +63,6 @@ function saveToStorage(instances: InstanceConfig[]) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(instances));
 }
 
-const TOKENS_KEY = 'chat_tokens';
-
-interface StoredTokens {
-  access: string;
-  refresh: string;
-}
-
-function loadTokens(url: string): StoredTokens | null {
-  try {
-    const raw = localStorage.getItem(TOKENS_KEY);
-    if (!raw) return null;
-    const map = JSON.parse(raw) as Record<string, StoredTokens>;
-    return map[url] ?? null;
-  } catch {
-    return null;
-  }
-}
-
-function saveTokens(url: string, access: string | null, refresh: string | null) {
-  try {
-    const raw = localStorage.getItem(TOKENS_KEY);
-    const map = raw ? (JSON.parse(raw) as Record<string, StoredTokens>) : {};
-    if (access && refresh) map[url] = { access, refresh };
-    else delete map[url];
-    localStorage.setItem(TOKENS_KEY, JSON.stringify(map));
-  } catch {
-    return;
-  }
-}
-
 export function currentUserOf(
   state: Pick<InstancesState, 'instances' | 'activeInstanceUrl'>,
 ): InstanceUser | null {
@@ -114,6 +89,7 @@ interface InstancesState {
   ) => Promise<void>;
   addInstanceWithPasskey: (url: string, firstFactor?: PasskeySecondFactorStart) => Promise<void>;
   addInstanceWithEmailCode: (url: string, email: string, code: string, totpCode?: string) => Promise<void>;
+  addInstanceInBrowser: (url: string, way: BrowserSignIn, invite?: string | null) => Promise<void>;
   addValidatedInstance: (config: InstanceConfig) => void;
   removeInstance: (url: string) => void;
   setActiveInstance: (url: string) => void;
@@ -205,9 +181,10 @@ async function signInTo(
     const res = await signIn(clients.api);
 
     if (normalized !== window.location.origin) {
-      clients.api.onTokensChanged = (access, refresh) => saveTokens(normalized, access, refresh);
+      clients.api.onTokensChanged = (access, refresh) => void keepSession(normalized, access, refresh);
     }
     clients.api.setTokens(res.access_token, res.refresh_token);
+    await clients.api.keepMediaLinks();
     clients.ws.connect();
 
     const config: InstanceConfig = {
@@ -239,25 +216,36 @@ export const useInstanceStore = create<InstancesState>((set, get) => ({
     restorePromise = (async () => {
       const saved = loadFromStorage();
       const valid: InstanceConfig[] = [];
+      const sockets: InstanceClients['ws'][] = [];
       const origin = instanceManager.normalize(window.location.origin);
       const elsewhere = (config: InstanceConfig) => instanceManager.normalize(config.url) !== origin;
       const othersAllowed = saved.some(elsewhere) ? await otherServersAllowed() : true;
 
       for (const config of saved) {
         if (!othersAllowed && elsewhere(config)) {
-          saveTokens(instanceManager.normalize(config.url), null, null);
+          void forgetSession(instanceManager.normalize(config.url));
           continue;
         }
         if (config.wsUrl) {
           instanceManager.setWsUrl(config.url, config.wsUrl);
         }
         const clients = instanceManager.get(config.url);
+        const normalized = instanceManager.normalize(config.url);
+        const server = { url: config.url, ...(config.wsUrl ? { wsUrl: config.wsUrl } : {}) };
+        let unchecked = false;
         clients.api.onSessionExpired = () => {
           toast.error(i18n.t('auth:session.expired'));
           get().removeInstance(config.url);
         };
         clients.ws.onStatusChange = (status) => {
           useWsStatusStore.getState().setStatus(config.url, status);
+          if (status !== 'connected' || !unchecked) return;
+          unchecked = false;
+          refetchAfterOfflineStart();
+          void clients.api.keepMediaLinks();
+          get()
+            .refreshInstanceUser(config.url)
+            .catch((err: unknown) => logger.error('instances', 'refreshInstanceUser', err));
         };
         clients.ws.onSessionRevoked = () => {
           toast.error(i18n.t('auth:session.revoked'));
@@ -267,34 +255,37 @@ export const useInstanceStore = create<InstancesState>((set, get) => ({
         clients.ws.addReconnectListener(giveUpOnAnswers);
 
         try {
-          const normalized = instanceManager.normalize(config.url);
           if (normalized !== window.location.origin) {
-            const tokens = loadTokens(normalized);
-            if (!tokens) {
+            const refresh = await loadSession(normalized);
+            if (!refresh) {
               instanceManager.remove(config.url);
               continue;
             }
-            clients.api.onTokensChanged = (access, refresh) => saveTokens(normalized, access, refresh);
-            clients.api.setTokens(tokens.access, tokens.refresh);
-            const refreshed = await clients.api.refreshSession().catch(() => null);
+            clients.api.setTokens(null, refresh);
+            clients.api.onTokensChanged = (access, next) => void keepSession(normalized, access, next);
+            const refreshed = await clients.api.refreshSession();
             if (!refreshed?.user) {
-              saveTokens(normalized, null, null);
+              void forgetSession(normalized);
               instanceManager.remove(config.url);
               continue;
             }
-            valid.push({
-              url: config.url,
-              ...(config.wsUrl ? { wsUrl: config.wsUrl } : {}),
-              user: toInstanceUser(refreshed.user),
-            });
+            await clients.api.keepMediaLinks();
+            valid.push({ ...server, user: toInstanceUser(refreshed.user) });
           } else {
-            const user = toInstanceUser(await clients.api.typed((c) => c.GET('/users/me')));
-            valid.push({ url: config.url, ...(config.wsUrl ? { wsUrl: config.wsUrl } : {}), user });
+            valid.push({
+              ...server,
+              user: toInstanceUser(await clients.api.typed((c) => c.GET('/users/me'))),
+            });
           }
-          clients.ws.connect();
-        } catch {
-          instanceManager.remove(config.url);
+        } catch (err) {
+          if (err instanceof ApiError && err.status === 401) {
+            instanceManager.remove(config.url);
+            continue;
+          }
+          unchecked = true;
+          valid.push({ ...server, user: config.user });
         }
+        sockets.push(clients.ws);
       }
 
       const adopted = await adoptSsoSession(valid, get());
@@ -302,6 +293,7 @@ export const useInstanceStore = create<InstancesState>((set, get) => ({
 
       saveToStorage(valid);
       set({ instances: valid, activeInstanceUrl: valid[0]?.url ?? null, hydrated: true });
+      for (const ws of sockets) ws.connect();
     })();
     return restorePromise;
   },
@@ -360,6 +352,16 @@ export const useInstanceStore = create<InstancesState>((set, get) => ({
     );
   },
 
+  addInstanceInBrowser: async (url, way, invite?) => {
+    await signInTo(set, get, url, undefined, async (api) => {
+      const code = await signInInBrowser(instanceManager.normalize(url), way, invite);
+      const { session } = await api.typed((c) => c.POST('/auth/oidc/exchange', { body: { code } }), {
+        anonymous: true,
+      });
+      return session;
+    });
+  },
+
   addValidatedInstance: (config) => {
     const existing = get().instances.filter((i) => i.url !== config.url);
     const instances = [...existing, config];
@@ -369,12 +371,10 @@ export const useInstanceStore = create<InstancesState>((set, get) => ({
 
   removeInstance: (url) => {
     const normalized = instanceManager.normalize(url);
-    instanceManager
-      .get(normalized)
-      .api.typed((c) => c.POST('/auth/logout'))
-      .catch(() => {});
+    const { api } = instanceManager.get(normalized);
+    void leavePhonePush(normalized, api).then(() => api.signOut());
     instanceManager.remove(normalized);
-    saveTokens(normalized, null, null);
+    void forgetSession(normalized);
     const instances = get().instances.filter((i) => i.url !== normalized);
     saveToStorage(instances);
     set({ instances, activeInstanceUrl: instances[0]?.url ?? null });
