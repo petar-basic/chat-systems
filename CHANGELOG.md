@@ -59,6 +59,11 @@ instead of building from source (see [Upgrade](docs/RUNBOOK.md#upgrade)).
 - The desktop app speaks the system's language, for its menus, dialogs, tray and *Add a
   server*, once that language has a file in `desktop/locales/`. Until then, and for any word
   a file leaves out, it speaks English.
+- A fork can build the desktop app under its own name and id, with its own updater, Apple
+  Developer ID signing and notarisation, and Windows signing, from repository variables and
+  secrets alone: *Your own build* in `desktop/README.md`. A fork that sets no updater key gets an
+  app that does not update itself, instead of one that updates into this project's app. If your
+  fork edited `tauri.release.conf.json`, set `DESKTOP_UPDATER_PUBKEY` now.
 
 ## [4.8.2] — 2026-12-20
 

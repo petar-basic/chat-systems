@@ -17,8 +17,9 @@ start and every six hours, downloads a newer version in the background, and asks
 An update is installed only when it is signed with the project's update key and the version
 it announces is the version that was signed.
 
-The app is not signed with an Apple Developer ID or a Windows certificate yet, so each
-system warns the first time you open it:
+The project's own download is not signed with an Apple Developer ID or a Windows certificate,
+so each system warns the first time you open it. [Your own build](#your-own-build) can be
+signed with your accounts.
 
 - **macOS:** open the app once and dismiss the warning, then *System Settings → Privacy &
   Security → Open Anyway*. Or clear the quarantine flag:
@@ -68,13 +69,93 @@ after each release, signing the update bundles with the `TAURI_SIGNING_PRIVATE_K
 
 ### Your own build
 
-To publish the app under your own name, change `productName` and `identifier` in
-`src-tauri/tauri.conf.json` and make the icons from one square PNG with
-`npx tauri icon path/to/icon.png`. Keep the `chat-systems` URL scheme: a server's SSO page
-opens it to hand the sign-in back to the app. For updates of your own, generate a key with
-`npx tauri signer generate -w ~/.tauri/your-app.key`, put its public key and your releases'
-`latest.json` URL in `tauri.release.conf.json`, and store the private key and its password as
-the two secrets above.
+You can publish the app from a fork under your own name, id, updater and signing accounts,
+with no code to edit. Fill in the settings below in the fork, under *Settings → Secrets and
+variables → Actions*, where **variables** and **secrets** are separate tabs. Every setting is
+optional, and each part works without the others. Never commit a key.
+
+**Name and id.**
+
+| | Name | Value |
+|---|---|---|
+| Variable | `DESKTOP_APP_NAME` | The app's name. `Chat Systems` when unset. |
+| Variable | `DESKTOP_APP_ID` | The app's id, such as `com.example.chat`: lowercase letters, digits, dots and hyphens, not ending in `.app`. Do not change it after the first release: the list of servers is kept under it. `com.chatsystems.desktop` when unset. |
+
+For your own icon, commit it to the fork: `npx tauri icon path/to/icon.png`, from one square
+PNG. The app's own words (*Quit Chat Systems* in the tray, the update dialog, *Add a server*)
+come from `locales/` and `ui/`, and macOS's camera and microphone questions from
+`src-tauri/Info.plist`. The settings do not change those. Keep the `chat-systems` URL scheme:
+a server's SSO page opens it to hand the sign-in back to the app.
+
+**Updates.** Without these a fork's app does not update itself. Make a key, and keep the file
+and its password somewhere safe: installed apps take updates signed with that key only.
+
+```bash
+npx tauri signer generate -w ~/.tauri/your-app.key
+```
+
+| | Name | Value |
+|---|---|---|
+| Variable | `DESKTOP_UPDATER_PUBKEY` | The whole text of `your-app.key.pub` |
+| Variable | `DESKTOP_UPDATER_ENDPOINT` | Only if the app should look somewhere else than your fork's latest release: the `https` address of a `latest.json`. A private repository needs it, because its releases cannot be downloaded without signing in to GitHub. |
+| Secret | `TAURI_SIGNING_PRIVATE_KEY` | The whole text of `your-app.key` |
+| Secret | `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | Its password |
+
+**macOS signing.** Needs the [Apple Developer Program](https://developer.apple.com/programs/)
+($99 a year). Without it the app is signed ad hoc and macOS warns on first open.
+
+1. In [Certificates, Identifiers & Profiles](https://developer.apple.com/account/resources/certificates/list),
+   make a *Developer ID Application* certificate; only the Account Holder can. Install it on a
+   Mac, then export it with its private key from *Keychain Access → My Certificates* as a
+   `.p12` with a password.
+2. In [App Store Connect](https://appstoreconnect.apple.com/), under *Users and Access →
+   Integrations → App Store Connect API*, make a team key with the *Developer* role for
+   notarisation. The `.p8` file downloads once.
+
+| | Name | Value |
+|---|---|---|
+| Secret | `APPLE_CERTIFICATE` | The `.p12` in base64: `base64 < certificate.p12` |
+| Secret | `APPLE_CERTIFICATE_PASSWORD` | The password you exported it with |
+| Variable | `APPLE_API_KEY_ID` | The API key's Key ID |
+| Variable | `APPLE_API_ISSUER` | The Issuer ID above the list of keys |
+| Secret | `APPLE_API_KEY_P8` | The whole text of the `.p8` file |
+
+With the certificate and no API key, the app is signed but not notarised, and macOS still warns.
+The [phone apps](../docs/phone-apps.md) take their API key from the same three settings and need
+one with the *Admin* role, which does for both.
+
+**Windows signing.** Without it SmartScreen warns on install. Azure Artifact Signing (formerly
+Trusted Signing) needs an Azure subscription and an identity Microsoft has validated:
+
+1. In the [Azure portal](https://portal.azure.com/), create an Artifact Signing account and a
+   *Public Trust* certificate profile
+   ([quickstart](https://learn.microsoft.com/en-us/azure/trusted-signing/quickstart)).
+2. In *Microsoft Entra ID → App registrations*, register an app and give it a client secret.
+3. On the signing account, under *Access control (IAM)*, give that app the *Artifact
+   Signing Certificate Profile Signer* role.
+
+| | Name | Value |
+|---|---|---|
+| Variable | `WINDOWS_SIGN_COMMAND` | `artifact-signing-cli -e https://weu.codesigning.azure.net -a <account> -c <profile> %1`, with your account's endpoint. Tauri puts the file in place of `%1` and splits the rest on spaces. |
+| Variable | `AZURE_TENANT_ID` | *Directory (tenant) ID* of the app registration |
+| Variable | `AZURE_CLIENT_ID` | Its *Application (client) ID* |
+| Secret | `AZURE_CLIENT_SECRET` | The client secret's *Value* |
+
+The workflow installs `artifact-signing-cli` for that command. Any other signing command works
+too if its program is already on GitHub's Windows runner. SmartScreen may go on warning until
+the certificate has built up a reputation.
+
+**Build.** GitHub turns Actions off in a new fork: open its *Actions* tab once and turn them on.
+The app is attached to a release of your fork, so the fork needs one with a tag such as
+`v5.0.0`: push the tag and let the *Release* workflow make it, or create the release by hand.
+Then *Desktop release* runs by itself after *Release*, or from *Actions → Desktop release → Run
+workflow* with the tag. It builds the code at that tag, so commit your icon before you tag.
+
+On your own machine, pass the name and id to the build:
+
+```bash
+npx tauri build --config '{"productName":"Example Chat","identifier":"com.example.chat"}'
+```
 
 Every server's page is loaded at start and keeps running while it is hidden
 (`background_throttling` is off), so a server you are not looking at still raises
@@ -134,7 +215,7 @@ runs the passkey, gets the same one-minute code from the server and hands it to 
 `/sso/desktop`.
 
 The servers you add are kept in `servers.json` in the app's config directory
-(`~/Library/Application Support/com.chatsystems.desktop` on macOS).
+(`~/Library/Application Support/com.chatsystems.desktop` on macOS, or under your own id).
 
 ## Phones
 
