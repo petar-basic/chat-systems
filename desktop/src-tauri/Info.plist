@@ -3,8 +3,8 @@
 <plist version="1.0">
 <dict>
   <key>NSCameraUsageDescription</key>
-  <string>Chat Systems uses the camera for video in huddles.</string>
+  <string>Use the camera for video in huddles.</string>
   <key>NSMicrophoneUsageDescription</key>
-  <string>Chat Systems uses the microphone for voice in huddles.</string>
+  <string>Use the microphone for voice in huddles.</string>
 </dict>
 </plist>

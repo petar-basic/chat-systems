@@ -233,10 +233,11 @@ fn badge<R: Runtime>(app: &AppHandle<R>, servers: &[ServerView]) {
         let _ = window.set_badge_count((unread > 0).then_some(i64::from(unread)));
     }
     if let Some(tray) = app.tray_by_id(TRAY) {
+        let name = &app.package_info().name;
         let _ = tray.set_title((unread > 0).then(|| unread.to_string()));
         let _ = tray.set_tooltip(Some(match unread {
-            0 => "Chat Systems".to_owned(),
-            n => words::count("tray.unread", n as usize, &[]),
+            0 => name.clone(),
+            n => words::count("tray.unread", n as usize, &[("app", name)]),
         }));
     }
 }
@@ -1079,13 +1080,14 @@ fn bring_back<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
 
 fn build_tray_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let at_login = app.autolaunch().is_enabled().unwrap_or(false);
+    let name = &app.package_info().name;
     Menu::with_items(
         app,
         &[
             &MenuItem::with_id(
                 app,
                 "show",
-                words::get("tray.open", &[]),
+                words::get("tray.open", &[("app", name)]),
                 true,
                 None::<&str>,
             )?,
@@ -1102,7 +1104,7 @@ fn build_tray_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             &MenuItem::with_id(
                 app,
                 "quit",
-                words::get("tray.quit", &[]),
+                words::get("tray.quit", &[("app", name)]),
                 true,
                 None::<&str>,
             )?,
@@ -1240,7 +1242,7 @@ pub fn run() {
             });
 
             let builder = WindowBuilder::new(app, MAIN)
-                .title("Chat Systems")
+                .title(&app.package_info().name)
                 .inner_size(1280.0, 860.0)
                 .min_inner_size(560.0, 560.0);
             #[cfg(target_os = "macos")]
@@ -1273,7 +1275,7 @@ pub fn run() {
             });
 
             let mut tray = TrayIconBuilder::with_id(TRAY)
-                .tooltip("Chat Systems")
+                .tooltip(&app.package_info().name)
                 .menu(&build_tray_menu(app.handle())?)
                 .show_menu_on_left_click(true);
             if let Some(icon) = app.default_window_icon() {
