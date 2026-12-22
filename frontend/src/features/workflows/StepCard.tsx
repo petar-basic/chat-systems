@@ -1,4 +1,5 @@
 import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { Checkbox } from '@/shared/components/Form/Checkbox';
 import { Select } from '@/shared/components/Form/Select';
 import { TextArea } from '@/shared/components/Form/TextArea';
@@ -41,20 +42,20 @@ import {
 
 const TRIGGER_PERSON = 'trigger_user';
 
-const ACTIONS: { type: Exclude<Step['type'], 'app_step'>; label: string }[] = [
-  { type: 'send_message', label: 'Send a message to a channel' },
-  { type: 'send_dm', label: 'Send a DM to a person' },
-  { type: 'form', label: 'Ask a person to fill in a form' },
-  { type: 'add_list_item', label: 'Add an item to a list' },
-  { type: 'update_list_item', label: 'Update the item a step added' },
-  { type: 'branch', label: 'Branch on a condition' },
-  { type: 'delay', label: 'Wait' },
-  { type: 'add_reaction', label: 'React to the message' },
-  { type: 'reply_in_thread', label: 'Reply in the message’s thread' },
-  { type: 'create_channel', label: 'Create a channel' },
-  { type: 'add_to_channel', label: 'Add people to a channel' },
-  { type: 'set_topic', label: 'Set a channel’s topic' },
-  { type: 'archive_channel', label: 'Archive a channel' },
+const ACTIONS: Exclude<Step['type'], 'app_step'>[] = [
+  'send_message',
+  'send_dm',
+  'form',
+  'add_list_item',
+  'update_list_item',
+  'branch',
+  'delay',
+  'add_reaction',
+  'reply_in_thread',
+  'create_channel',
+  'add_to_channel',
+  'set_topic',
+  'archive_channel',
 ];
 
 interface Props {
@@ -88,6 +89,7 @@ export function StepCard({
   onMove,
   onRemove,
 }: Props) {
+  const { t } = useTranslation('workflows');
   const { step, position } = node;
   const number = position + 1;
   const earlier = addStepsBefore(definition.steps, position);
@@ -153,7 +155,7 @@ export function StepCard({
   return (
     <section
       className="rounded-xl border border-line bg-surface p-4"
-      aria-label={`Step ${number}`}
+      aria-label={t('steps.card.name', { n: number })}
       data-qa="workflow-step"
       data-type={step.type}
     >
@@ -167,21 +169,21 @@ export function StepCard({
         {!readOnly && (
           <div className="flex gap-0.5">
             <IconButton
-              label={`Move step ${number} up`}
+              label={t('steps.card.up', { n: number })}
               icon={<ArrowUp className="h-4 w-4" />}
               disabled={node.index === 0}
               onClick={() => onMove(-1)}
               data-qa="workflow-step-up"
             />
             <IconButton
-              label={`Move step ${number} down`}
+              label={t('steps.card.down', { n: number })}
               icon={<ArrowDown className="h-4 w-4" />}
               disabled={node.index === node.siblings - 1}
               onClick={() => onMove(1)}
               data-qa="workflow-step-down"
             />
             <IconButton
-              label={`Remove step ${number}`}
+              label={t('steps.card.remove', { n: number })}
               icon={<Trash2 className="h-4 w-4" />}
               tone="danger"
               disabled={!removable}
@@ -194,15 +196,15 @@ export function StepCard({
       <div className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
           <Select
-            label="Action"
+            label={t('steps.card.action')}
             value={current}
             disabled={readOnly}
             onChange={(e) => changeAction(e.target.value)}
             dataQa="workflow-step-type"
           >
-            {ACTIONS.filter((action) => offered(action.type)).map((action) => (
-              <option key={action.type} value={action.type}>
-                {action.label}
+            {ACTIONS.filter(offered).map((type) => (
+              <option key={type} value={type}>
+                {t(`steps.actions.${type}`)}
               </option>
             ))}
             {step.type === 'app_step' && !listed && <option value={current}>{stepLabel(step)}</option>}
@@ -221,14 +223,14 @@ export function StepCard({
           </Select>
           {step.type === 'send_message' ? (
             <Select
-              label="Channel"
+              label={t('steps.card.channel')}
               value={step.channel_id}
               disabled={readOnly}
               onChange={(e) => onChange({ ...step, channel_id: e.target.value })}
               dataQa="workflow-step-channel"
             >
               <option value="" disabled>
-                Pick a channel
+                {t('trigger.pickChannel')}
               </option>
               {channels.map((channel) => (
                 <option key={channel.id} value={channel.id}>
@@ -238,7 +240,7 @@ export function StepCard({
             </Select>
           ) : step.type === 'send_dm' || step.type === 'form' ? (
             <Select
-              label={step.type === 'form' ? 'Send it to' : 'To'}
+              label={step.type === 'form' ? t('steps.card.sendTo') : t('steps.card.to')}
               value={step.to.kind === 'person' ? step.to.user_id : triggerPerson ? TRIGGER_PERSON : ''}
               disabled={readOnly}
               onChange={(e) =>
@@ -253,7 +255,7 @@ export function StepCard({
               dataQa="workflow-step-person"
             >
               <option value="" disabled>
-                Pick a person
+                {t('steps.card.pickPerson')}
               </option>
               {triggerPerson && <option value={TRIGGER_PERSON}>{triggerPerson}</option>}
               {people.map((person) => (
@@ -322,9 +324,7 @@ export function StepCard({
             onChange={onChange}
           />
         ) : step.type === 'archive_channel' ? (
-          <p className="text-xs text-muted">
-            It archives the channel when the run gets here, as you. You have to be allowed to archive it.
-          </p>
+          <p className="text-xs text-muted">{t('steps.card.archive')}</p>
         ) : (
           <MessageFields
             step={step}
@@ -352,6 +352,7 @@ function MessageFields({
   readOnly: boolean;
   onChange: (step: Step) => void;
 }) {
+  const { t } = useTranslation('workflows');
   const { ref, insert } = useVariableInsert<HTMLTextAreaElement>(step.text, (text) =>
     onChange({ ...step, text }),
   );
@@ -361,18 +362,12 @@ function MessageFields({
     <>
       <TextArea
         ref={ref}
-        label={step.type === 'reply_in_thread' ? 'Reply' : 'Message'}
+        label={step.type === 'reply_in_thread' ? t('steps.card.reply') : t('steps.card.message')}
         value={step.text}
         rows={4}
         maxLength={TEXT_MAX}
         disabled={readOnly}
-        placeholder={
-          step.type === 'send_message'
-            ? 'Standup in 10 minutes!'
-            : step.type === 'reply_in_thread'
-              ? 'On it — thanks for flagging.'
-              : 'Welcome aboard!'
-        }
+        placeholder={t(`steps.card.placeholder.${step.type}`)}
         onChange={(e) => onChange({ ...step, text: e.target.value })}
         dataQa="workflow-step-text"
       />
@@ -380,7 +375,7 @@ function MessageFields({
         {!readOnly && <VariablePicker variables={variables} onPick={insert} />}
         {summary && (formBefore || summary.summary) && (
           <Checkbox
-            label="Add the form answers below the message"
+            label={t('steps.card.summary')}
             checked={summary.summary ?? false}
             disabled={readOnly}
             onChange={(on) => onChange({ ...summary, summary: on })}

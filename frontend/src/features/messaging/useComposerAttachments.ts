@@ -6,8 +6,9 @@ import { useInstanceInfo } from '@/features/instance';
 import { toast } from '@/shared/components/Toast';
 import { toUserMessage } from '@/lib/errors';
 import { logger } from '@/lib/logger';
+import i18n from '@/lib/i18n';
 import { formatBytes } from '@/lib/fileSize';
-import { ErrorLabels, MAX_ATTACHMENTS } from '@/shared/constants';
+import { MAX_ATTACHMENTS } from '@/shared/constants';
 import type { RecordedClip } from '@/features/clips';
 
 type Uploaded = components['schemas']['FileUploadResponse'];
@@ -166,7 +167,7 @@ export function useComposerAttachments({ workspaceId, instanceUrl, resetKey }: A
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return;
         logger.error('useComposerAttachments', 'upload', err);
-        const reason = toUserMessage(err, ErrorLabels.UploadFailed);
+        const reason = toUserMessage(err, i18n.t('messages:tray.uploadFailed'));
         patch(scope, localId, { status: 'failed', error: reason });
         toast.error(reason);
       } finally {
@@ -180,11 +181,11 @@ export function useComposerAttachments({ workspaceId, instanceUrl, resetKey }: A
     (picked: File[]) => {
       const room = MAX_ATTACHMENTS - items.length;
       if (picked.length > room) {
-        toast.error(`A message can carry at most ${MAX_ATTACHMENTS} files`);
+        toast.error(i18n.t('messages:tray.tooMany', { n: MAX_ATTACHMENTS }));
       }
       const accepted = picked.slice(0, Math.max(room, 0)).filter((file) => {
         if (maxBytes !== undefined && file.size > maxBytes) {
-          toast.error(`${file.name} is larger than ${formatBytes(maxBytes)}`);
+          toast.error(i18n.t('messages:tray.tooLarge', { name: file.name, size: formatBytes(maxBytes) }));
           return false;
         }
         return true;
@@ -219,11 +220,13 @@ export function useComposerAttachments({ workspaceId, instanceUrl, resetKey }: A
   const addClip = useCallback(
     (recorded: RecordedClip) => {
       if (items.length >= MAX_ATTACHMENTS) {
-        toast.error(`A message can carry at most ${MAX_ATTACHMENTS} files`);
+        toast.error(i18n.t('messages:tray.tooMany', { n: MAX_ATTACHMENTS }));
         return;
       }
       if (maxBytes !== undefined && recorded.file.size > maxBytes) {
-        toast.error(`${recorded.file.name} is larger than ${formatBytes(maxBytes)}`);
+        toast.error(
+          i18n.t('messages:tray.tooLarge', { name: recorded.file.name, size: formatBytes(maxBytes) }),
+        );
         return;
       }
       const item: PendingAttachment = {

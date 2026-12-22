@@ -1,0 +1,411 @@
+{
+  "panel": {
+    "title": "Workflows",
+    "new": "New",
+    "empty": "No workflows yet. Post a standup reminder on a schedule, welcome people who join a channel, or turn a webhook call into a message.",
+    "adminsOnly": "Only admins can build workflows in this workspace.",
+    "on": "On",
+    "off": "Off",
+    "lastRun": {
+      "pending": "Queued",
+      "running": "Running",
+      "succeeded": "Last run succeeded",
+      "failed": "Last run failed",
+      "waiting": "Waiting for a form",
+      "expired": "Last run expired"
+    },
+    "builtBy": "Built by {{name}}",
+    "creatorGone": " · no longer here"
+  },
+  "new": {
+    "title": "New workflow",
+    "description": "Start from scratch or from a template you can change before publishing.",
+    "startFrom": "Start from",
+    "continue": "Continue"
+  },
+  "editor": {
+    "on": "On: it runs whenever its trigger fires.",
+    "off": "Off: it won’t run until you turn it on.",
+    "intro": "Pick what starts it, then what it does. It runs as soon as you create it.",
+    "history": "Run history",
+    "back": "Back to the workflow",
+    "delete": "Delete",
+    "turnOff": "Turn off",
+    "takeOver": "Take over",
+    "turnOn": "Turn on",
+    "save": "Save changes",
+    "create": "Create workflow",
+    "name": "Name",
+    "namePlaceholder": "Daily standup reminder",
+    "description": "Description",
+    "addStep": "Add a step",
+    "notYours": "Only the person who built this workflow can change it.",
+    "creatorGone": "The person who built this workflow left or was suspended. Take it over to change it or turn it back on.",
+    "confirmDelete": {
+      "title": "Delete {{name}}?",
+      "description": "It stops running and its history goes with it.",
+      "confirm": "Delete workflow"
+    },
+    "failed": {
+      "save": "Couldn't save the workflow",
+      "enable": "Couldn't turn the workflow on",
+      "disable": "Couldn't turn the workflow off",
+      "takeOver": "Couldn't take the workflow over",
+      "rotate": "Couldn't make a new URL"
+    }
+  },
+  "trigger": {
+    "heading": "Starts",
+    "type": "Trigger",
+    "types": {
+      "schedule": "On a schedule",
+      "webhook": "When a webhook is called",
+      "reaction_added": "When a reaction is added",
+      "member_joined": "When someone joins a channel",
+      "shortcut": "From a shortcut in a channel"
+    },
+    "channel": {
+      "reaction_added": "In",
+      "member_joined": "Joins",
+      "shortcut": "Shortcut in"
+    },
+    "pickChannel": "Pick a channel",
+    "emoji": "Emoji",
+    "pickEmoji": "Pick an emoji",
+    "repeats": "Repeats",
+    "chosenDays": "Chosen days",
+    "at": "At",
+    "timezone": "Timezone",
+    "days": "Days",
+    "webhookUrl": "Webhook URL",
+    "newUrl": "New URL",
+    "newUrlHint": "The old URL stops working at once",
+    "saveForUrl": "Save the workflow to get its URL.",
+    "post": "POST a JSON object to it. Each variable below is read from the key with the same name.",
+    "variable": "Variable {{n}}",
+    "remove": "Remove {{name}}",
+    "removeVariable": "Remove variable {{n}}",
+    "addVariable": "Add variable",
+    "variableName": {
+      "pattern": "Lowercase letters, digits and _, starting with a letter",
+      "tooLong": "At most {{max}} characters"
+    }
+  },
+  "summary": {
+    "webhook": "Webhook",
+    "shortcut": "Shortcut in {{where}}",
+    "shortcutAnywhere": "Shortcut in a channel",
+    "reaction": "When {{emoji}} is added in {{where}}",
+    "reactionAnywhere": "When {{emoji}} is added in a channel",
+    "joined": "When someone joins {{where}}",
+    "joinedAnywhere": "When someone joins a channel",
+    "schedule": "{{when}} at {{time}}",
+    "daySeparator": ", "
+  },
+  "shortcut": {
+    "started": "Started “{{name}}”",
+    "failed": "Couldn't start “{{name}}”"
+  },
+  "steps": {
+    "labels": {
+      "send_message": "Send a message",
+      "send_dm": "Send a DM",
+      "form": "Collect a form",
+      "add_list_item": "Add a list item",
+      "update_list_item": "Update the list item",
+      "branch": "Branch",
+      "delay": "Wait",
+      "add_reaction": "Add a reaction",
+      "reply_in_thread": "Reply in the thread",
+      "create_channel": "Create a channel",
+      "add_to_channel": "Add people to a channel",
+      "set_topic": "Set a channel topic",
+      "archive_channel": "Archive a channel",
+      "app_step": "Run a step from an app"
+    },
+    "actions": {
+      "send_message": "Send a message to a channel",
+      "send_dm": "Send a DM to a person",
+      "form": "Ask a person to fill in a form",
+      "add_list_item": "Add an item to a list",
+      "update_list_item": "Update the item a step added",
+      "branch": "Branch on a condition",
+      "delay": "Wait",
+      "add_reaction": "React to the message",
+      "reply_in_thread": "Reply in the message’s thread",
+      "create_channel": "Create a channel",
+      "add_to_channel": "Add people to a channel",
+      "set_topic": "Set a channel’s topic",
+      "archive_channel": "Archive a channel"
+    },
+    "card": {
+      "name": "Step {{n}}",
+      "up": "Move step {{n}} up",
+      "down": "Move step {{n}} down",
+      "remove": "Remove step {{n}}",
+      "action": "Action",
+      "channel": "Channel",
+      "sendTo": "Send it to",
+      "to": "To",
+      "pickPerson": "Pick a person",
+      "message": "Message",
+      "reply": "Reply",
+      "placeholder": {
+        "send_message": "Standup in 10 minutes!",
+        "reply_in_thread": "On it — thanks for flagging.",
+        "send_dm": "Welcome aboard!"
+      },
+      "summary": "Add the form answers below the message",
+      "archive": "It archives the channel when the run gets here, as you. You have to be allowed to archive it."
+    },
+    "tree": {
+      "steps": "Steps",
+      "lane": "Steps on this path",
+      "then": "If it matches",
+      "otherwise": "Otherwise",
+      "thenLabel": "Step {{n}}: if it matches",
+      "otherwiseLabel": "Step {{n}}: otherwise",
+      "empty": "No steps: the run goes straight on."
+    },
+    "delay": {
+      "wait": "Wait",
+      "for": "For a while",
+      "until": "Until a date and time",
+      "howLong": "How long",
+      "atMost": "At most {{max}} days.",
+      "unit": "Unit",
+      "units": {
+        "minutes": "Minutes",
+        "hours": "Hours",
+        "days": "Days"
+      },
+      "date": "Date",
+      "time": "Time"
+    },
+    "variables": {
+      "insert": "Insert variable",
+      "insertMenu": "Insert variable…",
+      "reacted": "Person who reacted",
+      "joined": "Person who joined",
+      "ran": "Person who ran it",
+      "channel": "Channel",
+      "message": "Message they reacted to",
+      "messageLink": "Link to that message",
+      "answer": "Answer: {{label}}",
+      "newChannel": "Step {{n}}: the new channel",
+      "newChannelLink": "Step {{n}}: link to the new channel",
+      "replyLink": "Step {{n}}: link to the reply",
+      "output": "Step {{n}}: {{title}}",
+      "insertInto": "Insert a variable into {{name}}"
+    },
+    "person": {
+      "reaction_added": "The person who reacted",
+      "member_joined": "The person who joined",
+      "shortcut": "The person who ran it"
+    },
+    "channel": {
+      "trigger": "The channel it started in",
+      "fromStep": "The channel step {{n}} creates",
+      "name": "Channel name",
+      "nameHint": "It’s made lowercase, with dashes for spaces. A name that’s taken stops the run.",
+      "private": "Make it private",
+      "topic": "Topic",
+      "topicPlaceholder": "Launch on {{token}}",
+      "people": "People to add",
+      "dontAdd": "Don’t add {{name}}",
+      "deletedGroup": "A deleted group",
+      "goneQuestion": "A question that’s gone",
+      "nobody": "Nobody yet.",
+      "addPeople": "Add people",
+      "addPeopleMenu": "Add people…",
+      "nobodyElse": "Nobody else to add",
+      "emojiHint": "It reacts to the message that set it off, as you."
+    },
+    "missing": {
+      "triggerChannel": "Pick the channel it listens to",
+      "step": "Step {{n}}: {{problem}}",
+      "channel": "pick a channel",
+      "person": "pick a person",
+      "list": "pick a list",
+      "branchValue": "pick what the branch tests",
+      "branchSteps": "add a step to one of its branches",
+      "emoji": "pick an emoji",
+      "invitees": "pick who to add",
+      "appStep": "pick the app step to run",
+      "fillIn": "fill in “{{title}}”",
+      "needs": {
+        "number": "“{{title}}” needs a number",
+        "boolean": "“{{title}}” needs true or false",
+        "person": "“{{title}}” needs a person",
+        "channel": "“{{title}}” needs a channel",
+        "date": "“{{title}}” needs a date"
+      }
+    },
+    "branch": {
+      "checks": "It checks",
+      "pickValue": "Pick a value",
+      "nothingYet": "Nothing to check yet",
+      "fromTrigger": "From the trigger and forms",
+      "profile": "Their profile",
+      "profileField": "Their profile: {{label}}",
+      "listItems": "List items",
+      "column": "Step {{n}} item: {{column}}",
+      "condition": "Condition",
+      "ops": {
+        "equals": "is",
+        "one_of": "is one of",
+        "contains": "contains",
+        "greater_than": "is greater than",
+        "after": "is after",
+        "is_empty": "is empty"
+      },
+      "hint": "Each path runs its own steps, then the workflow carries on with the step after the branch.",
+      "anyOf": "Any of",
+      "separate": "Separate them with commas.",
+      "examples": "bug, outage",
+      "matches": "People it matches",
+      "remove": "Remove {{name}}",
+      "addPerson": "Add a person",
+      "left": "Someone who left",
+      "person": "Person",
+      "choice": "Choice",
+      "pickChoice": "Pick a choice",
+      "date": "Date",
+      "numberOrDate": "Number or date",
+      "value": "Value",
+      "example": "urgent"
+    },
+    "list": {
+      "list": "List",
+      "loading": "Loading lists…",
+      "pickList": "Pick a list",
+      "from": "The item added by",
+      "pickStep": "Pick a step",
+      "addFirst": "Add a list item in an earlier step first",
+      "fromStep": "Step {{n}} · Add a list item",
+      "gone": "You can no longer open that list.",
+      "noUpdatable": "That list has no person, choice or checkbox column.",
+      "noColumns": "That list has no columns yet.",
+      "updateHint": "Set these on the item. Leave one empty to keep it as is.",
+      "addHint": "Leave a column empty to skip it.",
+      "match": "Fill from the form answers",
+      "columns": "Columns",
+      "unchecked": "Unchecked",
+      "leaveEmpty": "Leave empty",
+      "variables": "Variables",
+      "multiExample": "One, Two"
+    },
+    "app": {
+      "removed": "The app that runs this step was removed. Runs fail here until you replace the step.",
+      "problem": "{{problem}}. Runs fail here until that's fixed or you replace the step.",
+      "gone": "{{app}} no longer offers this step. Runs fail here until you replace it.",
+      "noInputs": "This step takes no inputs.",
+      "outputs": "Later steps can use what it hands back: {{outputs}}.",
+      "pickOne": "Pick one",
+      "leaveEmpty": "Leave it empty",
+      "fromWorkflow": "From this workflow",
+      "people": "People",
+      "channels": "Channels",
+      "value": "Value",
+      "pickDate": "Pick a date",
+      "typeNumber": "Type a number",
+      "valueOf": "{{title}}: value"
+    },
+    "form": {
+      "title": "Form title",
+      "titleExample": "Request time off",
+      "questions": "Questions",
+      "question": "Question {{n}}",
+      "questionExample": "How many days?",
+      "kind": "Answer",
+      "kinds": {
+        "short_text": "Short answer",
+        "long_text": "Long answer",
+        "select": "Choice",
+        "person": "Person",
+        "date": "Date"
+      },
+      "remove": "Remove question {{n}}",
+      "choices": "Choices",
+      "onePerLine": "One per line",
+      "required": "Required",
+      "variable": "Later steps use it as <code>{{token}}</code>",
+      "add": "Add a question"
+    }
+  },
+  "formCard": {
+    "label": "Form: {{title}}",
+    "fill": "Fill in",
+    "open_one": "{{count}} question · open until {{date}}",
+    "open_other": "{{count}} questions · open until {{date}}",
+    "filledAt": "Filled in {{date}}",
+    "filled": "Filled in",
+    "expired": "This form expired",
+    "waitingFor": "Waiting for {{name}}"
+  },
+  "formDialog": {
+    "description": "Your answers go back to the workflow that asked.",
+    "choose": "Choose…",
+    "pickPerson": "Pick a person…",
+    "submit": "Submit",
+    "needsAnswer": "“{{label}}” needs an answer",
+    "failed": "Couldn't send the form"
+  },
+  "runs": {
+    "status": {
+      "succeeded": "Succeeded",
+      "failed": "Failed",
+      "waiting": "Waiting",
+      "expired": "Expired"
+    },
+    "empty": "It hasn't run yet.",
+    "done": "Done",
+    "step": "Step {{n}} · {{label}}",
+    "path": "— took the “{{path}}” path",
+    "gave": "Gave it",
+    "got": "Got back",
+    "waiting": "Waiting at step {{n}} · {{label}}",
+    "waitingUntil": "Waiting at step {{n}} · {{label}} until <time>{{date}}</time>"
+  },
+  "templates": {
+    "blank": {
+      "label": "Blank",
+      "description": "A schedule and one message; change both as you like."
+    },
+    "welcome": {
+      "label": "Welcome new members",
+      "description": "DM everyone who joins a channel.",
+      "savedDescription": "Greets everyone who joins the channel.",
+      "text": "Welcome to {{channel}}, {{user}}! Have a look at the pinned messages to get started."
+    },
+    "standup": {
+      "label": "Daily standup reminder",
+      "description": "Post a reminder every weekday before standup.",
+      "text": "Standup in 10 minutes!"
+    },
+    "incident": {
+      "label": "Incident from a reaction",
+      "description": "Turn a 🚨 reaction into a post in another channel.",
+      "savedDescription": "Reposts a message someone reacts to with 🚨.",
+      "text": "🚨 {{user}} flagged a possible incident: {{link}}\n\n{{message}}"
+    },
+    "timeOff": {
+      "label": "Time-off request into a list",
+      "description": "A shortcut asks for the dates and adds them to a list.",
+      "name": "Request time off",
+      "savedDescription": "Collects a time-off request and tracks it in a list.",
+      "fields": {
+        "kind": "Kind",
+        "from": "From",
+        "until": "Until",
+        "note": "Note"
+      },
+      "choices": {
+        "holiday": "Holiday",
+        "sick": "Sick",
+        "other": "Other"
+      },
+      "text": "{{user}} asked for time off"
+    }
+  }
+}

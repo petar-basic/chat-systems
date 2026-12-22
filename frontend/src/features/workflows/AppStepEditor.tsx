@@ -1,4 +1,5 @@
 import { AlertTriangle } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { Select } from '@/shared/components/Form/Select';
 import { TextArea } from '@/shared/components/Form/TextArea';
 import { TextInput } from '@/shared/components/Form/TextInput';
@@ -44,6 +45,7 @@ export function AppStepEditor({
   readOnly,
   onChange,
 }: Props) {
+  const { t } = useTranslation(['workflows', 'common']);
   const { provider, offered } = offeredStep(providers, step);
   const problem = appStepProblem(step, providers);
   const inputs = step.inputs ?? [];
@@ -71,7 +73,7 @@ export function AppStepEditor({
         </p>
       )}
       {inputs.length === 0 ? (
-        <p className="text-xs text-muted">This step takes no inputs.</p>
+        <p className="text-xs text-muted">{t('steps.app.noInputs')}</p>
       ) : (
         inputs.map((input) => (
           <InputField
@@ -89,7 +91,9 @@ export function AppStepEditor({
       )}
       {outputs.length > 0 && (
         <p className="text-xs text-muted" data-qa="workflow-app-outputs">
-          Later steps can use what it hands back: {outputs.map((output) => output.title).join(', ')}.
+          {t('steps.app.outputs', {
+            outputs: outputs.map((output) => output.title).join(t('common:listSeparator')),
+          })}
         </p>
       )}
     </div>
@@ -116,6 +120,7 @@ function InputField(props: FieldProps) {
 }
 
 function TextField({ input, value, variables, readOnly, onChange }: FieldProps & { variables: Variable[] }) {
+  const { t } = useTranslation('workflows');
   const { ref, insert } = useVariableInsert<HTMLTextAreaElement>(value, onChange);
   return (
     <div className="space-y-2">
@@ -133,7 +138,7 @@ function TextField({ input, value, variables, readOnly, onChange }: FieldProps &
       {!readOnly && (
         <VariablePicker
           variables={variables}
-          label={`Insert a variable into ${input.title}`}
+          label={t('steps.variables.insertInto', { name: input.title })}
           onPick={insert}
           dataQa={`workflow-app-variable-${input.name}`}
         />
@@ -151,6 +156,7 @@ function TypedField({
   readOnly,
   onChange,
 }: FieldProps & { variables: Variable[] }) {
+  const { t } = useTranslation(['workflows', 'lists']);
   const token = loneToken(value);
   const dataQa = `workflow-app-input-${input.name}`;
 
@@ -161,11 +167,15 @@ function TypedField({
         : input.kind === 'channel'
           ? channels.map((channel) => ({ value: channel.id, label: `#${channel.name}` }))
           : [
-              { value: 'true', label: 'Yes' },
-              { value: 'false', label: 'No' },
+              { value: 'true', label: t('lists:cell.yes') },
+              { value: 'false', label: t('lists:cell.no') },
             ];
     const placeholder =
-      input.kind === 'person' ? 'Pick a person' : input.kind === 'channel' ? 'Pick a channel' : 'Pick one';
+      input.kind === 'person'
+        ? t('steps.card.pickPerson')
+        : input.kind === 'channel'
+          ? t('trigger.pickChannel')
+          : t('steps.app.pickOne');
     return (
       <Select
         label={input.title}
@@ -175,9 +185,9 @@ function TypedField({
         onChange={(e) => onChange(e.target.value)}
         dataQa={dataQa}
       >
-        <option value="">{input.required ? placeholder : 'Leave it empty'}</option>
+        <option value="">{input.required ? placeholder : t('steps.app.leaveEmpty')}</option>
         {variables.length > 0 && (
-          <optgroup label="From this workflow">
+          <optgroup label={t('steps.app.fromWorkflow')}>
             {variables.map((variable) => (
               <option key={variable.token} value={variable.token}>
                 {variable.label}
@@ -186,7 +196,13 @@ function TypedField({
           </optgroup>
         )}
         <optgroup
-          label={input.kind === 'person' ? 'People' : input.kind === 'channel' ? 'Channels' : 'Value'}
+          label={
+            input.kind === 'person'
+              ? t('steps.app.people')
+              : input.kind === 'channel'
+                ? t('steps.app.channels')
+                : t('steps.app.value')
+          }
         >
           {fixed.map((option) => (
             <option key={option.value} value={option.value}>
@@ -209,7 +225,9 @@ function TypedField({
           onChange={(e) => onChange(e.target.value)}
           dataQa={`${dataQa}-source`}
         >
-          <option value={ENTERED}>{input.kind === 'date' ? 'Pick a date' : 'Type a number'}</option>
+          <option value={ENTERED}>
+            {input.kind === 'date' ? t('steps.app.pickDate') : t('steps.app.typeNumber')}
+          </option>
           {variables.map((variable) => (
             <option key={variable.token} value={variable.token}>
               {variable.label}
@@ -219,7 +237,7 @@ function TypedField({
       )}
       {!token && (
         <TextInput
-          label={variables.length > 0 ? `${input.title}: value` : input.title}
+          label={variables.length > 0 ? t('steps.app.valueOf', { title: input.title }) : input.title}
           labelHidden={variables.length > 0}
           optional={variables.length === 0 && !input.required}
           type={input.kind === 'date' ? 'date' : 'text'}

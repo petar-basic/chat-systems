@@ -3,6 +3,8 @@ use std::time::Duration;
 use tauri::{AppHandle, Runtime};
 use tauri_plugin_updater::UpdaterExt;
 
+use super::words;
+
 const CHECK_EVERY: Duration = Duration::from_secs(6 * 60 * 60);
 
 pub fn is_configured<R: Runtime>(app: &AppHandle<R>) -> bool {
@@ -35,19 +37,20 @@ async fn update<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
         .download(|_, _| {}, || {})
         .await
         .map_err(|e| e.to_string())?;
+    let restart_now = words::get("update.restart", &[]);
     let answer = rfd::AsyncMessageDialog::new()
         .set_level(rfd::MessageLevel::Info)
-        .set_title(format!("Chat Systems {} is ready", update.version))
-        .set_description("Restart now to finish updating, or keep working and update later.")
+        .set_title(words::get("update.title", &[("version", &update.version)]))
+        .set_description(words::get("update.body", &[]))
         .set_buttons(rfd::MessageButtons::OkCancelCustom(
-            "Restart Now".into(),
-            "Later".into(),
+            restart_now.clone(),
+            words::get("update.later", &[]),
         ))
         .show()
         .await;
     let restart = match answer {
         rfd::MessageDialogResult::Ok => true,
-        rfd::MessageDialogResult::Custom(label) => label == "Restart Now",
+        rfd::MessageDialogResult::Custom(label) => label == restart_now,
         _ => false,
     };
     if restart {

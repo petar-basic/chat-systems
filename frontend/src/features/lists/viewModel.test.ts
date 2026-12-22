@@ -1,4 +1,5 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, afterEach } from 'vitest';
+import i18n from '@/lib/i18n';
 import type { ListColumn, ListItem } from './listModel';
 import {
   applyView,
@@ -7,6 +8,7 @@ import {
   matches,
   nextViewName,
   onlyMine,
+  opLabel,
   usableConfig,
   weekOf,
   type SavedView,
@@ -161,5 +163,72 @@ describe('presets and drafts', () => {
     const view = (name: string) => ({ name }) as SavedView;
     expect(nextViewName([view('Table')], 'board')).toBe('Board');
     expect(nextViewName([view('Table'), view('Table 2')], 'table')).toBe('Table 3');
+  });
+
+  it('names a new view in the language in use', async () => {
+    const view = (name: string) => ({ name }) as SavedView;
+    const hostile = '<img src=x onerror="alert(1)"> {{name}}';
+    await i18n.changeLanguage('ja');
+    try {
+      expect(nextViewName([view('Table'), view(hostile)], 'table')).toBe('表');
+      expect(nextViewName([view('表'), view('表 2')], 'table')).toBe('表 3');
+      expect(nextViewName([view('Board')], 'board')).toBe('ボード');
+      expect(nextViewName([view('ボード')], 'board')).toBe('ボード 2');
+    } finally {
+      await i18n.changeLanguage('en');
+    }
+    expect(nextViewName([view(hostile)], 'board')).toBe('Board');
+  });
+});
+
+describe.each([
+  [
+    'en',
+    [
+      ['contains', 'text', 'contains'],
+      ['is', 'select', 'is'],
+      ['is_not', 'person', 'is not'],
+      ['is', 'multi_select', 'has'],
+      ['is_not', 'multi_select', "doesn't have"],
+      ['lt', 'number', 'is less than'],
+      ['gt', 'number', 'is more than'],
+      ['lt', 'date', 'is before'],
+      ['gt', 'date', 'is after'],
+      ['this_week', 'date', 'is this week'],
+      ['overdue', 'date', 'is overdue'],
+      ['empty', 'text', 'is empty'],
+      ['not_empty', 'link', 'is not empty'],
+      ['checked', 'checkbox', 'is checked'],
+      ['unchecked', 'checkbox', 'is not checked'],
+    ],
+  ],
+  [
+    'ja',
+    [
+      ['contains', 'text', '次を含む'],
+      ['is', 'select', '次と一致'],
+      ['is_not', 'person', '次と一致しない'],
+      ['is', 'multi_select', '次を含む'],
+      ['is_not', 'multi_select', '次を含まない'],
+      ['lt', 'number', '次より小さい'],
+      ['gt', 'number', '次より大きい'],
+      ['lt', 'date', '次より前'],
+      ['gt', 'date', '次より後'],
+      ['this_week', 'date', '今週'],
+      ['overdue', 'date', '期限切れ'],
+      ['empty', 'text', '空'],
+      ['not_empty', 'link', '空でない'],
+      ['checked', 'checkbox', 'チェックあり'],
+      ['unchecked', 'checkbox', 'チェックなし'],
+    ],
+  ],
+] as const)('filter conditions in %s', (language, labels) => {
+  afterEach(async () => {
+    await i18n.changeLanguage('en');
+  });
+
+  it('names every condition for the kind of column it is on', async () => {
+    await i18n.changeLanguage(language);
+    expect(labels.map(([op, kind]) => opLabel(op, kind))).toEqual(labels.map(([, , label]) => label));
   });
 });

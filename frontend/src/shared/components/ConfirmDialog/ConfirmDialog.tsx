@@ -37,7 +37,7 @@ export function ConfirmDialog({
       await onConfirm();
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong. Try again.');
+      setError(err instanceof Error ? err.message : t('genericError'));
       setBusy(false);
     }
   };

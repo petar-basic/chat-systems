@@ -1,7 +1,6 @@
 import { Fragment, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
-import { useTranslation } from 'react-i18next';
-import { Trans } from '@/shared/components/Trans/Trans';
+import { Trans, useTranslation } from 'react-i18next';
 import i18n from '@/lib/i18n';
 import { Spinner } from '@/shared/components/Spinner/Spinner';
 import { Button } from '@/shared/components/Button/Button';

@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Button } from '@/shared/components/Button/Button';
 import { TextInput } from '@/shared/components/Form/TextInput';
 import { PanelHeader } from '@/shared/components/PanelHeader/PanelHeader';
@@ -11,6 +12,7 @@ interface Props {
 }
 
 export default function AddInstancePanel({ onClose }: Props) {
+  const { t } = useTranslation(['auth', 'workspace']);
   const { addInstance, loading, error, clearError } = useInstanceStore();
   const [url, setUrl] = useState('');
   const [wsUrl, setWsUrl] = useState('');
@@ -43,15 +45,13 @@ export default function AddInstancePanel({ onClose }: Props) {
 
       <div className="relative z-10 w-80 bg-surface border-r border-line flex flex-col h-full shadow-2xl">
         <PanelHeader
-          title="Add instance"
+          title={t('workspace:rail.addInstance')}
           icon={<ServerCrash className="h-4 w-4 text-accent" />}
           onClose={onClose}
         />
 
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-4 space-y-4">
-          <p className="text-xs text-muted">
-            Connect to another Chat Systems server using its URL and your credentials.
-          </p>
+          <p className="text-xs text-muted">{t('signIn.addInstanceHint')}</p>
 
           {error && error !== 'totp_required' && (
             <div className="bg-red-500/10 border border-red-500/30 text-danger px-3 py-2 rounded-lg text-sm">
@@ -61,7 +61,7 @@ export default function AddInstancePanel({ onClose }: Props) {
 
           {needsTotp && (
             <TextInput
-              label="Authentication code"
+              label={t('signIn.totpCode')}
               inputMode="text"
               autoComplete="one-time-code"
               value={totpCode}
@@ -72,7 +72,7 @@ export default function AddInstancePanel({ onClose }: Props) {
           )}
 
           <TextInput
-            label="Server URL"
+            label={t('signIn.serverUrl')}
             type="url"
             value={url}
             onChange={(e) => setUrl(e.target.value)}
@@ -86,11 +86,11 @@ export default function AddInstancePanel({ onClose }: Props) {
               onClick={() => setShowAdvanced(!showAdvanced)}
               className="text-xs text-muted hover:text-fg-dim transition flex items-center gap-1"
             >
-              <span>{showAdvanced ? '▾' : '▸'}</span> Advanced options
+              <span>{showAdvanced ? '▾' : '▸'}</span> {t('signIn.advancedOptions')}
             </button>
             {showAdvanced && (
               <TextInput
-                label="WebSocket URL"
+                label={t('signIn.websocketUrl')}
                 optional
                 type="url"
                 value={wsUrl}
@@ -102,7 +102,7 @@ export default function AddInstancePanel({ onClose }: Props) {
           </div>
 
           <TextInput
-            label="Email"
+            label={t('signIn.email')}
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -112,11 +112,11 @@ export default function AddInstancePanel({ onClose }: Props) {
           />
 
           <TextInput
-            label="Password"
+            label={t('signIn.password')}
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            placeholder="Enter your password"
+            placeholder={t('signIn.passwordPlaceholder')}
             autoComplete="current-password"
             required
           />
@@ -129,7 +129,7 @@ export default function AddInstancePanel({ onClose }: Props) {
             loading={loading}
             icon={<LogIn className="h-4 w-4" />}
           >
-            Connect
+            {t('signIn.submit')}
           </Button>
         </form>
       </div>

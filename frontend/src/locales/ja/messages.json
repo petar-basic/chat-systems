@@ -51,6 +51,35 @@
     "tomorrow": "明日 9:00",
     "nextWeek": "来週月曜 9:00"
   },
+  "later": {
+    "close": "「後で」を閉じる",
+    "tabs": {
+      "in_progress": "進行中",
+      "archived": "アーカイブ",
+      "completed": "完了"
+    },
+    "empty": {
+      "in_progress": "メッセージを保存するかリマインダーを設定すると、完了になるまでここに表示されます。",
+      "archived": "アーカイブしたものはありません。",
+      "completed": "完了したものはまだありません。"
+    },
+    "newReminder": "新しいリマインダー",
+    "newPlaceholder": "リマインドする内容…",
+    "pickWhen": "日時を選ぶ",
+    "due": "{{time}} にリマインド",
+    "overdue": "期限切れ · {{time}}",
+    "markDone": "完了にする",
+    "markNotDone": "未完了に戻す",
+    "from": "{{name}} から",
+    "archive": "アーカイブ",
+    "unarchive": "進行中に戻す",
+    "remove": "「後で」から外す",
+    "remindMe": "リマインド",
+    "customTime": "リマインドする日時",
+    "setCustom": "この日時に設定",
+    "clearReminder": "リマインダーを解除",
+    "failed": "「後で」を更新できませんでした"
+  },
   "sheet": {
     "title": "メッセージの操作",
     "moreReactions": "ほかのリアクション",
@@ -88,7 +117,8 @@
     "refreshShort": "更新",
     "remove": "プレビューを削除",
     "play": "{{title}} を再生",
-    "asOf": "{{time}} 時点"
+    "asOf": "{{time}} 時点",
+    "openIn": "{{provider}} で開く"
   },
   "history": {
     "title": "編集履歴",
@@ -108,7 +138,8 @@
     "pinFailed": "ピン留めを変更できませんでした",
     "reactionFailed": "リアクションを変更できませんでした",
     "linkCopied": "リンクをコピーしました",
-    "saved": "「後で」に保存しました"
+    "saved": "「後で」に保存しました",
+    "messageGone": "このメッセージは削除されたか、閲覧できなくなりました"
   },
   "composer": {
     "placeholder": "#{{name}} へのメッセージ",
@@ -167,7 +198,12 @@
   "tray": {
     "uploading": "{{name}} をアップロード中",
     "retry": "{{name}} のアップロードを再試行",
-    "failed": "アップロードに失敗しました"
+    "failed": "アップロードに失敗しました",
+    "uploadFailed": "ファイルをアップロードできませんでした",
+    "tooMany": "1つのメッセージに添付できるファイルは {{n}} 個までです",
+    "tooLarge": "{{name}} は {{size}} を超えています",
+    "notUploaded": "{{name}} をアップロードできませんでした（{{reason}}）。もう一度試すか、外してから送信してください。",
+    "notUploadedNoReason": "{{name}} をアップロードできませんでした。もう一度試すか、外してから送信してください。"
   },
   "mentions": {
     "none": "該当なし",
@@ -199,6 +235,15 @@
     "searchPlaceholder": "チャンネルやメンバーを検索",
     "none": "該当するものがありません。",
     "failed": "メッセージを転送できませんでした"
+  },
+  "quickSwitcher": {
+    "title": "クイックスイッチャー",
+    "search": "チャンネルやメンバーを検索",
+    "placeholder": "チャンネルやメンバーに移動…",
+    "none": "一致するものがありません",
+    "channel": "チャンネル",
+    "directMessage": "ダイレクトメッセージ",
+    "unnamed": "チャンネル"
   },
   "scheduled": {
     "title": "予約済み",
@@ -276,6 +321,11 @@
     "heading": "ショートカット",
     "failed": "「{{name}}」を使えませんでした"
   },
+  "commandAnswer": {
+    "dismiss": "閉じる",
+    "notACommand": "/{{command}} はここでは使えません。文字として投稿するには、`/{{command}}` のようにバッククォートで囲んでください。",
+    "noAnswer": "/{{command}} から応答がありませんでした"
+  },
   "blocks": {
     "notInteractive": "このアプリにはインタラクティブ機能が設定されていません",
     "more": "その他のオプション",
@@ -334,5 +384,50 @@
       "seek": "再生位置",
       "expand": "{{name}} をギャラリーで開く"
     }
+  },
+  "unreads": {
+    "new": "新着 {{count}}件",
+    "loading": "読み込み中…",
+    "failed": "未読のメッセージを読み込めませんでした。",
+    "empty": "すべて既読です",
+    "emptyHint": "チャンネルにもダイレクトメッセージにも、新着メッセージはありません。",
+    "groupLabel": "{{title}}、未読 {{count}}件",
+    "directMessage": "ダイレクトメッセージ",
+    "channel": "チャンネル",
+    "markRead": "既読にする",
+    "earlier": "それより前の未読 {{count}}件は",
+    "openEarlier": "開いて見る",
+    "showMore": "さらに表示",
+    "markReadFailed": "既読にできませんでした",
+    "markAllReadFailed": "すべてを既読にできませんでした",
+    "markedAllRead": "すべて既読にしました"
+  },
+  "shortcuts": {
+    "title": "キーボードショートカット",
+    "groups": {
+      "gettingAround": "移動",
+      "reading": "既読",
+      "writing": "入力",
+      "messages": "メッセージ"
+    },
+    "jumpTo": "チャンネルやメンバーに移動",
+    "channel": "前後のチャンネルに移動",
+    "unreadChannel": "前後の未読チャンネルに移動",
+    "markChannelRead": "チャンネルを既読にする",
+    "markAllRead": "すべて既読にする",
+    "send": "送信する",
+    "newLine": "改行する",
+    "editLast": "自分が最後に送ったメッセージを編集",
+    "emptyComposer": "メッセージの入力欄が空のとき",
+    "move": "前後のメッセージに移動",
+    "focusedMessage": "メッセージを選んでいるとき",
+    "openThread": "スレッドを開く",
+    "addReaction": "リアクションを追加",
+    "pin": "ピン留めする・外す",
+    "composer": "入力欄に戻る",
+    "or": "または"
+  },
+  "emojiPicker": {
+    "workspace": "ワークスペース"
   }
 }

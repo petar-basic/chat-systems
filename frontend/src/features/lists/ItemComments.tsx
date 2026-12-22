@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { MessageSquare, Pencil, Trash2 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { MessageInput, RichTextDisplay } from '@/features/messaging';
 import { IconButton } from '@/shared/components/IconButton/IconButton';
 import { ConfirmDialog } from '@/shared/components/ConfirmDialog/ConfirmDialog';
@@ -31,6 +32,7 @@ export function ItemComments({
   members,
   channels,
 }: Props) {
+  const { t } = useTranslation('lists');
   const comments = useItemComments(itemId, instanceUrl);
   const actions = useCommentActions(itemId, instanceUrl);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -39,10 +41,14 @@ export function ItemComments({
   const thread = comments.data ?? [];
 
   return (
-    <section aria-label="Comments" data-qa="item-comments" className="border-t border-line/50 pt-4">
+    <section
+      aria-label={t('comments.label')}
+      data-qa="item-comments"
+      className="border-t border-line/50 pt-4"
+    >
       <h3 className="mb-2 flex items-center gap-1.5 text-xs font-medium text-muted">
         <MessageSquare className="h-3.5 w-3.5" />
-        Comments
+        {t('comments.label')}
         {thread.length > 0 && <span className="tabular-nums text-subtle">{thread.length}</span>}
       </h3>
       {comments.isLoading ? (
@@ -51,7 +57,7 @@ export function ItemComments({
         </div>
       ) : thread.length === 0 ? (
         <p className="py-1 text-xs text-subtle" data-qa="item-comments-empty">
-          No comments yet.
+          {t('comments.empty')}
         </p>
       ) : (
         <ul className="space-y-3">
@@ -66,11 +72,11 @@ export function ItemComments({
                   <time dateTime={comment.created_at} className="text-subtle">
                     {formatDateTime(comment.created_at)}
                   </time>
-                  {comment.edited_at && <span className="text-subtle">(edited)</span>}
+                  {comment.edited_at && <span className="text-subtle">{t('comments.edited')}</span>}
                   <span className="ml-auto flex gap-0.5 opacity-0 transition group-hover:opacity-100 focus-within:opacity-100">
                     {mine && canComment && editingId !== comment.id && (
                       <IconButton
-                        label="Edit comment"
+                        label={t('comments.edit')}
                         icon={<Pencil className="h-3.5 w-3.5" />}
                         onClick={() => setEditingId(comment.id)}
                         data-qa="item-comment-edit"
@@ -78,7 +84,7 @@ export function ItemComments({
                     )}
                     {((mine && canComment) || canModerate) && (
                       <IconButton
-                        label="Delete comment"
+                        label={t('comments.delete')}
                         icon={<Trash2 className="h-3.5 w-3.5" />}
                         tone="danger"
                         onClick={() => setDeleting(comment)}
@@ -113,7 +119,7 @@ export function ItemComments({
       {canComment && (
         <div className="mt-3" data-qa="item-comment-composer">
           <MessageInput
-            placeholder="Add a comment…"
+            placeholder={t('comments.placeholder')}
             members={mentionable}
             channels={channels}
             draftKey={`list-comment:${itemId}`}
@@ -125,9 +131,9 @@ export function ItemComments({
       )}
       {deleting && (
         <ConfirmDialog
-          title="Delete this comment?"
-          description="It will be removed for everyone."
-          confirmLabel="Delete comment"
+          title={t('comments.deleteTitle')}
+          description={t('comments.deleteDescription')}
+          confirmLabel={t('comments.delete')}
           onConfirm={() => actions.remove.mutate(deleting.id)}
           onClose={() => setDeleting(null)}
           dataQa="item-comment-delete-confirm"
