@@ -39,6 +39,10 @@ instead of building from source (see [Upgrade](docs/RUNBOOK.md#upgrade)).
   still waiting in the outbox get the new links.
 - The desktop app updates itself. Until it is on 5.0.0 its SSO sign-in fails, and from
   5.0.0 on it signs in with SSO only to servers on 5.0.0 or later.
+- In `docker-compose.prod.yml`, `SMTP_USE_TLS` is no longer read; use `SMTP_TLS_MODE`
+  instead (default `starttls`):
+  - If you send through port 465, set `SMTP_TLS_MODE=implicit`.
+  - If you send through an internal relay without TLS, set `SMTP_TLS_MODE=none`.
 
 ### Added
 
