@@ -676,8 +676,11 @@ reaches the Mac's `localhost`; the Android emulator needs `adb reverse tcp:8080 
       frontend`), close the app and open it: it opens with the connection banner, not the server
       page and not *You're not in a workspace yet*, and the session is still in the Keychain or
       the Keystore. Start the server again: the app connects and loads without a restart.
-- [ ] **System bars.** The channel header is below the status bar and the notch, the composer
-      above the home indicator or the navigation bar, and above the keyboard while typing.
+- [ ] **System bars.** The channel header is below the status bar and the notch, and the status
+      bar shows the page's colour, not a white strip. The composer is docked to the bottom edge with
+      no gap at the sides, above the home indicator or the navigation bar. While typing it sits
+      right on the keyboard, on iOS with no bar of arrows between them, and the header stays on
+      screen. A tap on the messages closes the keyboard.
 - [ ] **Messages.** Read, send, and see a message from another account arrive live.
 - [ ] **Photo.** The paperclip opens the system picker; a photo uploads and shows.
 - [ ] **Links.** *Copy link* on a message copies the server's address, not `tauri://localhost`.

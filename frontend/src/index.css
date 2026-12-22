@@ -134,6 +134,10 @@
   --badge-fg: #ffffff;
 }
 
+@utility pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+
 /* ── Base resets ──────────────────────────────────────────────── */
 @layer base {
   body {

@@ -165,7 +165,7 @@ export default function NotificationsPanel({ workspaceId, onClose, onOpenMessage
 
   return (
     <div
-      className="w-full lg:w-80 max-lg:fixed max-lg:inset-0 max-lg:z-40 bg-surface lg:bg-surface/95 border-l border-line/50 flex flex-col h-full"
+      className="w-full lg:w-80 max-lg:fixed max-lg:inset-0 max-lg:z-40 max-lg:pt-safe bg-surface lg:bg-surface/95 lg:border-l border-line/50 flex flex-col h-full"
       data-qa="notifications-panel"
     >
       <PanelHeader

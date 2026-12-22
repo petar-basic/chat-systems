@@ -261,6 +261,7 @@ export default function MessageInput({
   const editor = useEditor({
     shouldRerenderOnTransaction: true,
     editorProps: {
+      attributes: { 'aria-placeholder': placeholderText },
       handlePaste: (_view, event) => {
         const files = transferFiles(event.clipboardData);
         if (files.length === 0 || !attachmentsRef.current) return false;
@@ -500,11 +501,13 @@ export default function MessageInput({
   const sendBlocked = isEmpty || !!attachments?.busy || !!attachments?.failed;
 
   return (
-    // The bottom padding clears the iOS home indicator; without it the send
-    // button sits under it and cannot be tapped.
-    <div className={editing ? 'mt-1' : 'px-4 pb-4 max-sm:pb-[max(1rem,env(safe-area-inset-bottom))]'}>
+    <div className={editing ? 'mt-1' : 'px-4 pb-4 max-sm:p-0'}>
       <div
-        className="@container bg-surface border border-line rounded-xl"
+        className={`@container bg-surface border border-line rounded-xl ${
+          editing
+            ? ''
+            : 'max-sm:rounded-none max-sm:border-x-0 max-sm:border-b-0 max-sm:pb-[env(safe-area-inset-bottom)]'
+        }`}
         data-composer={editing ? undefined : true}
       >
         {attachments && (
@@ -526,15 +529,15 @@ export default function MessageInput({
                 multiple
                 onFiles={addFiles}
                 dataQa="composer-upload"
-                className="p-1 text-muted hover:text-fg-soft transition rounded hover:bg-raised/60"
+                className="p-1 pointer-coarse:p-2 text-muted hover:text-fg-soft transition rounded hover:bg-raised/60"
               >
-                <Paperclip className="w-3.5 h-3.5" />
+                <Paperclip className="w-3.5 h-3.5 pointer-coarse:w-5 pointer-coarse:h-5" />
               </FilePicker>
             )}
             {attachments && !editing && (
               <ClipButton
                 onClip={attachments.addClip}
-                className="p-1 text-muted hover:text-fg-soft transition cursor-pointer rounded hover:bg-raised/60"
+                className="p-1 pointer-coarse:p-2 text-muted hover:text-fg-soft transition cursor-pointer rounded hover:bg-raised/60"
               />
             )}
             {pollTarget && !editing && (
@@ -544,9 +547,9 @@ export default function MessageInput({
                 aria-label={t('composer.poll')}
                 data-tooltip={t('composer.poll')}
                 data-qa="composer-poll"
-                className="p-1 text-muted hover:text-fg-soft transition cursor-pointer rounded hover:bg-raised/60"
+                className="p-1 pointer-coarse:p-2 text-muted hover:text-fg-soft transition cursor-pointer rounded hover:bg-raised/60"
               >
-                <BarChart3 className="w-3.5 h-3.5" />
+                <BarChart3 className="w-3.5 h-3.5 pointer-coarse:w-5 pointer-coarse:h-5" />
               </button>
             )}
             {shortcutChannelId && !editing && (
@@ -568,7 +571,7 @@ export default function MessageInput({
               data-qa="composer-formatting-toggle"
               className="@md:hidden p-1 text-muted hover:text-fg-soft transition cursor-pointer rounded hover:bg-raised/60"
             >
-              <Type className="w-3.5 h-3.5" />
+              <Type className="w-3.5 h-3.5 pointer-coarse:w-5 pointer-coarse:h-5" />
             </button>
             <div className="relative">
               <button
@@ -577,9 +580,9 @@ export default function MessageInput({
                 onClick={() => setShowEmoji((v) => !v)}
                 aria-label={t('composer.emoji')}
                 data-tooltip={t('composer.emoji')}
-                className="p-1 text-muted hover:text-fg-soft transition cursor-pointer rounded hover:bg-raised/60"
+                className="p-1 pointer-coarse:p-2 text-muted hover:text-fg-soft transition cursor-pointer rounded hover:bg-raised/60"
               >
-                <SmilePlus className="w-3.5 h-3.5" />
+                <SmilePlus className="w-3.5 h-3.5 pointer-coarse:w-5 pointer-coarse:h-5" />
               </button>
               {showEmoji && (
                 <EmojiPicker
@@ -601,7 +604,7 @@ export default function MessageInput({
                 data-tooltip={t('composer.gif')}
                 aria-expanded={!!gifPicking}
                 data-qa="composer-gif"
-                className="p-1 text-muted hover:text-fg-soft transition cursor-pointer rounded hover:bg-raised/60"
+                className="p-1 pointer-coarse:p-2 text-muted hover:text-fg-soft transition cursor-pointer rounded hover:bg-raised/60"
               >
                 <span className="block text-2xs font-bold leading-3.5" aria-hidden="true">
                   GIF
@@ -644,10 +647,10 @@ export default function MessageInput({
                     aria-label={t('schedule.label')}
                     aria-expanded={showSchedule}
                     data-qa="schedule-open"
-                    className="p-1 text-muted hover:text-fg disabled:text-faint transition cursor-pointer disabled:cursor-not-allowed rounded hover:bg-raised/60"
+                    className="p-1 pointer-coarse:p-2 text-muted hover:text-fg disabled:text-faint transition cursor-pointer disabled:cursor-not-allowed rounded hover:bg-raised/60"
                     data-tooltip={t('schedule.hint')}
                   >
-                    <Clock className="w-3.5 h-3.5" />
+                    <Clock className="w-3.5 h-3.5 pointer-coarse:w-5 pointer-coarse:h-5" />
                   </button>
                   {showSchedule && (
                     <div
@@ -717,11 +720,11 @@ export default function MessageInput({
                 onClick={() => void handleSend()}
                 disabled={sendBlocked}
                 data-qa="composer-send"
-                className="p-1 text-accent hover:text-accent-soft disabled:text-faint transition cursor-pointer disabled:cursor-not-allowed rounded hover:bg-raised/60"
+                className="p-1 pointer-coarse:p-2 text-accent hover:text-accent-soft disabled:text-faint transition cursor-pointer disabled:cursor-not-allowed rounded hover:bg-raised/60"
                 data-tooltip={t('composer.sendHint', { keys: sendLabel })}
                 aria-label={t('composer.send')}
               >
-                <Send className="w-3.5 h-3.5" />
+                <Send className="w-3.5 h-3.5 pointer-coarse:w-5 pointer-coarse:h-5" />
               </button>
             </div>
           )}

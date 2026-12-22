@@ -133,7 +133,7 @@ export default function ConversationView({
             onClick={onClose}
             aria-label={t('conversation.back')}
             data-tooltip={t('conversation.back')}
-            className="text-muted hover:text-fg transition cursor-pointer mr-1"
+            className={`text-muted hover:text-fg transition cursor-pointer mr-1 ${onOpenNav ? 'max-lg:hidden' : ''}`}
           >
             <ArrowLeft className="w-4 h-4" />
           </button>

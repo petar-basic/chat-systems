@@ -106,7 +106,7 @@ export default function WorkspaceSidebar({
         <div
           role="navigation"
           aria-label={t('rail.label')}
-          className="w-16 bg-rail flex flex-col items-center py-3 gap-1 border-r border-surface overflow-y-auto"
+          className="w-16 bg-rail flex flex-col items-center py-3 max-lg:pt-[calc(0.75rem+env(safe-area-inset-top))] max-lg:pb-[calc(0.75rem+env(safe-area-inset-bottom))] gap-1 border-r border-surface overflow-y-auto"
         >
           {groups.map((group, groupIdx) => (
             <div key={group.instance.url} className="w-full flex flex-col items-center gap-1">
