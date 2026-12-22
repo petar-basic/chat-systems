@@ -40,7 +40,13 @@ async fn update<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     let restart_now = words::get("update.restart", &[]);
     let answer = rfd::AsyncMessageDialog::new()
         .set_level(rfd::MessageLevel::Info)
-        .set_title(words::get("update.title", &[("version", &update.version)]))
+        .set_title(words::get(
+            "update.title",
+            &[
+                ("app", &app.package_info().name),
+                ("version", &update.version),
+            ],
+        ))
         .set_description(words::get("update.body", &[]))
         .set_buttons(rfd::MessageButtons::OkCancelCustom(
             restart_now.clone(),

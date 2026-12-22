@@ -37,7 +37,7 @@ signed with your accounts.
 | `src-tauri/src/desktop/bridge.js` | `window.chatSystemsDesktop`, injected into each server's page: how the page reports its workspaces, its theme and its workspace's colours, raises a notification, starts SSO or a passkey sign-in and hears the rail's and the notifications' clicks |
 | `src-tauri/src/desktop/workspaces.rs` | What the app accepts from a page's report: ids, names, unread counts, and an icon only as a small PNG the page drew |
 | `src-tauri/src/desktop/updates.rs` | Checking for an update, and asking to restart into it |
-| `locales/` | The app's own words, one JSON file per language, read by the menus, the dialogs and the pages in `ui/` |
+| `locales/` | The app's own words, one JSON file per language, read by the menus, the dialogs and the pages in `ui/`. `{{app}}` stands for the app's name, Tauri's `productName` |
 | `src-tauri/src/desktop/words.rs` | Which language the app speaks: the first of the system's languages that has a file in `locales/`, else English. A word missing from that file comes in English. A new language is its file plus one line in `TABLES` |
 | `src-tauri/tauri.release.conf.json` | What a release build adds: the updater, its endpoint and public key, and signed update bundles |
 | `src-tauri/src/desktop/notifications.rs` | What the app accepts from a page's notification: a key it can hand back, a title and a body cut to banner length |
@@ -82,10 +82,8 @@ optional, and each part works without the others. Never commit a key.
 | Variable | `DESKTOP_APP_ID` | The app's id, such as `com.example.chat`: lowercase letters, digits, dots and hyphens, not ending in `.app`. Do not change it after the first release: the list of servers is kept under it. `com.chatsystems.desktop` when unset. |
 
 For your own icon, commit it to the fork: `npx tauri icon path/to/icon.png`, from one square
-PNG. The app's own words (*Quit Chat Systems* in the tray, the update dialog, *Add a server*)
-come from `locales/` and `ui/`, and macOS's camera and microphone questions from
-`src-tauri/Info.plist`. The settings do not change those. Keep the `chat-systems` URL scheme:
-a server's SSO page opens it to hand the sign-in back to the app.
+PNG. The tray, the update dialog and *Add a server* show the name you set. Keep the
+`chat-systems` URL scheme: a server's SSO page opens it to hand the sign-in back to the app.
 
 **Updates.** Without these a fork's app does not update itself. Make a key, and keep the file
 and its password somewhere safe: installed apps take updates signed with that key only.
