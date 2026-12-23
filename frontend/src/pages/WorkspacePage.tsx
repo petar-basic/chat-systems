@@ -116,8 +116,8 @@ export default function WorkspacePage() {
         <div
           style={themeStyle(theme)}
           data-qa="workspace-chrome"
-          className={`flex shrink-0 text-fg max-lg:fixed max-lg:inset-y-0 max-lg:left-0 max-lg:z-40 max-lg:shadow-2xl transition-transform ${
-            c.mobileNavOpen ? 'max-lg:translate-x-0' : 'max-lg:-translate-x-full'
+          className={`flex shrink-0 text-fg max-lg:fixed max-lg:inset-y-0 max-lg:left-0 max-lg:z-40 transition-transform ${
+            c.mobileNavOpen ? 'max-lg:translate-x-0 max-lg:shadow-2xl' : 'max-lg:-translate-x-full'
           }`}
         >
           <WorkspaceSidebar
@@ -320,8 +320,8 @@ export default function WorkspacePage() {
                 />
               )}
 
-              <div className="relative flex min-h-0 flex-1 flex-col">
-                {currentChannel && (
+              {currentChannel && (
+                <div className="relative flex min-h-0 flex-1 flex-col">
                   <MessageList
                     channelId={currentChannel.id}
                     draftKey={currentChannel.id}
@@ -345,12 +345,10 @@ export default function WorkspacePage() {
                       />
                     }
                   />
-                )}
 
-                {currentChannel && user && (
-                  <TypingIndicator channelId={currentChannel.id} currentUserId={user.id} />
-                )}
-              </div>
+                  {user && <TypingIndicator channelId={currentChannel.id} currentUserId={user.id} />}
+                </div>
+              )}
 
               <CommandAnswer text={c.ephemeral} pending={c.ephemeralPending} onDismiss={c.dismissEphemeral} />
 

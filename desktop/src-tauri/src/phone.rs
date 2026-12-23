@@ -4,9 +4,14 @@ use tauri_plugin_opener::OpenerExt;
 use url::Url;
 
 #[cfg(target_os = "ios")]
-use objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
+use objc2::{
+    runtime::{AnyClass, AnyObject, Imp, Sel},
+    AnyThread, MainThreadOnly,
+};
 #[cfg(target_os = "ios")]
-use objc2_ui_kit::{UIColor, UIView};
+use objc2_foundation::ns_string;
+#[cfg(target_os = "ios")]
+use objc2_ui_kit::{UIColor, UIImage, UIImageView, UIView};
 
 mod session;
 
@@ -50,7 +55,7 @@ fn fill_screen_above_keyboard(webview: *mut std::ffi::c_void) {
     let Some(parent) = view.superview() else {
         return;
     };
-    parent.setBackgroundColor(Some(&UIColor::systemBackgroundColor()));
+    show_launch_screen_behind(view, &parent);
     let safe = parent.safeAreaLayoutGuide();
     let keyboard = parent.keyboardLayoutGuide();
     keyboard.setUsesBottomSafeArea(false);
@@ -67,6 +72,25 @@ fn fill_screen_above_keyboard(webview: *mut std::ffi::c_void) {
     ] {
         constraint.setActive(true);
     }
+}
+
+#[cfg(target_os = "ios")]
+fn show_launch_screen_behind(webview: &UIView, parent: &UIView) {
+    parent.setBackgroundColor(UIColor::colorNamed(ns_string!("LaunchBackground")).as_deref());
+    webview.setOpaque(false);
+    webview.setBackgroundColor(Some(&UIColor::clearColor()));
+    let Some(image) = UIImage::imageNamed(ns_string!("LaunchLogo")) else {
+        return;
+    };
+    let logo = UIImageView::initWithImage(webview.mtm().alloc(), Some(&image));
+    logo.setTranslatesAutoresizingMaskIntoConstraints(false);
+    parent.insertSubview_belowSubview(&logo, webview);
+    logo.centerXAnchor()
+        .constraintEqualToAnchor(&parent.centerXAnchor())
+        .setActive(true);
+    logo.centerYAnchor()
+        .constraintEqualToAnchor(&parent.centerYAnchor())
+        .setActive(true);
 }
 
 #[cfg(target_os = "ios")]

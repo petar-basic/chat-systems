@@ -2,10 +2,11 @@ import { useState, useEffect, useMemo, type FormEvent } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { Spinner } from '@/shared/components/Spinner/Spinner';
 import { Button } from '@/shared/components/Button/Button';
+import { Logo } from '@/shared/components/Logo/Logo';
 import { TextInput } from '@/shared/components/Form/TextInput';
 import { useParams, useNavigate, useSearchParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { UserPlus, MessageSquare, LogIn } from 'lucide-react';
+import { UserPlus, LogIn } from 'lucide-react';
 import { useCompleteRegistration } from '@/features/instance/hooks/useAuth';
 import { useInstanceStore } from '@/stores/instances';
 import { instanceManager } from '@/lib/instances';
@@ -199,9 +200,7 @@ export default function CompleteRegistrationPage() {
     <Shell>
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 bg-purple-600 rounded-2xl mb-4">
-            <MessageSquare className="w-8 h-8 text-fg" />
-          </div>
+          <Logo className="inline-block w-16 h-16 mb-4" />
           <h1 className="text-3xl font-bold text-fg">{t('completeRegistration.title')}</h1>
           <p className="text-muted mt-2">
             <Trans
@@ -287,9 +286,7 @@ function InviteHeader({ workspaceLabel, email }: { workspaceLabel: string; email
   const { t } = useTranslation('auth');
   return (
     <div className="text-center mb-8">
-      <div className="inline-flex items-center justify-center w-16 h-16 bg-purple-600 rounded-2xl mb-4">
-        <MessageSquare className="w-8 h-8 text-fg" />
-      </div>
+      <Logo className="inline-block w-16 h-16 mb-4" />
       <h1 className="text-3xl font-bold text-fg">
         {t('completeRegistration.join', { name: workspaceLabel })}
       </h1>

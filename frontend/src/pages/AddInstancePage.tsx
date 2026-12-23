@@ -1,9 +1,10 @@
 import { useState, useEffect, type FormEvent } from 'react';
 import { Button } from '@/shared/components/Button/Button';
+import { Logo } from '@/shared/components/Logo/Logo';
 import { TextInput } from '@/shared/components/Form/TextInput';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { Fingerprint, KeyRound, ServerCrash, LogIn } from 'lucide-react';
+import { Fingerprint, KeyRound, LogIn } from 'lucide-react';
 import { useInstanceStore } from '@/stores/instances';
 import { useInstanceInfo } from '@/features/instance/hooks/useInstanceInfo';
 import { acceptsPasskey, isPasskeyRequired, isTotpRequired } from '@/lib/errors';
@@ -143,9 +144,7 @@ function AddInstanceForm({ offered }: { offered: string | null }) {
     <div className="min-h-screen bg-gradient-to-br from-app via-accent-deep to-app flex items-center justify-center p-4">
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 bg-purple-600 rounded-2xl mb-4">
-            <ServerCrash className="w-8 h-8 text-fg" />
-          </div>
+          <Logo className="inline-block w-16 h-16 mb-4" />
           <h1 className="text-3xl font-bold text-fg">{title}</h1>
           <p className="text-muted mt-2">{subtitle}</p>
         </div>

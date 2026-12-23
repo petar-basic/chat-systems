@@ -108,7 +108,7 @@ describe('AddInstancePage', () => {
     expect(
       screen.getByRole('heading', { name: '<img src=x onerror="alert(1)"> {{name}} にサインイン' }),
     ).toBeInTheDocument();
-    expect(document.querySelector('img')).toBeNull();
+    expect(document.querySelector('img[src="x"]')).toBeNull();
     expect(screen.getByRole('button', { name: 'サインイン' })).toBeInTheDocument();
   });
 

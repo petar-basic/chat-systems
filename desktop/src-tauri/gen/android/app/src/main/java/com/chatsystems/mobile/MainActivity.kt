@@ -1,5 +1,6 @@
 package com.chatsystems.mobile
 
+import android.graphics.Color
 import android.os.Bundle
 import android.view.View
 import android.webkit.WebView
@@ -13,6 +14,11 @@ class MainActivity : TauriActivity() {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
     keepClearOfSystemBars(findViewById(android.R.id.content))
+  }
+
+  override fun onWebViewCreate(webView: WebView) {
+    super.onWebViewCreate(webView)
+    webView.setBackgroundColor(Color.TRANSPARENT)
   }
 
   private fun keepClearOfSystemBars(content: View) {

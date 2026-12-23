@@ -30,7 +30,7 @@ function Shell({ title, subtitle, children }: { title: string; subtitle: string;
     <div className="min-h-screen bg-gradient-to-br from-app via-accent-deep to-app flex items-center justify-center p-4">
       <div className="w-full max-w-md text-center">
         <div className="inline-flex items-center justify-center w-16 h-16 bg-purple-600 rounded-2xl mb-4">
-          <KeyRound className="w-8 h-8 text-fg" />
+          <KeyRound className="w-8 h-8 text-white" />
         </div>
         <h1 className="text-3xl font-bold text-fg">{title}</h1>
         <p className="text-muted mt-2">{subtitle}</p>

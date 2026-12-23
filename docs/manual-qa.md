@@ -690,6 +690,12 @@ reaches the Mac's `localhost`; the Android emulator needs `adb reverse tcp:8080 
       `chat-systems://open?url=` and a message link, URL-encoded (`xcrun simctl openurl booted '…'`,
       or `adb shell am start -a android.intent.action.VIEW -d '…'`): the app opens that message.
       A link to a server the app is not signed in to opens *Add a server* with it filled in.
+- [ ] **Icon and start.** The home screen icon has the same room around the logo as other apps,
+      also with Android's themed icons on. With the app closed, opening it shows the logo in
+      the middle at once, on a light or dark background as the phone is set, and the logo stays
+      in place until the page is there: no white screen between.
+- [ ] **Back on Android.** With the drawer, a message's menu, a dialog or search open, the Back
+      button or gesture closes that and nothing else. With nothing open it goes back as before.
 - [ ] **Another server.** From the drawer, *Add instance* shows its form over the page, and
       the drawer closes.
 - [ ] **Notifications.** Opening a workspace the first time, the phone asks to allow
