@@ -108,7 +108,7 @@ lettre = { workspace = true }
 reqwest = { workspace = true }
 zip = { workspace = true }
 pdf-extract = "0.12"
-quick-xml = "0.42"
+quick-xml = "0.43"
 
 # Error handling
 anyhow = { workspace = true }
