@@ -9,10 +9,10 @@
     "create": "{{name}} にワークスペースを作成…"
   },
   "tray": {
-    "open": "Chat Systems を開く",
+    "open": "{{app}} を開く",
     "openAtLogin": "ログイン時に開く",
-    "quit": "Chat Systems を終了",
-    "unread_other": "Chat Systems: 未読 {{count}}件"
+    "quit": "{{app}} を終了",
+    "unread_other": "{{app}}: 未読 {{count}}件"
   },
   "remove": {
     "title": "{{name}} を外しますか?",
@@ -21,7 +21,7 @@
     "cancel": "キャンセル"
   },
   "update": {
-    "title": "Chat Systems {{version}} に更新できます",
+    "title": "{{app}} {{version}} に更新できます",
     "body": "今すぐ再起動すると更新が完了します。このまま作業を続けて、後で更新することもできます。",
     "restart": "今すぐ再起動",
     "later": "後で"
