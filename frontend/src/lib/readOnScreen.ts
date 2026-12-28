@@ -5,6 +5,9 @@ import { useWorkspaceStore, type Message } from '@/stores/workspace';
 import { QUERY_KEYS } from '@/shared/constants';
 import { isKeptUnread } from '@/stores/keptUnread';
 import { logger } from './logger';
+import { windowInUse } from './windowInUse';
+
+export { windowInUse };
 
 const READ_DELAY_MS = 250;
 const pending = new Map<string, ReturnType<typeof setTimeout>>();
@@ -20,10 +23,6 @@ export function newestSentIn(queryClient: QueryClient, channelId: string): strin
     }
   }
   return newest?.id ?? null;
-}
-
-export function windowInUse(): boolean {
-  return document.visibilityState === 'visible' && document.hasFocus();
 }
 
 function onUseChange(listener: () => void): () => void {

@@ -1,14 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import type { components } from '@/api/schema';
 import { getApiForInstance } from '@/shared/hooks/useCurrentApi';
+import { QUERY_KEYS } from '@/shared/constants';
 
 export type CustomEmoji = components['schemas']['EmojiView'];
 
-export const customEmojiKey = (workspaceId: string) => ['custom-emoji', workspaceId] as const;
-
 export function useCustomEmoji(workspaceId: string | undefined, instanceUrl?: string) {
   return useQuery({
-    queryKey: customEmojiKey(workspaceId ?? ''),
+    queryKey: QUERY_KEYS.customEmoji(workspaceId ?? ''),
     enabled: Boolean(workspaceId),
     // A workspace's emoji set changes a few times a year, and every message
     // rendered wants to resolve against it.

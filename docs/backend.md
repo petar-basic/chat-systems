@@ -2020,7 +2020,8 @@ holds about 8 MB, which is the headroom the worker's consumer group needs when i
 behind. A reconnecting client is replayed at most 1 000 events (`REPLAY_MAX_EVENTS`, under a
 megabyte through its socket). A longer gap, or a position the stream has already trimmed,
 answers `sync.refetch_required`, and the client refetches messages, threads, unread counts,
-pins, the sidebar, Activity and *Later*.
+pins, the sidebar, Activity, *Later*, workspaces with their channels and members, lists, custom
+emoji, apps and their Home, *Sent* and drafts.
 
 **Huddle signaling (incoming client messages).** Mesh WebRTC uses this socket purely as the signaling channel — no media flows through the server. After membership is verified, the server relays via `events:huddle`:
 

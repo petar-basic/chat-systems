@@ -30,6 +30,12 @@ export class WebSocketClient {
   private active = isActive();
   private wanted = false;
   private lastFrameAt = 0;
+  private seenFrames = new Set<string>();
+  private replays = new Map<string, string>();
+  private reappliedInReplay = false;
+  private missedFrames = false;
+  private gapTimer: ReturnType<typeof setTimeout> | null = null;
+  private lastGapAt = -Infinity;
 
   private reconnectListeners = new Set<() => void>();
 
@@ -45,6 +51,11 @@ export class WebSocketClient {
   private static readonly RECONNECT_FACTOR = 2;
   private static readonly RECONNECT_CAP_MS = 30000;
   private static readonly PROBE_TIMEOUT_MS = 2000;
+  private static readonly SEEN_FRAMES_LIMIT = 2000;
+  private static readonly GAP_SETTLE_MS = 1000;
+  private static readonly GAP_SPREAD_MS = 4000;
+  private static readonly GAP_SPACING_MS = 30000;
+  private static readonly REPLAY_WAIT_MS = 10000;
 
   onStatusChange: ((status: WsConnectionStatus) => void) | null = null;
   onSessionRevoked: ((reason: string) => void) | null = null;
@@ -67,6 +78,7 @@ export class WebSocketClient {
   connect() {
     this.wanted = true;
     this.connectSeq += 1;
+    this.stopGapTimer();
     if (this.ws) {
       this.ws.onclose = null;
       this.ws.close();
@@ -108,6 +120,7 @@ export class WebSocketClient {
       const isReconnect = this.hasConnectedOnce;
       this.hasConnectedOnce = true;
       this.reconnectAttempts = 0;
+      this.abandonReplays();
       this.onStatusChange?.('connected');
       logger.info(
         'WebSocketClient',
@@ -128,11 +141,7 @@ export class WebSocketClient {
       if (this.subscribedWorkspace) {
         // Resuming from the last processed position is what turns a dropped
         // socket into a gap replay instead of a refetch of whatever is open.
-        this.send({
-          type: 'subscribe',
-          workspace_id: this.subscribedWorkspace,
-          last_event_id: this.lastEventId.get(this.subscribedWorkspace),
-        });
+        this.requestWorkspace(this.subscribedWorkspace);
       }
 
       if (this.active) this.send({ type: 'activity', active: true });
@@ -151,6 +160,7 @@ export class WebSocketClient {
     };
 
     this.ws.onclose = (evt) => {
+      this.stopGapTimer();
       this.onStatusChange?.('disconnected');
       // The gateway closes with SESSION_REVOKED when the session is no longer
       // valid. Reconnecting would loop against a handshake that can only fail.
@@ -178,6 +188,9 @@ export class WebSocketClient {
   disconnect() {
     this.wanted = false;
     this.connectSeq += 1;
+    this.stopGapTimer();
+    this.missedFrames = false;
+    this.replays.clear();
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
@@ -215,6 +228,7 @@ export class WebSocketClient {
 
   private restart() {
     this.connectSeq += 1;
+    this.stopGapTimer();
     if (this.ws) {
       this.ws.onclose = null;
       this.ws.close();
@@ -253,7 +267,66 @@ export class WebSocketClient {
 
   subscribe(workspace_id: string) {
     this.subscribedWorkspace = workspace_id;
-    this.send({ type: 'subscribe', workspace_id, last_event_id: this.lastEventId.get(workspace_id) });
+    this.requestWorkspace(workspace_id);
+  }
+
+  private requestWorkspace(workspace_id: string) {
+    const from = this.lastEventId.get(workspace_id);
+    this.send({ type: 'subscribe', workspace_id, last_event_id: from });
+    if (from && this.ws?.readyState === WebSocket.OPEN && !this.replays.has(workspace_id)) {
+      this.replays.set(workspace_id, from);
+    }
+    this.scheduleGapReport();
+  }
+
+  private abandonReplays() {
+    for (const [workspaceId, from] of this.replays) {
+      if (this.lastEventId.get(workspaceId) !== from) this.missedFrames = true;
+    }
+    this.replays.clear();
+    this.reappliedInReplay = false;
+  }
+
+  private remember(frame: string) {
+    this.seenFrames.add(frame);
+    if (this.seenFrames.size <= WebSocketClient.SEEN_FRAMES_LIMIT) return;
+    const oldest = this.seenFrames.values().next().value;
+    if (oldest) this.seenFrames.delete(oldest);
+  }
+
+  private noticeGap() {
+    if (this.missedFrames) return;
+    this.missedFrames = true;
+    this.scheduleGapReport();
+  }
+
+  private scheduleGapReport() {
+    this.stopGapTimer();
+    if (!this.missedFrames || this.ws?.readyState !== WebSocket.OPEN) return;
+    const settled =
+      this.replays.size > 0
+        ? WebSocketClient.REPLAY_WAIT_MS
+        : WebSocketClient.GAP_SETTLE_MS + Math.random() * WebSocketClient.GAP_SPREAD_MS;
+    const spaced = this.lastGapAt + WebSocketClient.GAP_SPACING_MS - performance.now();
+    this.gapTimer = setTimeout(() => this.reportGap(), Math.max(settled, spaced));
+  }
+
+  private stopGapTimer() {
+    if (!this.gapTimer) return;
+    clearTimeout(this.gapTimer);
+    this.gapTimer = null;
+  }
+
+  private settleGap() {
+    this.stopGapTimer();
+    this.missedFrames = false;
+    this.lastGapAt = performance.now();
+  }
+
+  private reportGap() {
+    if (!this.subscribedWorkspace) return;
+    this.settleGap();
+    this.deliver({ type: 'sync.refetch_required', workspace_id: this.subscribedWorkspace });
   }
 
   joinChannel(channel_id: string) {
@@ -298,15 +371,34 @@ export class WebSocketClient {
     // Replay overlaps the live tail on purpose, so the same event can arrive
     // twice. Most handlers upsert by id and would not care, but two of them
     // increment — a thread's reply count and the unread badge — and those would
-    // double. Anything at or behind the position already processed is dropped
-    // here, once, rather than every handler having to defend itself.
+    // double. A repeat is dropped here, once, rather than every handler having
+    // to defend itself.
     const streamId = (event as { stream_id?: string }).stream_id;
     if (streamId && this.subscribedWorkspace) {
+      const frame = `${streamId} ${event.type}`;
+      const repeated = this.seenFrames.has(frame);
+      this.remember(frame);
       const seen = this.lastEventId.get(this.subscribedWorkspace);
-      if (seen && !isNewerStreamId(streamId, seen)) return;
+      if (seen && !isNewerStreamId(streamId, seen)) {
+        const sameEvent = streamId === seen;
+        if (!sameEvent && (!repeated || this.reappliedInReplay)) this.noticeGap();
+        if (!sameEvent || repeated) return;
+      }
+      if (repeated && this.replays.size > 0) this.reappliedInReplay = true;
       this.lastEventId.set(this.subscribedWorkspace, streamId);
     }
 
+    if (event.type === 'sync.refetch_required') this.settleGap();
+    if (event.type === 'sync.complete' || event.type === 'sync.refetch_required') {
+      this.replays.delete(event.workspace_id);
+      if (this.replays.size === 0) this.reappliedInReplay = false;
+      this.scheduleGapReport();
+    }
+
+    this.deliver(event);
+  }
+
+  private deliver(event: ServerEvent) {
     const handlers = this.handlers.get(event.type);
     if (handlers) {
       handlers.forEach((h) => h(event));

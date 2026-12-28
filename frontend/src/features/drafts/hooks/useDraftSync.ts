@@ -21,12 +21,15 @@ export function useDraftSync(workspaceId?: string, instanceUrl?: string) {
       reconcileDrafts(instanceUrl, workspaceId).catch(() => undefined);
     };
     run();
-    const offSync = globalEventBus.on('sync.complete', (event) => {
+    const runHere = (event: { workspace_id: string }) => {
       if (event.workspace_id === workspaceId) run();
-    });
+    };
+    const offComplete = globalEventBus.on('sync.complete', runHere);
+    const offRefetch = globalEventBus.on('sync.refetch_required', runHere);
     window.addEventListener('online', run);
     return () => {
-      offSync();
+      offComplete();
+      offRefetch();
       window.removeEventListener('online', run);
     };
   }, [workspaceId, instanceUrl]);

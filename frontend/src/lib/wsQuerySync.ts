@@ -36,7 +36,6 @@ import { applyCommandResponse } from './commandAnswers';
 import { useAppViewsStore } from '@/stores/appViews';
 import { forgetWorkspace } from './forgetWorkspace';
 import { sayGuestAccessEnded } from './guestAccess';
-import { customEmojiKey } from '@/features/workspace/hooks/useCustomEmoji';
 
 type ChannelMessages = InfiniteData<{ data: Message[] }>;
 
@@ -140,7 +139,7 @@ export const useWebSocketQuerySync = () => {
         queryClient.invalidateQueries({ queryKey: QUERY_KEYS.workspaces() });
       }),
       globalEventBus.on('workspace.emoji_changed', (event) => {
-        queryClient.invalidateQueries({ queryKey: customEmojiKey(event.workspace_id) });
+        queryClient.invalidateQueries({ queryKey: QUERY_KEYS.customEmoji(event.workspace_id) });
       }),
       globalEventBus.on('workspace.restored', () => {
         queryClient.invalidateQueries({ queryKey: QUERY_KEYS.workspaces() });
@@ -160,11 +159,11 @@ export const useWebSocketQuerySync = () => {
 
     unsubs.push(
       globalEventBus.on('sync.refetch_required', (event) => {
-        // The gap was longer than the replay log goes back. Refetching is the
-        // honest answer — the alternative is a client quietly missing events it
-        // will never be told about.
         logger.info('wsQuerySync', 'sync.refetch_required', event.workspace_id);
         refetchAfterGap();
+        recountAfterReplay(queryClient, event.workspace_id).catch((err) =>
+          logger.error('wsQuerySync', 'sync.refetch_required', err),
+        );
       }),
       globalEventBus.on('sync.complete', (event) => {
         logger.info('wsQuerySync', 'sync.complete', `replayed ${event.replayed} events`);
