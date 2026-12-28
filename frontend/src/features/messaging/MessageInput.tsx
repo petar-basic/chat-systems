@@ -43,7 +43,7 @@ import { SCHEDULE_PRESETS, formatScheduleHint, toLocalInputValue } from './sched
 import { useOnClickOutside } from '@/shared/hooks/useOnClickOutside';
 import { useEscapeToClose } from '@/shared/hooks/useEscapeToClose';
 import { asksBeforeBroadcast, buildMentionItems, matchesMention } from './mentionItems';
-import { useUserGroups } from '@/features/workspace';
+import { useUserGroups } from '@/features/workspace/data';
 import { useWorkspaceStore } from '@/stores/workspace';
 import { GifPicker, parseGiphyCommand, useGifSettings, type Gif } from '@/features/gifs';
 import { TextInput } from '@/shared/components/Form/TextInput';

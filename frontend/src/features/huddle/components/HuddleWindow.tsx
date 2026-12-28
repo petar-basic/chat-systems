@@ -4,7 +4,7 @@ import { LayoutGrid, Maximize2, Expand, Shrink } from 'lucide-react';
 import { useHuddleStore } from '@/stores/huddle';
 import { useWorkspaceStore } from '@/stores/workspace';
 import { ThreadPanel, useKnownThreadState } from '@/features/threads';
-import { useWorkspaceMembers } from '@/features/workspace';
+import { useWorkspaceMembers } from '@/features/workspace/data';
 import { useHuddleThread } from '../hooks/useHuddle';
 import type { HuddleControls } from '../HuddleController';
 import { buildTiles } from './huddleTiles';

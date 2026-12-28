@@ -11,7 +11,7 @@ let calendars: CalendarState[] = [];
 vi.mock('@/stores/workspace', () => ({
   useWorkspaceStore: (select: (state: unknown) => unknown) => select({ currentWorkspace: { id: 'w-1' } }),
 }));
-vi.mock('@/features/workspace', () => ({
+vi.mock('@/features/workspace/data', () => ({
   useAppActions: () => ({
     connect: { mutate: vi.fn(), isPending: false },
     disconnect: { mutate: vi.fn(), isPending: false },

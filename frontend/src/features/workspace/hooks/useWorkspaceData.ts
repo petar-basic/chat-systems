@@ -20,7 +20,7 @@ import {
   useRestoreWorkspace,
 } from '@/features/workspace/hooks/useWorkspaces';
 import { useConversations, useMarkConversationRead } from '@/features/messaging';
-import { useUnreadChannels } from '@/features/channel';
+import { useUnreadChannels } from '@/features/channel/data';
 import { instanceManager } from '@/lib/instances';
 import { wsClient } from '@/lib/ws';
 import { usePresenceStore } from '@/stores/presence';

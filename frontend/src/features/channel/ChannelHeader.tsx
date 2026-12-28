@@ -7,7 +7,7 @@ import { useChannelMembers, useChannelPins } from '@/features/channel/hooks/useC
 import type { Channel } from '@/stores/workspace';
 import { HuddleBar } from '@/features/huddle';
 import { useChannelModeration } from './hooks/useChannelModeration';
-import { useHookedChannels, type AppRef } from '@/features/workspace';
+import { useHookedChannels, type AppRef } from '@/features/workspace/data';
 import { ChannelDetailsModal, type ChannelDetailsTab } from './details/ChannelDetailsModal';
 import { NotificationLevelButton, NotificationLevelMenu } from '@/features/notifications';
 

@@ -1,7 +1,7 @@
 import { useWorkspaceStore, type ChannelSettings } from '@/stores/workspace';
 import { useCurrentUser } from '@/features/instance';
 import { useChannelMembers } from '@/features/channel/hooks/useChannels';
-import { useCurrentWorkspaceRole } from '@/features/workspace';
+import { useCurrentWorkspaceRole } from '@/features/workspace/data';
 import {
   canBroadcastInChannel,
   canEditChannelAbout,

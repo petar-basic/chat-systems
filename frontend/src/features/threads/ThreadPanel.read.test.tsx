@@ -38,7 +38,7 @@ vi.mock('@/features/messaging', () => ({
   CommandAnswer: () => null,
   useSlashCommand: () => ({ run: async () => false, answer: null, pending: false, dismiss: vi.fn() }),
 }));
-vi.mock('@/features/channel', () => ({
+vi.mock('@/features/channel/data', () => ({
   useChannelModeration: () => ({ canBroadcast: false, members: [] }),
   useChannelPreview: () => ({ data: undefined }),
 }));

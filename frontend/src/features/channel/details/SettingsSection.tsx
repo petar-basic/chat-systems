@@ -8,7 +8,7 @@ import {
   useChannelRetention,
   useCurrentWorkspaceRole,
   useSetChannelRetention,
-} from '@/features/workspace';
+} from '@/features/workspace/data';
 import { useUpdateChannel } from '../hooks/useChannels';
 import { ChannelPrivacyField } from './ChannelPrivacyField';
 import { ChannelRetentionField } from './ChannelRetentionField';

@@ -8,7 +8,7 @@ import { TextInput } from '@/shared/components/Form/TextInput';
 import { toUserMessage } from '@/lib/errors';
 import { displayNameOf } from '@/lib/userHelpers';
 import { useWorkspaceStore } from '@/stores/workspace';
-import { useWorkspaceMembers } from '@/features/workspace';
+import { useWorkspaceMembers } from '@/features/workspace/data';
 import { useSubmitForm } from './useWorkflows';
 import { LONG_ANSWER_MAX, SHORT_ANSWER_MAX, type FormField, type FormRequest } from './workflowModel';
 

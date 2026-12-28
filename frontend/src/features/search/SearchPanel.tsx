@@ -33,7 +33,7 @@ import { IconButton } from '@/shared/components/IconButton/IconButton';
 import { displayNameOf } from '@/lib/userHelpers';
 import { Avatar } from '@/shared/components/Avatar/Avatar';
 import { useEscapeToClose } from '@/shared/hooks/useEscapeToClose';
-import { useWorkspaceChannels } from '@/features/workspace';
+import { useWorkspaceChannels } from '@/features/workspace/data';
 import { toPlainText } from '@/lib/plainText';
 import { wordRanges } from '@/lib/fold';
 import { formatDateTime } from '@/lib/datetime';

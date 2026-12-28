@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import type { ComboboxOption } from '@/shared/components/Form/Combobox';
-import { useWorkspaceChannels, useWorkspaceMembers } from '@/features/workspace';
+import { useWorkspaceChannels, useWorkspaceMembers } from '@/features/workspace/data';
 import { displayNameOf } from '@/lib/userHelpers';
 
 export function usePersonChoices(workspaceId: string | null, instanceUrl?: string): ComboboxOption[] {

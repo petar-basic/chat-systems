@@ -7,7 +7,7 @@ import { useLater } from '@/features/later';
 import { useUnreadThreadCount } from '@/features/threads';
 import type { Channel, Workspace, WorkspaceMember } from '@/stores/workspace';
 import type { Conversation } from '@/features/messaging';
-import { useCurrentWorkspaceRole } from '@/features/workspace';
+import { useCurrentWorkspaceRole } from '@/features/workspace/data';
 import { useInstanceStore } from '@/stores/instances';
 import { useUnreadNotificationCount, NotificationLevelButton } from '@/features/notifications';
 import { useUserCache } from '@/stores/users';

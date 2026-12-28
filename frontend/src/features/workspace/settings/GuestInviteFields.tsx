@@ -3,7 +3,7 @@ import { Select } from '@/shared/components/Form/Select';
 import { Checkbox } from '@/shared/components/Form/Checkbox';
 import { TextInput } from '@/shared/components/Form/TextInput';
 import { useWorkspaceChannels } from '@/features/workspace/hooks/useWorkspaces';
-import { useBrowsableChannels } from '@/features/channel';
+import { useBrowsableChannels } from '@/features/channel/data';
 import { guestChannelChoices, toggleChannel, tomorrow, type GuestInvite } from './guestTerms';
 
 interface Props {

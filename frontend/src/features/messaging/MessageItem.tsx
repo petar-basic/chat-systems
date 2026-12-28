@@ -23,7 +23,7 @@ import { useWorkspaceStore } from '@/stores/workspace';
 import { useDisplayStore } from '@/stores/display';
 import { useChannelArchived } from '@/lib/channelArchive';
 import EditHistoryPanel from './EditHistoryPanel';
-import { useCurrentWorkspaceRole } from '@/features/workspace';
+import { useCurrentWorkspaceRole } from '@/features/workspace/data';
 import { ConfirmDialog } from '@/shared/components/ConfirmDialog/ConfirmDialog';
 import { QUICK_REACTIONS, sheetActionsFor, type MessageActionHandlers } from './messageActionList';
 import { MessageActionsBar } from './MessageActionsBar';

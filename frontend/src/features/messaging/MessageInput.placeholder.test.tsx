@@ -7,7 +7,7 @@ vi.mock('./hooks/useSlashCommands', () => ({ useSlashCommands: () => ({ data: []
 vi.mock('@/features/messaging/hooks/useScheduledMessages', () => ({
   useScheduleMessage: () => ({ mutateAsync: vi.fn() }),
 }));
-vi.mock('@/features/workspace', () => ({ useUserGroups: () => ({ data: [] }) }));
+vi.mock('@/features/workspace/data', () => ({ useUserGroups: () => ({ data: [] }) }));
 vi.mock('@/features/polls', () => ({
   PollDialog: () => null,
   parsePollCommand: () => null,

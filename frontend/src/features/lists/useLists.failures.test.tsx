@@ -17,7 +17,7 @@ vi.mock('@/shared/hooks/useCurrentApi', () => ({ getApiForInstance: () => ({ typ
 vi.mock('@/shared/components/Toast', () => ({
   toast: { error: toastError, success: vi.fn(), info: vi.fn() },
 }));
-vi.mock('@/features/channel', () => ({ fromChannelContext: vi.fn() }));
+vi.mock('@/features/channel/context', () => ({ fromChannelContext: vi.fn() }));
 vi.mock('@/lib/logger', () => ({ logger: { error: vi.fn() } }));
 
 const HOSTILE = '<img src=x onerror="alert(1)"> {{name}}';

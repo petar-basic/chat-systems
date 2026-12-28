@@ -30,7 +30,7 @@ import {
   CommandAnswer,
   useSlashCommand,
 } from '@/features/messaging';
-import { useChannelModeration, useChannelPreview } from '@/features/channel';
+import { useChannelModeration, useChannelPreview } from '@/features/channel/data';
 import { useQueryClient } from '@tanstack/react-query';
 import { useUnsent, withUnsent } from '@/stores/unsent';
 import { discardUnsent } from '@/lib/unsent';

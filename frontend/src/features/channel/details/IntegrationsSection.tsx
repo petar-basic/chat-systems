@@ -19,7 +19,7 @@ import {
   useRotateHook,
   useWorkspaceMembers,
   type AppRef,
-} from '@/features/workspace';
+} from '@/features/workspace/data';
 import { useChannelIntegrations, type ChannelIntegrations } from '../hooks/useChannelIntegrations';
 
 type IncomingWebhook = ChannelIntegrations['incoming_webhooks'][number];

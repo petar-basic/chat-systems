@@ -9,7 +9,7 @@ import { TextInput } from '@/shared/components/Form/TextInput';
 import { AnchoredPopover } from '@/shared/components/Popover/AnchoredPopover';
 import { ConfirmDialog } from '@/shared/components/ConfirmDialog/ConfirmDialog';
 import { useEscapeToClose } from '@/shared/hooks/useEscapeToClose';
-import { useChannelModeration } from '@/features/channel';
+import { useChannelModeration } from '@/features/channel/data';
 import { ListGrid } from './ListGrid';
 import { ItemPanel } from './ItemPanel';
 import { ItemComments } from './ItemComments';

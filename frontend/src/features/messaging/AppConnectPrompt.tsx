@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/shared/components/Button/Button';
 import { useWorkspaceStore } from '@/stores/workspace';
-import { useAppActions, useApps, type AppProvider } from '@/features/workspace';
+import { useAppActions, useApps, type AppProvider } from '@/features/workspace/data';
 import { appName } from '@/lib/appConnect';
 import { AppIcon } from '@/shared/components/AppIcon/AppIcon';
 

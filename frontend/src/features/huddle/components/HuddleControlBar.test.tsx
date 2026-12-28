@@ -5,7 +5,7 @@ import { useHuddleStore } from '@/stores/huddle';
 import { HuddleControlBar } from './HuddleControlBar';
 import type { HuddleControls } from '../HuddleController';
 
-vi.mock('@/features/workspace', () => ({ useWorkspaceMembers: () => ({ data: [] }) }));
+vi.mock('@/features/workspace/data', () => ({ useWorkspaceMembers: () => ({ data: [] }) }));
 vi.mock('@/features/huddle/hooks/useHuddle', () => ({ useInviteToHuddle: () => ({ mutate: vi.fn() }) }));
 vi.mock('../hooks/useMediaDevices', () => ({
   useMediaDevices: () => ({ mics: [], cameras: [], speakers: [] }),
