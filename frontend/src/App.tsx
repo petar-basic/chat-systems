@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect } from 'react';
+import { Logo } from '@/shared/components/Logo/Logo';
 import { Spinner } from '@/shared/components/Spinner/Spinner';
 import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router';
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -18,6 +19,8 @@ import { applyLanguage } from '@/lib/i18n';
 import { useEmptyRailWhenSignedOut, useReportOtherServers } from '@/lib/desktopRail';
 import NewVersionBanner from '@/features/instance/NewVersionBanner';
 import ServerSupportBanner from '@/features/instance/ServerSupportBanner';
+import { AppLinks } from '@/features/instance/AppLinks';
+import { PhonePush } from '@/features/instance/PhonePush';
 
 const Router = BrowserRouter;
 
@@ -33,11 +36,9 @@ const AppConnectCallbackPage = lazy(() => import('@/pages/AppConnectCallbackPage
 
 function SplashScreen({ height = 'h-screen' }: { height?: string }) {
   return (
-    <div className={`${height} flex flex-col items-center justify-center bg-app`}>
-      <div className="w-12 h-12 rounded-2xl bg-purple-600 flex items-center justify-center text-2xl font-bold text-white mb-4">
-        C
-      </div>
-      <Spinner className="text-accent" />
+    <div className={`${height} relative flex items-center justify-center bg-app`}>
+      <Logo className="h-20 w-20" />
+      <Spinner className="absolute top-[calc(50%+4rem)] text-accent" />
     </div>
   );
 }
@@ -54,7 +55,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 function SignedInLayout() {
   return (
     <ProtectedRoute>
-      <div className="h-dvh flex flex-col bg-app">
+      <div className="h-dvh flex flex-col bg-app pt-safe">
         <NewVersionBanner />
         <ServerSupportBanner />
         <div className="flex-1 min-h-0 flex flex-col">
@@ -110,6 +111,8 @@ function AppContent() {
     <Router>
       <NotificationStream />
       <HuddleController />
+      <AppLinks />
+      <PhonePush />
       <Suspense fallback={<SplashScreen />}>
         <Routes>
           <Route path="/add-instance" element={<AddInstancePage />} />

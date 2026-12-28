@@ -10,11 +10,11 @@
     "create": "Create Workspace on {{name}}…"
   },
   "tray": {
-    "open": "Open Chat Systems",
+    "open": "Open {{app}}",
     "openAtLogin": "Open at Login",
-    "quit": "Quit Chat Systems",
-    "unread_one": "Chat Systems: {{count}} unread",
-    "unread_other": "Chat Systems: {{count}} unread"
+    "quit": "Quit {{app}}",
+    "unread_one": "{{app}}: {{count}} unread",
+    "unread_other": "{{app}}: {{count}} unread"
   },
   "remove": {
     "title": "Remove {{name}}?",
@@ -23,7 +23,7 @@
     "cancel": "Cancel"
   },
   "update": {
-    "title": "Chat Systems {{version}} is ready",
+    "title": "{{app}} {{version}} is ready",
     "body": "Restart now to finish updating, or keep working and update later.",
     "restart": "Restart Now",
     "later": "Later"

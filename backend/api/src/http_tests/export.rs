@@ -787,6 +787,13 @@ async fn an_erase_leaves_no_passkey_keyword_push_subscription_or_poll(pool: PgPo
     .execute(&state.pool)
     .await
     .expect("a push subscription");
+    sqlx::query(
+        "INSERT INTO push_devices (user_id, platform, token, key_id, p256dh, auth) VALUES ($1, 'android', 'fcm-' || $1, 'k1', 'key', 'auth')",
+    )
+    .bind(subject_id)
+    .execute(&state.pool)
+    .await
+    .expect("a phone");
     sqlx::query("UPDATE users SET timezone = 'Europe/Belgrade', preferences = '{\"theme\":\"dark\"}' WHERE id = $1")
         .bind(subject_id)
         .execute(&state.pool)
@@ -848,6 +855,7 @@ async fn an_erase_leaves_no_passkey_keyword_push_subscription_or_poll(pool: PgPo
             "recovery_codes": 2,
             "keywords": 1,
             "push_subscriptions": 1,
+            "push_devices": 1,
             "sidebar_sections": 1,
             "photos": 0,
             "profile_fields": 0,
@@ -864,6 +872,7 @@ async fn an_erase_leaves_no_passkey_keyword_push_subscription_or_poll(pool: PgPo
         "SELECT COUNT(*) FROM totp_recovery_codes WHERE user_id = $1",
         "SELECT COUNT(*) FROM notification_keywords WHERE user_id = $1",
         "SELECT COUNT(*) FROM push_subscriptions WHERE user_id = $1",
+        "SELECT COUNT(*) FROM push_devices WHERE user_id = $1",
         "SELECT COUNT(*) FROM sidebar_sections WHERE user_id = $1",
     ] {
         let left: i64 = sqlx::query_scalar(query)

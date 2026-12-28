@@ -79,6 +79,8 @@ function fakeClients() {
       typed: vi.fn().mockResolvedValue({ ...ana, access_token: 'a', refresh_token: 'r', user: ana }),
       setTokens: vi.fn(),
       refreshSession: vi.fn(),
+      keepMediaLinks: vi.fn().mockResolvedValue(undefined),
+      signOut: vi.fn().mockResolvedValue(undefined),
       onSessionExpired: null as (() => void) | null,
       onTokensChanged: null,
     },

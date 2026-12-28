@@ -53,7 +53,7 @@ export function PersonPanel({ userId, workspaceId, instanceUrl, onClose }: Props
 
   return (
     <div
-      className="w-full lg:w-80 max-lg:fixed max-lg:inset-0 max-lg:z-40 bg-surface border-l border-line/50 flex flex-col"
+      className="w-full lg:w-80 max-lg:fixed max-lg:inset-0 max-lg:z-40 max-lg:pt-safe bg-surface lg:border-l border-line/50 flex flex-col"
       data-qa="person-panel"
     >
       <PanelHeader

@@ -34,6 +34,9 @@
 }
 
 @theme {
+  --color-purple-400: #a78bfa;
+  --color-purple-500: #8b5cf6;
+  --color-purple-600: #7c3aed;
   --text-2xs: 0.6875rem;
   --text-3xs: 0.625rem;
   --text-4xs: 0.5625rem;
@@ -134,6 +137,10 @@
   --badge-fg: #ffffff;
 }
 
+@utility pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+
 /* ── Base resets ──────────────────────────────────────────────── */
 @layer base {
   body {
@@ -161,6 +168,13 @@
 @media (hover: none) {
   [data-message-id] {
     -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  [data-message-id] :is(input, textarea, [contenteditable='true']) {
+    -webkit-user-select: text;
+    user-select: text;
   }
 }
 
@@ -208,8 +222,9 @@
 
 /* iOS Safari zooms the page whenever a focused editable is under 16px, so
    tapping the composer scaled the whole app up and left the person pinching
-   back out. Only the editor needs the larger size, and only on a phone. */
-@media (max-width: 640px) {
+   back out. On a touch screen the editor takes 16px here, and every field in
+   fieldStyles. */
+@media (pointer: coarse) {
   .tiptap-editor .tiptap {
     font-size: 1rem;
   }

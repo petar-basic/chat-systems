@@ -4375,3 +4375,275 @@ ten-minute locked huddle on both phones is checked in the app itself (CS-144), a
 fails there becomes a written limitation. Push end to end waits for CS-145 and its accounts,
 which also carry the ring, since iOS freezes a locked app in about 30 s and a ring has to
 arrive as a VoIP push. The findings are in `docs/native-apps-plan.md`.
+
+### [CS-143] Signing in from a client the server does not serve ✅ shipped
+A phone app's client is bundled into the app and runs on the app's origin, where the server's
+cookies are never sent, so the server now takes clients that sign in with tokens alone.
+`APP_ORIGINS` (by default the Tauri origins) lets those pages call the API and open the socket
+without credentials, but not reach SCIM, incoming hooks, workflow webhooks or the command and
+interaction response URLs. A request from one of them that carries a cookie is refused, and
+its responses never set one. `/auth/logout` takes the refresh token as a bearer, and only a
+refresh token ends a session there. `/auth/oidc/exchange` returns the session as well as the
+landing.
+
+The bundled client could not show a single image: downloads needed the cookie, an `<img>`
+sends no header, and both phone webviews block cross-site cookies. A client signed in with
+tokens now asks `/auth/media-token` for an hour-long token that opens file downloads and
+nothing else, checked against session revocation like an access token, and puts it on file
+links as `?media=`. The web client, talking to a server on another origin, sends no cookies,
+signs out with the refresh token, keeps that media token and renews it, and puts it on the
+links of its photos, workspace icons, custom emoji, attachments, clips and downloads.
+Same-origin, nothing changed.
+
+Run from a static copy of the build on another port, the sign-in page offered no field for
+the server, since it only showed one when its own origin said other servers were allowed. A
+page whose origin answers no instance info now asks for the server and can sign in to it by
+password or by emailed code. Two lookups that went to the page's own origin instead of the
+workspace's server, the channels with outgoing hooks and the sidebar themes, now go to the
+server.
+
+Keeping the refresh token in the Keychain or Keystore, deep links, and bringing SSO, a passkey
+and the emailed code back into the app moved to CS-144, which builds the app they live in.
+
+### [CS-144a] The phone apps: the targets, signing in, the system bars ✅ shipped
+The desktop Tauri project builds an iOS and an Android app as well. They carry their own build
+of the web client and reach a server across origins with tokens, as CS-143 made possible. The
+desktop code moved to `src/desktop/`, and `src/phone.rs` is the whole phone app: one window with
+the client, and links that leave it open in the system browser. The Xcode and Android Studio
+projects are committed, as `tauri ios init` and `tauri android init` made them, with a phone
+icon. Release builds for TestFlight and Play moved to CS-146, which waits on the signing
+accounts.
+
+Checked on an iOS 27.2 simulator and an Android 16 emulator against the local stack: adding the
+server, signing in by password and by emailed code, staying signed in after a restart, reading,
+sending, a photo from the system picker, a link opening in the browser.
+
+Four things did not work at first:
+- **The page asked its own origin for instance info.** It did that before it asked for a
+  server, so the sign-in page showed the same-origin form for about seven seconds while the
+  request retried. The client now knows it runs in the app (`lib/phoneApp`), asks for the server
+  at once and never asks its own origin.
+- **Both phones drew the page under the status bar.** Android 15 and later draw an app edge to
+  edge, so `MainActivity` pads the web view by the bars, the cutout and the keyboard. On iOS the
+  page uses `viewport-fit=cover` for the composer and pads only the bottom, so the app pins the
+  web view below the status bar and leaves the bottom to the page.
+- **A tap on a link did nothing.** The opener plugin catches a link's click and opens it
+  through a command that no capability allowed. `capabilities/phone.json` now allows it on a
+  phone, for web, mail and phone links only.
+- **Copy link copied the app's address.** It copied `tauri://localhost/...` instead of the
+  server's. It now uses the workspace's server.
+
+One bug was not specific to the phones: on any phone, *Add instance* in the drawer opened its
+form under the drawer. Opening it now closes the drawer.
+
+A polish pass on `feat/mobile` changed how the iOS app sits on the screen. The web view now
+fills the screen down to the top of the keyboard (`UIKeyboardLayoutGuide`), so it draws under
+the status bar and the page pads its header, drawer and full-screen panels by
+`env(safe-area-inset-top)`. Pinned below the status bar it had left a white strip there, and the
+keyboard scrolled the whole page up off the screen instead of shrinking it. The bar of arrows
+and *Done* that the web view puts above the keyboard is gone, as in Slack: `WKContentView` has no
+public switch for it, so the app replaces its `inputAccessoryView` with one that returns nothing,
+and a tap outside the composer still closes the keyboard. On a phone the composer is docked to
+the bottom edge across the full width, its own padding clearing the home indicator, instead of a
+rounded box with a gap on three sides, and its buttons are 36 points on a touch screen rather
+than 22. The drawer's footer clears the home indicator, a DM no longer shows a back arrow beside
+the drawer button, and the full-screen panels no longer draw the desktop's left border.
+
+On Android a web view from M144 on passes the status and navigation bars to the page as
+`env(safe-area-inset-*)` itself, and an inset the app consumes never reaches it (Android's
+*Understand window insets in WebView*). On such a web view `MainActivity` now pads only the
+keyboard and the sides and leaves the top and bottom to the page, as on iOS, so the bars show the
+page's colours; an older web view keeps the padding by the bars. The emulator's web view is M133,
+so only the older path was checked.
+
+The walk-through also found a bug outside the phones: a DM opened before the people had loaded
+kept *Message Unknown user* as its placeholder, because the composer set the placeholder once,
+when the editor was made. The editor now carries it as `aria-placeholder`, which follows the
+name, and the placeholder reads it from there.
+
+### [CS-144b] The phone apps: the session in the Keychain and the Keystore ✅ shipped
+On a phone the client keeps a server's refresh token in the iOS Keychain or in shared
+preferences encrypted with an Android Keystore key, and the access token only in memory. The
+page's own storage holds the list of servers and nothing about the session. `src/phone/session.rs`
+gives the page three commands, `load_session`, `save_session` and `forget_session`, keyed by the
+server's URL, through `keyring-core` and its Apple and Android stores; on iOS the item is in the
+data-protection keychain, readable while the phone is unlocked. `lib/sessionVault` is the one
+place the client keeps a session: in a browser it is still `chat_tokens` in local storage, for a
+server on another origin, and on a phone it is the device's store. The server rotates the
+refresh token on every refresh, so each refresh writes the new one; signing out, removing the
+server, a refresh the server refuses and a revoked session all delete it.
+
+Checked on the iOS 27.2 simulator and the Android 16 emulator against the local stack: signing
+in by emailed code, staying signed in across restarts (on iOS three, so the second ran on the
+token the first refresh had rotated), the page's storage holding only the server list, signing
+out emptying the Keychain, and an account suspended by an admin signing the app out at once,
+emptying the store, and still asking for the server after a restart.
+
+A phone that was offline when the app started could not refresh, so the app forgot the server
+and asked for it again, as the web client on another origin already did. A fix on `feat/mobile`
+keeps the server, its stored token and the user it had when the refresh cannot reach the server,
+and forgets them only when the server refuses the session. The workspace list no longer reads a
+server it cannot reach as one with no workspaces, so the app waits with the connection banner
+instead of saying the person is not in a workspace.
+
+### [CS-144c] The phone apps: SSO, passkeys and links into the app ✅ shipped
+On a phone, *Sign in with SSO* and *Sign in with a passkey* open the server's existing desktop
+pages in a sheet over the app, through `tauri-plugin-auth-session`: `ASWebAuthenticationSession`
+on iOS, a Custom Tab on Android. The server's page ends at `chat-systems://sso`, the sheet hands
+that back to the app instead of to the system, and `addInstanceInBrowser` exchanges the code for
+a session as the desktop app does. No server change. Closing the sheet leaves the sign-in page
+with no error. *Sign in with SSO* shows once the typed server says SSO is set up.
+
+`tauri-plugin-deep-link` registers `chat-systems://open?url=<link>`. `features/instance/AppLinks`
+reads the link the app was opened with and every one that arrives while it runs, and also takes
+a click on a link in a message: a link under `/app` of a server the app is signed in to opens in
+the app, switching server when it is another one (`lib/appLinks.ts`, `placeOf`); a link to a
+server it is not signed in to opens *Add a server* with it filled in. Other links still open in
+the system browser.
+
+On Android the deep-link plugin's build script copies its `host=open` filter into every
+activity in the manifest, the auth plugin's one included, which would make Android ask which
+screen should open a link. The auth plugin's activity is declared once more without a body, so
+the script skips it, and an `activity-alias` (`.SsoCallback`) carries the `host=sso` filter
+for it.
+
+Checked on the iOS 27.2 simulator and the Android 16 emulator against the local stack and its
+mock OIDC provider: SSO in the sheet signing in as `sso@dev.local` with the session in the
+Keychain or the Keystore, closing the sheet, the passkey page opening in it, signing in by
+emailed code, a message link tapped in a channel opening the message in the app, an outside
+link opening in the system browser, and `chat-systems://open` with the app open, in the
+background and closed. On Android no dialog asks which app opens either link. One gap stays: on
+iOS a link that starts the closed app opens it where it was left, because tao 0.37 drops the URL
+a scene is launched with. The fix is in tao 0.38, which Tauri 2.12 does not take yet; CS-146
+moves to it before the first release.
+
+QA found one bug in the change itself: following a link re-ran whenever the route changed,
+because React Router hands out a new `navigate` per path, so the app went back to the last link
+it had been opened with after every navigation. The link handlers now hold `navigate` in a ref
+and run once.
+
+### [CS-144d] The phone apps: notifications and huddles ✅ shipped
+The phone apps' web views have no `Notification`, so the app takes `tauri-plugin-notification`,
+which puts one in the page. The page asks for permission as in a browser, and
+`showNotification` sends a message through the plugin with a number for an id, keeping the
+click handler under that id until `onAction` reports the notification tapped. On Android the
+message goes to a *Messages* channel of high importance, so it shows as a banner, with a
+speech-bubble icon drawn for the status bar. A page now counts as away when it is hidden as
+well as when it has no focus: a phone app in the background keeps its focus. Preferences calls
+the switch *Notifications while the app is open* on a phone.
+
+A huddle keeps going with the screen locked. Android stops a background app's microphone
+unless a foreground service of the microphone type holds it, so the app has a plugin of its
+own, `tauri-plugin-huddle` (`desktop/src-tauri/plugins/huddle`), whose `begin` starts that
+service with an ongoing *In a huddle* notification and whose `end` stops it;
+`useHuddleInBackground` calls them while the microphone is open. The iOS app has the `audio`
+background mode. The Android manifest now declares the microphone, the camera and the audio
+settings, without which the web view never asks for them. The Android web view cannot share
+the screen, so the control bar leaves *Share screen* out wherever `getDisplayMedia` is missing.
+
+QA found two faults in the change itself. On Android the first notification came at the
+default importance, with no banner, and with the system's info icon, so messages got the
+*Messages* channel and an icon of their own. On an iPhone-width screen the huddle's control bar
+pushed its first and last buttons off the screen, so the bar now wraps onto a second row.
+
+Checked on the iOS 27.2 simulator and the Android 16 emulator against the local stack: the
+permission prompt on both; a direct message sent while the app was in the background showing as
+a banner, and tapping it on iOS opening the message; on Android, the microphone prompt, the
+*In a huddle* notification with its headset icon, the service running as a microphone
+foreground service, and no *Share screen*. In a huddle with the iOS app and a desktop browser
+sending sound, the Android screen stayed off for twenty minutes: the phone kept sending and
+receiving, and when its sign-in token ran out it reconnected within two seconds with the screen
+still off. The iOS simulator, locked for the same twenty minutes, stayed connected and
+reconnected the same way. It sends no sound, though: it has no microphone on this Mac, and it
+does not suspend a backgrounded app the way an iPhone does. The iPhone side stays unchecked
+until the release QA in CS-146.
+
+Two limitations stay. On Android, tapping a notification brings the app forward but does not
+open the message: the plugin's Android side drops the notification's data, so the tap arrives
+without its id (tauri-apps/plugins-workspace#3550). And the Android web view freezes a page
+that has been hidden for about five minutes with nothing playing. If nobody in the huddle makes
+a sound for that long, the frozen page cannot reconnect when its sign-in token runs out, so the
+phone drops out of the huddle until the screen comes on, and then it rejoins within seconds.
+
+### [CS-145] A push relay for the phone apps ✅ shipped
+Apple and Google take a push only from the publisher of an app, so a self-hosted server cannot
+reach a closed phone app by itself. The publisher now runs `chat-push-relay` (`backend/relay`),
+a small axum service that sends to APNs over HTTP/2 with an ES256 provider token and to FCM
+over HTTP v1 with an OAuth token from a service account. It keeps no list of servers: a key is
+`<server id>.<HMAC of RELAY_SECRET>`, `issue-key` prints one, and `RELAY_REVOKED_SERVERS` turns
+one off. It limits each server to `RELAY_PUSHES_PER_MINUTE`, answers `410` for a token APNs or
+FCM calls dead, `503` for a platform it has no credentials for and `502` for anything else, and
+logs the server, platform, kind and outcome, never a token or a payload. It runs under the
+`relay` compose profile; an instance only gets `PUSH_RELAY_URL` and `PUSH_RELAY_KEY`.
+
+An instance with those set says `relay: true` in `GET /push/key`, and the phone app registers
+with `POST /push/devices`: the APNs token (and on an iPhone the PushKit VoIP token) or, on
+Android, the Firebase Installation ID, with a P-256 key and auth secret it made for this server
+alone. The worker sends a phone the push a browser would get, under the same rules, sealed with
+RFC 8291 `aes128gcm` under that key, so the relay carries ciphertext, the token and an expiry
+(fifteen minutes for a message, one for a ring) and nothing it could read. On iOS the
+`PushService` Notification Service Extension opens it with the key the app left in a shared
+keychain group; on Android the app's `FirebaseMessagingService` does. A huddle ring that finds
+nobody active goes out as a VoIP push to CallKit on iOS and a high-priority data message to a
+self-managed `ConnectionService` on Android, which falls back to a full-screen call notification
+when the system refuses the call. Both come through the app's own `tauri-plugin-push`, and the
+page's `PhonePush` registers every signed-in server at start, when the app comes forward and
+when notifications are first allowed, and opens the message or joins the huddle a tapped push
+or an answered ring names, from a cold start too. A phone is forgotten when it signs out, when
+any session of its owner is revoked, on erasure and when the relay answers `410`.
+
+QA found these faults in the change itself. The relay's log of a failed send held the device
+token, which APNs carries in the URL, so errors now drop the URL. The first push after APNs
+closed an idle connection failed, so a send that fails before any answer is tried once more.
+The api's call to the relay had no timeout; it now has fifteen seconds. `docker compose build
+api worker` stopped on the relay's required `RELAY_SECRET`, which now defaults to empty.
+Regenerating the Xcode project dropped the `chat-systems://` link scheme, so `project.yml`
+declares it. A message that came while the app was in the background showed twice, once from
+the push and once from the page, so the page leaves a hidden phone app to the push when its
+server has a relay. Firebase 26 deprecates the registration token, so Android registers with
+`FirebaseMessaging.register()` and FCM sends to the `fid`.
+
+Checked against the local stack with the relay on the Mac and a stand-in APNs that hands each
+push to `xcrun simctl push`: on the iOS 27.2 simulator the app registered with its key and no
+VoIP token; a direct message reached the relay, which sent a JWT-signed push with
+`mutable-content` and only ciphertext, and nothing of the message reached either log; with the
+app closed the banner came, and tapping it opened the exact message; in the background one
+message made one banner; signing out deleted the device before the session, and the next
+message pushed nothing. The relay answered `410`, `401`, `400` and `503` where it should. The
+Swift and the Kotlin openers both opened payloads the server's sealer made, Unicode, a thread
+path and a huddle, and refused a tampered one and a wrong key. The Android 16 emulator build
+carries the push service, and without Firebase settings the app starts and registers nothing.
+
+Not checked yet: the simulator does not run a Notification Service Extension for `simctl push`,
+so the extension opening a real push waits for an APNs sandbox push and the paid Apple account
+in CS-146, with the iPhone build signed with the extension and the keychain group. The
+simulator has no VoIP token, so the CallKit ring waits for an iPhone. Android end to end, the
+push and the `ConnectionService` ring, waits for the Firebase project.
+
+### [CS-146] Phone release builds, signed by whoever runs the server ✅ shipped
+
+The ticket waited on who would hold the Apple Developer account and the Play upload key. The
+answer, on 2026-12-22, is that the project holds neither: each operator publishes their own
+phone apps and runs their own push relay. What is left for them is the accounts. A fork takes
+its settings as repository variables and secrets, and `phone-release.yml` builds both apps,
+sends iOS to TestFlight and, when it has a service account, Android to Play's internal track.
+[phone-apps.md](./phone-apps.md) goes through it.
+
+The app's id, name, version and team come from files git ignores: `own.conf.json` for Tauri,
+`own.xcconfig` for the push extension, which Tauri does not name, and `own.properties` for
+Android, where the Tauri identifier has to stay because it is the Kotlin package. iOS signs in
+Apple's cloud with an App Store Connect key, so there is no certificate or profile to make. The
+app gained a privacy manifest, which the App Store asks for.
+
+The project moved to Tauri 2.13 and tao 0.38, so a `chat-systems://open` link that starts the
+closed iPhone app is no longer dropped.
+
+Building with settings filled in for the first time found these faults:
+- Any Firebase value broke the Android build, because Gradle's `resValues` was off.
+- `FIREBASE_*` in the environment never reached Gradle, which Tauri starts with an environment of
+  its own. The values are read from `own.properties` only.
+- With an App Store Connect key Tauri archives unsigned, and then `$(AppIdentifierPrefix)` is
+  empty in `Info.plist` and copied as it stands into the signature. The app could not have
+  written its push keys. The workflow puts the team id in before the build.
+- The push extension kept the project's id and version whatever the app was called.
+- The relay's port was open on every interface without TLS; it is on the loopback now.

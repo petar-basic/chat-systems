@@ -18,6 +18,12 @@ signing certificate and store listings of its own, and in practice nobody would 
 the app would exist only on paper. An operator who wants their own name and icon, or
 distribution through MDM, builds from source; that is documented, not the default.
 
+**Phones are the exception**, decided 2026-12-22. Push and signing tie a phone app to one Apple
+and one Google account, and the project will not hold those for everybody's servers, so each
+operator publishes their own app and runs their own relay. The cost named above is real, so the
+work is cut to the accounts themselves: a fork, a page of settings and one workflow
+([phone-apps.md](./phone-apps.md)).
+
 ## Desktop: a Tauri 2 shell around the server's own web app
 
 - **One window, a webview per server.** A rail down the left edge lists the workspaces of
@@ -129,8 +135,9 @@ mobile needs that desktop does not:
 
 ## Open decisions
 
-- **Code signing.** Who holds the Apple Developer account (99 $ a year, also needed for
-  iOS) and the Windows certificate (Azure Trusted Signing, around 10 $ a month), and when.
-  Nothing in Wave 29 waits on it.
-- **The push relay** (CS-145). Whether the project runs one. Without it, mobile stays the PWA on
-  iOS and an Android build that receives push through the instance itself.
+- **Code signing for the desktop app.** Who holds the Apple Developer account (99 $ a year) and
+  the Windows certificate (Azure Trusted Signing, around 10 $ a month), and when. Nothing waits
+  on it. The phone apps are signed by each operator (above).
+
+Decided since: the push relay (CS-145) is `chat-push-relay`, a Rust service in this repository
+(2026-11-30), run by whoever publishes the app (2026-12-22).

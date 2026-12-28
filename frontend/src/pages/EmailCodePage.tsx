@@ -10,7 +10,8 @@ import { acceptsPasskey, isPasskeyRequired, isTotpRequired, toUserMessage } from
 import { passkeysSupported } from '@/lib/webauthn';
 import { desktopShell } from '@/lib/desktopShell';
 import { afterSignIn, SECOND_FACTOR_ANSWERS } from '@/lib/signIn';
-import { api } from '@/lib/api';
+import { instanceManager } from '@/lib/instances';
+import { getApiForInstance } from '@/shared/hooks/useCurrentApi';
 import { ROUTES } from '@/shared/constants';
 
 const CARD = 'bg-surface/50 backdrop-blur-xl border border-line rounded-2xl p-8 shadow-2xl';
@@ -21,13 +22,19 @@ function emailFrom(state: unknown): string {
   return '';
 }
 
+function serverFrom(state: unknown): string {
+  if (state && typeof state === 'object' && 'server' in state && typeof state.server === 'string')
+    return instanceManager.normalize(state.server.trim()) || window.location.origin;
+  return window.location.origin;
+}
+
 function Shell({ title, subtitle, children }: { title: string; subtitle?: ReactNode; children: ReactNode }) {
   return (
     <div className="min-h-screen bg-gradient-to-br from-app via-accent-deep to-app flex items-center justify-center p-4">
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
           <div className="inline-flex items-center justify-center w-16 h-16 bg-purple-600 rounded-2xl mb-4">
-            <Mail className="w-8 h-8 text-fg" />
+            <Mail className="w-8 h-8 text-white" />
           </div>
           <h1 className="text-3xl font-bold text-fg">{title}</h1>
           {subtitle && <p className="text-muted mt-2">{subtitle}</p>}
@@ -70,7 +77,9 @@ export default function EmailCodePage() {
   const { t } = useTranslation('auth');
   const location = useLocation();
   const navigate = useNavigate();
-  const { data: instance } = useInstanceInfo(window.location.origin);
+  const [server] = useState(() => serverFrom(location.state));
+  const sameOrigin = server === window.location.origin;
+  const { data: instance } = useInstanceInfo(server);
   const { addInstanceWithEmailCode, addInstanceWithPasskey, loading, error, clearError } = useInstanceStore();
 
   const [email, setEmail] = useState(() => emailFrom(location.state));
@@ -85,7 +94,7 @@ export default function EmailCodePage() {
 
   const inDesktop = desktopShell() !== null;
   const startPasskeyInDesktop = desktopShell()?.startPasskey;
-  const offerPasskey = (passkeyAccepted || needsPasskey) && !inDesktop && passkeysSupported();
+  const offerPasskey = (passkeyAccepted || needsPasskey) && sameOrigin && !inDesktop && passkeysSupported();
 
   const ask = async (e?: FormEvent) => {
     e?.preventDefault();
@@ -94,9 +103,10 @@ export default function EmailCodePage() {
     setAskError(null);
     clearError();
     try {
-      await api.typed((c) => c.POST('/auth/email-code', { body: { email: email.trim() } }), {
-        anonymous: true,
-      });
+      await getApiForInstance(sameOrigin ? undefined : server).typed(
+        (c) => c.POST('/auth/email-code', { body: { email: email.trim() } }),
+        { anonymous: true },
+      );
       setSent(true);
       setCode('');
     } catch (err) {
@@ -109,12 +119,7 @@ export default function EmailCodePage() {
     e.preventDefault();
     clearError();
     try {
-      await addInstanceWithEmailCode(
-        window.location.origin,
-        email.trim(),
-        code.trim(),
-        totpCode.trim() || undefined,
-      );
+      await addInstanceWithEmailCode(server, email.trim(), code.trim(), totpCode.trim() || undefined);
       navigate(afterSignIn(), { replace: true });
     } catch (err) {
       if (isTotpRequired(err)) setNeedsTotp(true);

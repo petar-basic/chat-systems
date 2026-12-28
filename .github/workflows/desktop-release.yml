@@ -23,6 +23,9 @@ jobs:
       contents: write
     env:
       TAG: ${{ inputs.tag || github.event.workflow_run.head_branch }}
+      UPDATES_ITSELF: ${{ vars.DESKTOP_UPDATER_PUBKEY != '' || github.repository == 'petar-basic/chat-systems' }}
+      APPLE_SIGNED: ${{ secrets.APPLE_CERTIFICATE != '' }}
+      WINDOWS_SIGN_COMMAND: ${{ vars.WINDOWS_SIGN_COMMAND }}
     strategy:
       fail-fast: false
       matrix:
@@ -58,10 +61,54 @@ jobs:
         working-directory: desktop
         run: npm ci
 
-      - name: Version from the tag
+      - name: Version from the tag, and the app's own name, id, updater and signing
         shell: bash
+        working-directory: desktop/src-tauri
+        env:
+          APP_NAME: ${{ vars.DESKTOP_APP_NAME }}
+          APP_ID: ${{ vars.DESKTOP_APP_ID }}
+          UPDATER_PUBKEY: ${{ vars.DESKTOP_UPDATER_PUBKEY }}
+          UPDATER_ENDPOINT: ${{ vars.DESKTOP_UPDATER_ENDPOINT || format('https://github.com/{0}/releases/latest/download/latest.json', github.repository) }}
         run: |
-          echo "{ \"version\": \"${TAG#v}\" }" > desktop/src-tauri/tauri.version.conf.json
+          jq -n --arg version "${TAG#v}" '
+            {version: $version}
+            * (if $ENV.APP_NAME != "" then {productName: $ENV.APP_NAME} else {} end)
+            * (if $ENV.APP_ID != "" then {identifier: $ENV.APP_ID} else {} end)
+            * (if $ENV.UPDATER_PUBKEY != "" then
+                {plugins: {updater: {pubkey: $ENV.UPDATER_PUBKEY, endpoints: [$ENV.UPDATER_ENDPOINT]}}}
+              else {} end)
+            * (if $ENV.APPLE_SIGNED == "true" then {bundle: {macOS: {signingIdentity: null}}} else {} end)
+            * (if $ENV.WINDOWS_SIGN_COMMAND != "" then
+                {bundle: {windows: {signCommand: $ENV.WINDOWS_SIGN_COMMAND}}}
+              else {} end)
+          ' > own.conf.json
+
+      - name: Developer ID certificate and notarisation key
+        if: runner.os == 'macOS' && env.APPLE_SIGNED == 'true'
+        env:
+          CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          API_KEY_ID: ${{ vars.APPLE_API_KEY_ID }}
+          API_ISSUER: ${{ vars.APPLE_API_ISSUER }}
+          API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          {
+            echo "APPLE_CERTIFICATE=$(printf '%s' "$CERTIFICATE" | tr -d '[:space:]')"
+            echo "APPLE_CERTIFICATE_PASSWORD=$CERTIFICATE_PASSWORD"
+          } >> "$GITHUB_ENV"
+          if [[ -n "$API_KEY_P8" ]]; then
+            path="$RUNNER_TEMP/AuthKey.p8"
+            (umask 077; printf '%s\n' "$API_KEY_P8" > "$path")
+            {
+              echo "APPLE_API_KEY=$API_KEY_ID"
+              echo "APPLE_API_ISSUER=$API_ISSUER"
+              echo "APPLE_API_KEY_PATH=$path"
+            } >> "$GITHUB_ENV"
+          fi
+
+      - name: Azure Artifact Signing
+        if: runner.os == 'Windows' && startsWith(env.WINDOWS_SIGN_COMMAND, 'artifact-signing-cli ')
+        run: cargo install artifact-signing-cli --version 0.12.0 --locked
 
       - name: The release for the tag
         id: release
@@ -77,7 +124,13 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
         with:
           projectPath: desktop
           releaseId: ${{ steps.release.outputs.id }}
-          args: ${{ matrix.args }} --config src-tauri/tauri.release.conf.json --config src-tauri/tauri.version.conf.json
+          args: >-
+            ${{ matrix.args }}
+            ${{ env.UPDATES_ITSELF == 'true' && '--config src-tauri/tauri.release.conf.json' || '' }}
+            --config src-tauri/own.conf.json

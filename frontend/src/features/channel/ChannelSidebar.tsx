@@ -170,7 +170,7 @@ export default function ChannelSidebar({
       <div
         role="navigation"
         aria-label={t('label')}
-        className="w-60 bg-sidebar flex flex-col border-r border-line/50"
+        className="w-60 bg-sidebar flex flex-col border-r border-line/50 max-lg:pt-safe"
       >
         <WorkspaceMenu
           workspaceName={currentWorkspace?.name}
