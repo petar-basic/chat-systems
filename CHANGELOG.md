@@ -17,12 +17,13 @@ instead of building from source (see [Upgrade](docs/RUNBOOK.md#upgrade)).
 
 ## [Unreleased]
 
-### Upgrading from 4.8.2
+### Upgrading from 4.9.0
 
 - Every API route moves from `/api` to `/api/v1`, and the realtime socket from `/ws` to
   `/ws/v1`. Nothing answers at the old paths, and nothing redirects. Restart `api`,
-  `realtime`, `worker` and `frontend` together. The `api` runs migration 128 on start, which
-  moves the file links stored in profiles, workspace icons and messages to the new path.
+  `realtime`, `worker` and `frontend` together. The `api` runs migrations 128 and
+  129 on start: 128 moves the file links stored in profiles, workspace icons and messages to
+  the new path, and 129 adds the table of phones that take pushes.
 - Every URL you registered somewhere else changes with it:
   - SSO: the redirect URI at your identity provider becomes
     `<PUBLIC_URL>/api/v1/auth/oidc/callback`.
@@ -56,9 +57,6 @@ instead of building from source (see [Upgrade](docs/RUNBOOK.md#upgrade)).
 - Push to the phone apps with the app closed, and a ring for a huddle, through
   `chat-push-relay`, a small service the operator runs next to the server. It forwards encrypted
   payloads and never sees a message. `PUSH_RELAY_URL` and `PUSH_RELAY_KEY` turn it on (CS-145).
-- The desktop app speaks the system's language, for its menus, dialogs, tray and *Add a
-  server*, once that language has a file in `desktop/locales/`. Until then, and for any word
-  a file leaves out, it speaks English.
 - A fork can build the desktop app under its own name and id, with its own updater, Apple
   Developer ID signing and notarisation, and Windows signing, from repository variables and
   secrets alone: *Your own build* in `desktop/README.md`. A fork that sets no updater key gets an
@@ -75,6 +73,37 @@ instead of building from source (see [Upgrade](docs/RUNBOOK.md#upgrade)).
 
 - Desktop notifications from the browser show the app's icon.
 - The spinner shown while a workspace loads is in the middle of the page.
+
+## [4.9.0] — 2026-12-28
+
+### Upgrading from 4.8.2
+
+- If you run `docker-compose.prod.yml`, check your mail settings before you restart. It no
+  longer reads `SMTP_USE_TLS`. It reads `SMTP_TLS_MODE`, which is `starttls` when unset:
+  - `SMTP_USE_TLS` unset or `true` meant implicit TLS, the kind port 465 speaks. To keep it,
+    set `SMTP_TLS_MODE=implicit`. Without that, email stops.
+  - `SMTP_USE_TLS=false` meant no TLS, as for an internal relay. To keep it, set
+    `SMTP_TLS_MODE=none`.
+  - For port 587, leave `SMTP_TLS_MODE` unset.
+  - Afterwards, *Instance admin → Email → Send a test email* says whether it works.
+- Set `VERSION=4.9.0`, pull the app images and restart `api`, `realtime`, `worker` and
+  `frontend` together. There are no migrations, and Postgres stays as it is.
+- The desktop app updates itself.
+- 4.9.0 is cut from 4.8.2 on the `release/4.9` branch. `/api/v1` (CS-141) still waits for
+  5.0.0, so no route, webhook or SSO redirect changes.
+
+### Added
+
+- The desktop app speaks the system's language, for its menus, dialogs, tray and *Add a
+  server*. It has English, and Japanese from cyberlib. On a system in any other language it
+  speaks English (#516, #522).
+
+### Fixed
+
+- `docker-compose.prod.yml` had no way to ask for STARTTLS, so a mail server on port 587
+  could not be used. It passes `SMTP_TLS_MODE` now, from ytbjpnu-spec (#517).
+- `docker-compose.coolify.yml` did not give the `worker` the `VAPID_*` keys that the `api`
+  gets, so the `worker` could not send push notifications (#517).
 
 ## [4.8.2] — 2026-12-20
 

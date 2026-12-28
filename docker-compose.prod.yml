@@ -76,7 +76,7 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM_ADDRESS: ${SMTP_FROM_ADDRESS:?SMTP_FROM_ADDRESS must be set}
       SMTP_FROM_NAME: ${SMTP_FROM_NAME:-Chat Systems}
-      SMTP_USE_TLS: ${SMTP_USE_TLS:-true}
+      SMTP_TLS_MODE: ${SMTP_TLS_MODE:-starttls}
     deploy:
       resources:
         limits:
@@ -97,7 +97,7 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM_ADDRESS: ${SMTP_FROM_ADDRESS:?SMTP_FROM_ADDRESS must be set}
       SMTP_FROM_NAME: ${SMTP_FROM_NAME:-Chat Systems}
-      SMTP_USE_TLS: ${SMTP_USE_TLS:-true}
+      SMTP_TLS_MODE: ${SMTP_TLS_MODE:-starttls}
     deploy:
       replicas: 2
       resources:
