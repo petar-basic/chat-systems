@@ -1,0 +1,55 @@
+{
+  "menu": {
+    "workspaces": "ワークスペース",
+    "addServer": "サーバーを追加…",
+    "hide": "ワークスペースを非表示",
+    "leave": "ワークスペースから退出…",
+    "showHidden_other": "非表示のワークスペースを表示（{{count}}件）",
+    "remove": "{{name}} を外す…",
+    "create": "{{name}} にワークスペースを作成…"
+  },
+  "tray": {
+    "open": "Chat Systems を開く",
+    "openAtLogin": "ログイン時に開く",
+    "quit": "Chat Systems を終了",
+    "unread_other": "Chat Systems: 未読 {{count}}件"
+  },
+  "remove": {
+    "title": "{{name}} を外しますか?",
+    "body": "{{url}} が左端の一覧から外れます。URL を入力すれば、もう一度追加できます。",
+    "confirm": "外す",
+    "cancel": "キャンセル"
+  },
+  "update": {
+    "title": "Chat Systems {{version}} に更新できます",
+    "body": "今すぐ再起動すると更新が完了します。このまま作業を続けて、後で更新することもできます。",
+    "restart": "今すぐ再起動",
+    "later": "後で"
+  },
+  "add": {
+    "empty": "サーバーの URL を入力してください",
+    "notAddress": "{{address}} は正しい URL ではありません",
+    "unreachable": "{{address}} の Chat Systems サーバーに接続できませんでした"
+  },
+  "overlay": {
+    "title": "描き込み"
+  },
+  "picker": {
+    "title": "サーバーを追加",
+    "tagline": "チームのサーバーに接続します",
+    "address": "サーバーの URL",
+    "placeholder": "chat.yourcompany.com",
+    "connect": "接続",
+    "connecting": "接続しています…",
+    "saved": "追加済みのサーバー",
+    "open": "開く",
+    "remove": "外す",
+    "removeConfirm": "外しますか?"
+  },
+  "rail": {
+    "label": "ワークスペース",
+    "add": "ワークスペースを作成、またはサーバーを追加",
+    "deleted": "{{name}}(削除済み)",
+    "unread_other": "未読 {{count}}件"
+  }
+}

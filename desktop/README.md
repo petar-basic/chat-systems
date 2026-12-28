@@ -33,6 +33,8 @@ system warns the first time you open it:
 | `src-tauri/src/bridge.js` | `window.chatSystemsDesktop`, injected into each server's page: how the page reports its workspaces, its theme and its workspace's colours, raises a notification, starts SSO or a passkey sign-in and hears the rail's and the notifications' clicks |
 | `src-tauri/src/workspaces.rs` | What the app accepts from a page's report: ids, names, unread counts, and an icon only as a small PNG the page drew |
 | `src-tauri/src/updates.rs` | Checking for an update, and asking to restart into it |
+| `locales/` | The app's own words, one JSON file per language, read by the menus, the dialogs and the pages in `ui/` |
+| `src-tauri/src/words.rs` | Which language the app speaks: the first of the system's languages that has a file in `locales/`, else English. A word missing from that file comes in English. A new language is its file plus one line in `TABLES` |
 | `src-tauri/tauri.release.conf.json` | What a release build adds: the updater, its endpoint and public key, and signed update bundles |
 | `src-tauri/src/notifications.rs` | What the app accepts from a page's notification: a key it can hand back, a title and a body cut to banner length |
 | `src-tauri/capabilities/` | Which pages may call the app: the rail and *Add a server*; a server's page gets only `report_workspaces`, `report_theme`, `report_colours`, `report_creation`, `report_other_servers`, `open_link`, `notify`, `start_sso` and `start_passkey`, granted at run time for its own origin |
