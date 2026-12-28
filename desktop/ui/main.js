@@ -2,6 +2,7 @@ import { t } from './words.js';
 
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
+const { getName } = window.__TAURI__.app;
 
 const form = document.getElementById('add');
 const address = document.getElementById('address');
@@ -79,6 +80,10 @@ form.addEventListener('submit', async (event) => {
   showError(String(result.reason));
   address.focus();
   address.select();
+});
+
+getName().then((name) => {
+  document.getElementById('app-name').textContent = name;
 });
 
 listen('servers-changed', (event) => render(event.payload));

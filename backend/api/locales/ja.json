@@ -9,7 +9,8 @@
     "message": "{{sender}} さん（#{{channel}}）",
     "listAssigned": "{{sender}} さんが、あなたを「{{item}}」の担当にしました",
     "listMentioned": "{{sender}} さんが「{{item}}」であなたをメンションしました",
-    "listIn": "リスト: {{list}}"
+    "listIn": "リスト: {{list}}",
+    "call": "通話の着信"
   },
   "email": {
     "mentioned": "メンションされました",

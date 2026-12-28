@@ -1,8 +1,9 @@
 # =============================================================================
 # Chat Systems — Backend Dockerfile
 # =============================================================================
-# Builds three binaries: chat-api (HTTP), chat-worker (background consumers)
-# and chat-realtime (WS gateway). Use ARG SERVICE to select which one to run.
+# Builds the binaries: chat-api (HTTP), chat-worker (background consumers),
+# chat-realtime (WS gateway), chat-import and chat-push-relay (the publisher's
+# push relay for the phone apps). Use ARG SERVICE to select which one to run.
 #
 # Build:  docker build -t chatsys-backend .
 # Run:    docker run -e SERVICE=chat-api chatsys-backend
@@ -59,6 +60,7 @@ COPY --from=builder --chown=appuser:appuser /app/target/release/chat-api      ./
 COPY --from=builder --chown=appuser:appuser /app/target/release/chat-worker    ./chat-worker
 COPY --from=builder --chown=appuser:appuser /app/target/release/chat-realtime  ./chat-realtime
 COPY --from=builder --chown=appuser:appuser /app/target/release/chat-import    ./chat-import
+COPY --from=builder --chown=appuser:appuser /app/target/release/chat-push-relay ./chat-push-relay
 
 # Copy migrations (used by chat-api at startup)
 COPY --from=builder --chown=appuser:appuser /app/migrations/ ./migrations/

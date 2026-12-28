@@ -21,8 +21,9 @@ instead of building from source (see [Upgrade](docs/RUNBOOK.md#upgrade)).
 
 - Every API route moves from `/api` to `/api/v1`, and the realtime socket from `/ws` to
   `/ws/v1`. Nothing answers at the old paths, and nothing redirects. Restart `api`,
-  `realtime`, `worker` and `frontend` together. The `api` runs migration 128 on start, which
-  moves the file links stored in profiles, workspace icons and messages to the new path.
+  `realtime`, `worker` and `frontend` together. The `api` runs migrations 128 and
+  129 on start: 128 moves the file links stored in profiles, workspace icons and messages to
+  the new path, and 129 adds the table of phones that take pushes.
 - Every URL you registered somewhere else changes with it:
   - SSO: the redirect URI at your identity provider becomes
     `<PUBLIC_URL>/api/v1/auth/oidc/callback`.
@@ -47,6 +48,31 @@ instead of building from source (see [Upgrade](docs/RUNBOOK.md#upgrade)).
   client sends its version in `X-Client-Version`. A server that no longer serves that
   version answers `426`, and the app says the server needs a newer app. A server with no
   `/api/v1` gets a banner saying it is too old for this app (CS-141).
+- Phone apps for iOS and Android. Each operator builds, signs and publishes their own, under
+  their own name and id: a fork, a page of settings and the *Phone release* workflow, which sends
+  iOS to TestFlight and makes an APK and an AAB for Android. The apps sign in by password, SSO,
+  passkey or emailed code, keep the session in the Keychain or the Keystore, hold huddles with
+  the screen locked and open `chat-systems://` links. Step by step in `docs/phone-apps.md`
+  (CS-143, CS-144, CS-146).
+- Push to the phone apps with the app closed, and a ring for a huddle, through
+  `chat-push-relay`, a small service the operator runs next to the server. It forwards encrypted
+  payloads and never sees a message. `PUSH_RELAY_URL` and `PUSH_RELAY_KEY` turn it on (CS-145).
+- A fork can build the desktop app under its own name and id, with its own updater, Apple
+  Developer ID signing and notarisation, and Windows signing, from repository variables and
+  secrets alone: *Your own build* in `desktop/README.md`. A fork that sets no updater key gets an
+  app that does not update itself, instead of one that updates into this project's app. If your
+  fork edited `tauri.release.conf.json`, set `DESKTOP_UPDATER_PUBKEY` now.
+
+### Changed
+
+- The sign-in page, the invitation page and the loading screen show the app's logo, and buttons
+  use the logo's purple. The page shows the logo while the app is still loading, instead of
+  nothing.
+
+### Fixed
+
+- Desktop notifications from the browser show the app's icon.
+- The spinner shown while a workspace loads is in the middle of the page.
 
 ## [4.9.0] — 2026-12-28
 

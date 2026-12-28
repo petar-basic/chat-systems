@@ -59,9 +59,9 @@ export function ShortcutMenu({ channelId, instanceUrl }: Props) {
         aria-haspopup="menu"
         aria-expanded={open}
         data-qa="composer-workflows"
-        className="p-1 text-muted hover:text-fg-soft transition cursor-pointer rounded hover:bg-raised/60"
+        className="p-1 pointer-coarse:p-2 text-muted hover:text-fg-soft transition cursor-pointer rounded hover:bg-raised/60"
       >
-        <Zap className="w-3.5 h-3.5" />
+        <Zap className="w-3.5 h-3.5 pointer-coarse:w-5 pointer-coarse:h-5" />
       </button>
       {open && (
         <AnchoredPopover

@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { instanceInfoQuery } from '@/lib/instanceInfo';
+import { inPhoneApp } from '@/lib/phoneApp';
 
 export { instanceInfoQuery };
 
@@ -8,6 +9,6 @@ export function useInstanceInfo(instanceUrl: string | undefined) {
 }
 
 export function useOtherServersAllowed() {
-  const { data } = useInstanceInfo(window.location.origin);
-  return data?.other_servers_allowed === true;
+  const { data, isError } = useInstanceInfo(window.location.origin);
+  return inPhoneApp || isError || data?.other_servers_allowed === true;
 }

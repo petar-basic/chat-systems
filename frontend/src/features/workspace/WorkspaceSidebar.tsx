@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/shared/components/Button/Button';
 import { TextInput } from '@/shared/components/Form/TextInput';
-import { Plus, ServerCrash, RefreshCw, Upload } from 'lucide-react';
+import { Plus, Server, RefreshCw, Upload } from 'lucide-react';
 import type { Workspace } from '@/stores/workspace';
 import { useInstanceStore } from '@/stores/instances';
 import { useWsStatusStore } from '@/stores/wsStatus';
@@ -106,7 +106,7 @@ export default function WorkspaceSidebar({
         <div
           role="navigation"
           aria-label={t('rail.label')}
-          className="w-16 bg-rail flex flex-col items-center py-3 gap-1 border-r border-surface overflow-y-auto"
+          className="w-16 bg-rail flex flex-col items-center py-3 max-lg:pt-[calc(0.75rem+env(safe-area-inset-top))] max-lg:pb-[calc(0.75rem+env(safe-area-inset-bottom))] gap-1 border-r border-surface overflow-y-auto"
         >
           {groups.map((group, groupIdx) => (
             <div key={group.instance.url} className="w-full flex flex-col items-center gap-1">
@@ -255,7 +255,7 @@ export default function WorkspaceSidebar({
                 data-tooltip-side="right"
                 aria-label={t('rail.addInstance')}
               >
-                <ServerCrash className="w-4 h-4" />
+                <Server className="w-4 h-4" />
               </button>
             </>
           )}

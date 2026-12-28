@@ -101,7 +101,7 @@ What a team moving from Slack should expect to be missing or different:
 
 | Missing / different | Where it stands |
 |---|---|
-| **No native mobile app.** The web app is responsive and installs as a PWA with push, but there is nothing in an app store. | Planned after the desktop app, not ticketed yet — see [native-apps-plan.md](docs/native-apps-plan.md#mobile-later) |
+| **No phone app to download.** The iOS and Android apps are here to build, but each operator signs and publishes their own, with their own Apple and Google accounts. | By design: push belongs to an app's publisher — see [phone-apps.md](docs/phone-apps.md) |
 | **Large huddles need LiveKit.** Without it a huddle is a peer-to-peer mesh capped at eight people. No recording. | LiveKit is an optional compose file (see the RUNBOOK); recording deliberately out of scope |
 | **Search reads text, not pictures.** Messages, file names and the text inside PDF, Word, Excel, PowerPoint and text files are searched; a scanned page or a screenshot is not (no OCR). | Deliberate — OCR needs a model beside the stack |
 | **No shared channels across organisations.** | Not planned |
@@ -173,6 +173,12 @@ taskbar badge, the tray, and SSO through the system browser. Download it from th
 [latest release](https://github.com/petar-basic/chat-systems/releases/latest); it updates
 itself from then on.
 
+## Phone apps
+
+The iOS and Android apps are built from this repository under your own name and accounts: add
+your keys to a fork and run one workflow. [docs/phone-apps.md](docs/phone-apps.md) goes through
+it step by step.
+
 ## Install as an app (PWA)
 
 The web app is also an installable PWA — no installers, no unsigned-binary warnings, and it
@@ -188,6 +194,7 @@ updates the moment you deploy:
 ## Documentation
 
 - **[Contributing & running](docs/CONTRIBUTING.md)** — dev setup, production deploy, coding standards, testing, CI
+- **[Phone apps](docs/phone-apps.md)** — building, signing and publishing your own iOS and Android apps
 - **[Operations runbook](docs/RUNBOOK.md)** — backups, restore, upgrade/rollback, alerts
 - **[Backend architecture](docs/backend.md)** — design rationale + REST/WebSocket API reference
 - **[Frontend architecture](docs/frontend.md)** — design rationale + components, stores, and data flow

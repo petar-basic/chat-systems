@@ -14,12 +14,16 @@ const playMessageSound = vi.fn();
 const showNotification = vi.fn();
 const openMessage = vi.fn();
 const readOnScreen = vi.fn();
+const pushedInstead = vi.fn();
 
 vi.mock('react-router', () => ({ useNavigate: () => navigate }));
 vi.mock('@/features/messaging', () => ({ useOpenMessage: () => openMessage }));
 vi.mock('@/lib/notifications', () => ({
   playMessageSound: () => playMessageSound(),
   showNotification: (...args: unknown[]) => showNotification(...args),
+}));
+vi.mock('@/lib/phonePush', () => ({
+  pushedInstead: (...args: unknown[]) => pushedInstead(...args),
 }));
 vi.mock('@/lib/readOnScreen', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/readOnScreen')>()),
@@ -51,6 +55,8 @@ describe('NotificationStream', () => {
     playMessageSound.mockReset();
     showNotification.mockReset();
     readOnScreen.mockReset();
+    pushedInstead.mockReset();
+    pushedInstead.mockReturnValue(false);
     vi.spyOn(document, 'hasFocus').mockReturnValue(true);
     vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
     useWorkspaceStore.setState({
@@ -79,6 +85,16 @@ describe('NotificationStream', () => {
       expect.any(Function),
       { place: '', workspaceId: 'ws-1' },
     );
+  });
+
+  it('leaves a phone app in the background to the push its server sends', () => {
+    pushedInstead.mockReturnValue(true);
+
+    globalEventBus.emit(frame('message'), 'https://chat.example');
+
+    expect(pushedInstead).toHaveBeenCalledWith('https://chat.example');
+    expect(playMessageSound).not.toHaveBeenCalled();
+    expect(showNotification).not.toHaveBeenCalled();
   });
 
   it('says where a notification comes from and shows a mention by name', () => {

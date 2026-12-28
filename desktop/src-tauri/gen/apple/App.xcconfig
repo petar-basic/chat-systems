@@ -1,0 +1,5 @@
+PHONE_APP_ID = com.chatsystems.mobile
+PHONE_APP_NAME = Chat Systems
+PHONE_APP_VERSION = 0.1.0
+
+#include? "own.xcconfig"
