@@ -359,3 +359,23 @@ async fn a_person_whose_only_socket_the_node_dropped_is_offline_once_it_closes(p
         "and whoever sees them is told"
     );
 }
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_connection_the_node_gave_up_on_is_sent_nothing_more(pool: PgPool) {
+    let cm = manager(pool).await;
+    let user = seed_user(cm.db()).await;
+    let (_conn, mut rx) = fake_conn(&cm, user);
+
+    fall_behind(&cm, user).await;
+    assert!(
+        !drain_json(&mut rx).is_empty(),
+        "what was queued before the node gave up is still the client's"
+    );
+    cm.send_to_user(Audience::Everyone, user, r#"{"type":"later"}"#)
+        .await;
+
+    assert!(
+        drain_json(&mut rx).is_empty(),
+        "a later frame would hide the ones the client missed, so it gets none until it reconnects"
+    );
+}

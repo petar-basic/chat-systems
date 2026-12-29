@@ -136,6 +136,19 @@ instead of building from source (see [Upgrade](docs/RUNBOOK.md#upgrade)).
   `realtime` which connection a new one replaces, and the old one stops counting at once. An
   app or a browser tab that is still on the version before behaves as it did until it is
   updated or reloaded. Nothing to configure.
+- A person whose connection `realtime` gave up on no longer stays in a huddle, or shown as
+  online, with nothing left to take them out. `realtime` stops sending to a connection that
+  has 256 messages waiting to be read, which is mostly one whose network went away without a
+  word, and in a call where somebody draws on a shared screen that takes under ten seconds.
+  Until now it forgot such a connection on the spot, so the 15-second wait never started when
+  the connection closed: the person stayed in the huddle's list and was never recorded as
+  having left, a huddle they were the last in never ended, and if it was their only
+  connection the others were not told that they went offline. An app that had only fallen
+  behind could keep a connection on which nothing arrived any more. `realtime` now closes the
+  connection at once and treats that like any other close: the person is taken out of the
+  huddle after the 15 seconds unless their app is back by then, and is shown offline when it
+  was their only connection. An app that was only slow reconnects by itself and catches up.
+  Nothing to configure.
 - Joining a huddle that has ended says that it has ended and closes the window. Before, the
   app said it could not connect, or, after a lost connection, left the window open with
   nobody in it.
