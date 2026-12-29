@@ -329,3 +329,33 @@ async fn losing_membership_drops_the_user_out_of_that_roster(pool: PgPool) {
         "a removed member must leave presence now, not at the end of the TTL"
     );
 }
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_person_whose_only_socket_the_node_dropped_is_offline_once_it_closes(pool: PgPool) {
+    let cm = manager(pool).await;
+    let user = seed_user(cm.db()).await;
+    let ws = seed_workspace(cm.db(), user).await;
+    add_ws_member(cm.db(), ws, user).await;
+    let (conn, _never_read) = fake_conn(&cm, user);
+    cm.presence_set_online(user, &[ws]).await;
+    cm.presence_settle(user, shared_events::frames::Presence::Online)
+        .await;
+
+    fall_behind(&cm, user).await;
+    crate::ws_handler::cleanup(&cm, &conn, user, &[ws]).await;
+
+    assert!(
+        !cm.online_users_in_workspace(ws).await.contains(&user),
+        "the roster does not keep a person the node stopped sending to"
+    );
+    let mut redis = cm.redis();
+    let settled: Option<String> =
+        redis::AsyncCommands::get(&mut redis, format!("presence:status:{user}"))
+            .await
+            .expect("read status");
+    assert_eq!(
+        settled.as_deref(),
+        Some("offline"),
+        "and whoever sees them is told"
+    );
+}
