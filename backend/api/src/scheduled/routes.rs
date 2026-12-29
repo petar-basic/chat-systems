@@ -38,7 +38,7 @@ async fn require_target_access(
         ));
     }
     crate::authz::require_channel_post(state, channel_id, auth.user_id).await?;
-    if crate::messaging::routes::mentions_everyone(content) {
+    if crate::messaging::mentions::mentions_everyone(content) {
         crate::authz::require_broadcast(state, &channel, auth.user_id).await?;
     }
     Ok(())
@@ -74,7 +74,7 @@ async fn create_scheduled(
     require_target_access(&state, &auth, ws_id, req.channel_id, &req.content).await?;
     let thread_parent_id = match req.thread_parent_id {
         Some(parent_id) => Some(
-            crate::messaging::routes::thread_root(&state, req.channel_id, parent_id)
+            crate::messaging::service::thread_root(&state, req.channel_id, parent_id)
                 .await?
                 .id,
         ),

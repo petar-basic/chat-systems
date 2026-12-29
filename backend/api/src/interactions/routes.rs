@@ -32,11 +32,11 @@ use crate::bots::{models::BotApp, Caller};
 use crate::commands::delivery;
 use crate::dto::{DataList, StatusResponse};
 use crate::messaging::models::Message;
-use crate::messaging::routes::{remove_message, thread_root};
+use crate::messaging::service::{remove_message, thread_root};
 use crate::middleware::AuthUser;
 use crate::state::AppState;
+use crate::threads::publisher::announce_reply;
 use crate::threads::repo::ReplyFollows;
-use crate::threads::routes::announce_reply;
 use crate::workspace::models::WorkspaceRole;
 
 pub fn router() -> OpenApiRouter<Arc<AppState>> {

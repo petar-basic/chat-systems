@@ -1081,7 +1081,7 @@ pub async fn add_comment(
         .insert_comment_in(&mut tx, &item, user_id, &content)
         .await?;
     let columns = state.list_repo.columns_in(&mut tx, list_id).await?;
-    let mentioned = crate::messaging::routes::extract_mentioned_user_ids(&content);
+    let mentioned = crate::messaging::mentions::extract_mentioned_user_ids(&content);
     let staged = stage(
         &mut tx,
         &list,

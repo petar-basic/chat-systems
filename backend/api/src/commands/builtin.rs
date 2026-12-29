@@ -12,7 +12,7 @@ use crate::workspace::details::{self, Details};
 use crate::workspace::membership;
 use crate::workspace::models::WorkspaceRole;
 
-use super::routes::CommandResponse;
+use super::models::CommandResponse;
 
 pub const BUILTIN_COMMANDS: &[(&str, &str)] = &[
     ("away", "/away — set yourself away, or active again"),
@@ -62,7 +62,7 @@ pub async fn run(
 
         GIPHY => {
             let channel = authz::find_channel(state, channel_id).await?;
-            let on = crate::gifs::routes::are_on(state, channel.workspace_id).await?;
+            let on = crate::gifs::service::are_on(state, channel.workspace_id).await?;
             Ok(Some(CommandResponse::ephemeral(if on {
                 "GIFs are picked in the app's message box."
             } else {
@@ -220,7 +220,7 @@ pub async fn run(
                     remind_at,
                 })
                 .await?;
-            crate::later::routes::announce(state, target, channel.workspace_id).await;
+            crate::later::publisher::announce(state, target, channel.workspace_id).await;
 
             let who = if target == user_id {
                 "you".to_string()

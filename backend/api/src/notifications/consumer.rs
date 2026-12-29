@@ -364,7 +364,7 @@ async fn keyword_matches(
     author: Option<uuid::Uuid>,
     payload: &serde_json::Value,
 ) -> sqlx::Result<HashMap<uuid::Uuid, String>> {
-    let content = crate::messaging::routes::addressed_text(
+    let content = crate::messaging::mentions::addressed_text(
         payload
             .get("content")
             .and_then(|v| v.as_str())

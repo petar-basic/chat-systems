@@ -12,12 +12,13 @@ use webauthn_rs::prelude::{
     AuthenticationResult, Passkey, PublicKeyCredential, RegisterPublicKeyCredential, WebauthnError,
 };
 
+use super::cookies::set_auth_cookies;
 use super::email_code_routes;
 use super::models::{AuthSession, User, UserStatus};
 use super::oidc_routes::issue_desktop_code;
 use super::passkey::{self, Ceremony};
 use super::passkey_repo::StoredPasskey;
-use super::routes::{check_rate_limit, first_factor, set_auth_cookies};
+use super::routes::{check_rate_limit, first_factor};
 use super::service::AuthService;
 use super::totp;
 use crate::audit::{self, AuditAction, AuditEntry, ClientIp};

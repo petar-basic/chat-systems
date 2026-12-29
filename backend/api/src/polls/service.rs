@@ -8,8 +8,9 @@ use shared_common::errors::{AppError, AppResult};
 
 use super::models::{CreatePollRequest, Poll, PollOptionCount, PollPlace, PollSummary};
 use crate::authz;
+use crate::messaging::mentions::{expand_mentions, mentions_everyone};
 use crate::messaging::models::{Message, NewMessage};
-use crate::messaging::routes::{expand_mentions, mentions_everyone, thread_root};
+use crate::messaging::service::thread_root;
 use crate::state::AppState;
 use crate::threads::{self, repo::ReplyFollows};
 
@@ -81,7 +82,7 @@ pub async fn create(
 
     state.publisher.dispatch(staged).await;
     if let Some(root) = &root {
-        threads::routes::announce_reply(state, root.id, channel.workspace_id).await;
+        threads::publisher::announce_reply(state, root.id, channel.workspace_id).await;
     }
     Ok(msg)
 }

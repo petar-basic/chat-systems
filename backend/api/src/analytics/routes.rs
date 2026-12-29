@@ -158,7 +158,7 @@ async fn archive_quiet_channels(
 
     let mut archived = Vec::with_capacity(channels.len());
     for channel in channels.iter().filter(|c| !c.is_archived) {
-        crate::workspace::routes::set_archived(&state, channel, auth.user_id, &ip, true).await?;
+        crate::workspace::details::set_archived(&state, channel, auth.user_id, &ip, true).await?;
         archived.push(channel.id);
     }
     Ok(Json(ArchivedChannels { archived }))

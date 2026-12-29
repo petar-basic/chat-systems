@@ -254,14 +254,14 @@ async fn post(
     authorize_channel(state, scheduled).await?;
     let root = match scheduled.thread_parent_id {
         Some(parent_id) => Some(
-            crate::messaging::routes::thread_root(state, scheduled.channel_id, parent_id)
+            crate::messaging::service::thread_root(state, scheduled.channel_id, parent_id)
                 .await
                 .map_err(|e| refused(e, DeliveryFailure::ThreadGone))?,
         ),
         None => None,
     };
 
-    let mentioned = crate::messaging::routes::expand_mentions(
+    let mentioned = crate::messaging::mentions::expand_mentions(
         state,
         scheduled.channel_id,
         scheduled.user_id,
@@ -297,7 +297,7 @@ async fn post(
         )
         .await
         .map_err(internal)?;
-    let message = crate::messaging::routes::attach_in(
+    let message = crate::messaging::service::attach_in(
         state,
         &mut tx,
         message,
@@ -334,7 +334,7 @@ async fn post(
 
     state.publisher.dispatch(staged).await;
     if let Some(root) = &root {
-        crate::threads::routes::announce_reply(state, root.id, scheduled.workspace_id).await;
+        crate::threads::publisher::announce_reply(state, root.id, scheduled.workspace_id).await;
     }
 
     Ok(Outcome::Sent)

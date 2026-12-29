@@ -11,7 +11,7 @@ use shared_common::errors::{AppError, AppResult};
 use shared_common::validation;
 
 use super::models::{SetupComplete, SetupRequest};
-use crate::auth::routes::set_auth_cookies;
+use crate::auth::cookies::set_auth_cookies;
 use crate::state::AppState;
 
 pub fn public_router() -> OpenApiRouter<Arc<AppState>> {

@@ -648,9 +648,10 @@ async fn run_step(
             if access.channel.is_archived {
                 return Err("That channel is archived".into());
             }
-            let root = crate::messaging::routes::thread_root(state, message.channel_id, message.id)
-                .await
-                .map_err(|_| "The message it replies to was deleted".to_string())?;
+            let root =
+                crate::messaging::service::thread_root(state, message.channel_id, message.id)
+                    .await
+                    .map_err(|_| "The message it replies to was deleted".to_string())?;
             let message_id = post(
                 state,
                 context,
@@ -839,7 +840,7 @@ async fn run_step(
                 .await
                 .map_err(internal)?;
             tx.commit().await.map_err(internal)?;
-            crate::workspace::routes::announce_created(state, &channel, owner, &ClientIp(None))
+            details::announce_created(state, &channel, owner, &ClientIp(None))
                 .await
                 .map_err(reason)?;
             Ok(Outcome::Done(Kept::Channel(channel)))
@@ -952,7 +953,7 @@ async fn run_step(
             if !authz::can_moderate_channel(state, &channel, owner).await {
                 return Err("Its creator can no longer archive that channel".into());
             }
-            crate::workspace::routes::set_archived(state, &channel, owner, &ClientIp(None), true)
+            details::set_archived(state, &channel, owner, &ClientIp(None), true)
                 .await
                 .map_err(reason)?;
             record(state, context, position, Output::channel(channel.id)).await?;
@@ -1199,7 +1200,7 @@ async fn post(
         (context.rendered(text), context.authored(text))
     };
     let mentioned =
-        crate::messaging::routes::expand_mentions(state, channel_id, creator.user_id, &authored)
+        crate::messaging::mentions::expand_mentions(state, channel_id, creator.user_id, &authored)
             .await;
 
     let workspace_id = context.workflow.workspace_id;
@@ -1252,7 +1253,7 @@ async fn post(
     tx.commit().await.map_err(internal)?;
     state.publisher.dispatch(staged).await;
     if let Some(root) = root {
-        crate::threads::routes::announce_reply(state, root.id, workspace_id).await;
+        crate::threads::publisher::announce_reply(state, root.id, workspace_id).await;
     }
     Ok(message.id)
 }
@@ -1463,11 +1464,11 @@ async fn dm_channel(
         return Err("That person is no longer in this workspace".into());
     }
     if creator.role == WorkspaceRole::Guest {
-        crate::conversations::routes::require_reachable(state, creator, recipient)
+        crate::conversations::service::require_reachable(state, creator, recipient)
             .await
             .map_err(|_| "Its creator can no longer message that person".to_string())?;
     }
-    crate::conversations::routes::open_direct(
+    crate::conversations::service::open_direct(
         state,
         creator.workspace_id,
         creator.user_id,

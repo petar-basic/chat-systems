@@ -6,17 +6,17 @@ use uuid::Uuid;
 
 use shared_common::errors::{AppError, AppResult};
 
+use super::models::CommandResponse;
 use super::repo::Invocation;
-use super::routes::CommandResponse;
 use crate::authz;
 use crate::blocks::{self, models::Composed};
 use crate::hooks::models::Hook;
 use crate::hooks::{executor, ssrf};
-use crate::messaging::routes::thread_root;
+use crate::messaging::service::thread_root;
 use crate::sealed;
 use crate::state::AppState;
+use crate::threads::publisher::announce_reply;
 use crate::threads::repo::ReplyFollows;
-use crate::threads::routes::announce_reply;
 
 pub const RESPONSE_URL_TTL_SECS: f64 = 30.0 * 60.0;
 pub const RESPONSE_URL_USES: i32 = 5;

@@ -1,5 +1,5 @@
 use super::common::*;
-use crate::messaging::routes::expand_mentions;
+use crate::messaging::mentions::expand_mentions;
 use crate::workspace::models::ChannelRole;
 use axum::http::StatusCode;
 use serde_json::json;

@@ -19,7 +19,7 @@ use super::models::{
 use super::repo::HuddleRepo;
 use super::sfu;
 use crate::authz;
-use crate::conversations::routes::{open_direct, require_reachable};
+use crate::conversations::service::{open_direct, require_reachable};
 use crate::dto::{DataList, StatusResponse};
 use crate::middleware::AuthUser;
 use crate::state::AppState;

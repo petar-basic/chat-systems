@@ -5,7 +5,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::common::*;
-use crate::messaging::routes::expand_mentions;
+use crate::messaging::mentions::expand_mentions;
 use crate::state::AppState;
 use crate::workspace::models::ChannelRole;
 
