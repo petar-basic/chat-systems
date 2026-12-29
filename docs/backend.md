@@ -52,7 +52,10 @@ deleted in the meantime is neither notified nor sent to a webhook.
   connected clients, and a reconnecting client replays the stream from its cursor. The
   worker's consumers read the streams through consumer groups, so each event reaches
   exactly one replica. Redis also backs presence (TTL-keyed per node, self-healing) and
-  rate-limit counters.
+  rate-limit counters. It runs with `maxmemory-policy noeviction`: a full Redis refuses the
+  write and the outbox keeps the event, where a policy that evicts could drop a stream of
+  unhandled events or a session revocation without an error anywhere
+  ([RUNBOOK, *Redis memory*](./RUNBOOK.md#redis-memory)).
 - **PostgreSQL + sqlx.** Every query is a `sqlx::query!` macro checked against the schema
   at compile time (the committed `.sqlx/` cache makes that work without a database, which
   is how the image builds); fully parameterized, soft deletes, partial indexes, and for
