@@ -316,7 +316,7 @@ pub(crate) async fn link_or_create(
 
     // An existing link wins: the provider's subject is stable even when somebody
     // changes their email there.
-    if let Some(user_id) = find_linked_user(state, &identity.subject).await? {
+    if let Some(user_id) = repo.find_id_by_sso_subject(&identity.subject).await? {
         let user = repo
             .find_by_id(user_id)
             .await?
@@ -343,28 +343,13 @@ pub(crate) async fn link_or_create(
         repo.activate_sso(user.id).await?;
     }
 
-    sqlx::query!(
-        r"
-        INSERT INTO oauth_accounts (user_id, provider, provider_id, email)
-        VALUES ($1, 'oidc', $2, $3)
-        ON CONFLICT (provider, provider_id) DO UPDATE SET email = EXCLUDED.email
-        ",
-        user.id,
-        &identity.subject,
-        &identity.email
-    )
-    .execute(&state.pool)
-    .await?;
+    repo.link_sso(user.id, &identity.subject, &identity.email)
+        .await?;
 
     // A shadow password on every SSO account is a second way in that nobody is
     // watching. The break-glass local admin is the deliberate exception.
     if !user.is_instance_admin && user.password_hash.is_some() {
-        sqlx::query!(
-            "UPDATE users SET password_hash = NULL, updated_at = NOW() WHERE id = $1",
-            user.id
-        )
-        .execute(&state.pool)
-        .await?;
+        repo.clear_password(user.id).await?;
     }
 
     audit::record(
@@ -386,13 +371,4 @@ fn refuse_suspended(user: &crate::auth::models::User) -> AppResult<()> {
         return Err(AppError::Unauthorized("This account is suspended".into()));
     }
     Ok(())
-}
-
-async fn find_linked_user(state: &AppState, subject: &str) -> AppResult<Option<uuid::Uuid>> {
-    Ok(sqlx::query_scalar!(
-        "SELECT user_id FROM oauth_accounts WHERE provider = 'oidc' AND provider_id = $1",
-        subject
-    )
-    .fetch_optional(&state.pool)
-    .await?)
 }

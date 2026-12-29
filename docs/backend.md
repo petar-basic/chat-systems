@@ -79,7 +79,7 @@ files added only where warranted:
 
 Rules that keep it from rotting: routes never write SQL, a feature never reaches into
 another feature's repo, and `AppState` (`state.rs`) is the single composition root wired
-in `main.rs`.
+in `main.rs`. CI checks the first of these with `.github/scripts/check-route-sql.sh`.
 
 ### Cross-cutting concerns
 

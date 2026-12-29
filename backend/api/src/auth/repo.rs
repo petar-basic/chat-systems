@@ -2,7 +2,9 @@ use chrono::{DateTime, Utc};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use super::models::{RegistrationInvite, UpdateProfileRequest, User, UserStatus};
+use super::models::{
+    AdminUser, InstanceRole, RegistrationInvite, UpdateProfileRequest, User, UserStatus,
+};
 
 #[derive(Clone)]
 pub struct UserRepo {
@@ -96,6 +98,29 @@ impl UserRepo {
         Ok(())
     }
 
+    pub async fn suspend(&self, id: Uuid) -> sqlx::Result<()> {
+        sqlx::query!(
+            "UPDATE users SET status = 'suspended', updated_at = NOW() WHERE id = $1",
+            id
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    pub async fn set_instance_role(&self, id: Uuid, role: InstanceRole) -> sqlx::Result<bool> {
+        let updated = sqlx::query!(
+            "UPDATE users SET is_instance_admin = $1, workspace_creator = $2, updated_at = NOW()
+          WHERE id = $3 AND NOT is_bot",
+            role == InstanceRole::Admin,
+            role == InstanceRole::WorkspaceCreator,
+            id
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(updated.rows_affected() > 0)
+    }
+
     pub async fn create_sso_user(&self, email: &str) -> sqlx::Result<User> {
         sqlx::query_as!(
             User,
@@ -160,6 +185,55 @@ impl UserRepo {
         sqlx::query_scalar!(r#"SELECT COUNT(*) AS "count!" FROM users WHERE NOT is_bot"#)
             .fetch_one(&self.pool)
             .await
+    }
+
+    pub async fn list_for_instance(&self, limit: i64, offset: i64) -> sqlx::Result<Vec<AdminUser>> {
+        let rows = sqlx::query!(
+            r#"SELECT id, email, display_name, status::text AS "status!",
+                  is_instance_admin AS "is_instance_admin!",
+                  workspace_creator AS "workspace_creator!", created_at
+             FROM users WHERE NOT is_bot ORDER BY created_at DESC LIMIT $1 OFFSET $2"#,
+            limit,
+            offset
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|row| AdminUser {
+                id: row.id,
+                email: row.email,
+                display_name: row.display_name,
+                status: row.status,
+                instance_role: InstanceRole::of(row.is_instance_admin, row.workspace_creator),
+                created_at: row.created_at,
+            })
+            .collect())
+    }
+
+    pub async fn link_sso(&self, id: Uuid, subject: &str, email: &str) -> sqlx::Result<()> {
+        sqlx::query!(
+            r"
+        INSERT INTO oauth_accounts (user_id, provider, provider_id, email)
+        VALUES ($1, 'oidc', $2, $3)
+        ON CONFLICT (provider, provider_id) DO UPDATE SET email = EXCLUDED.email
+        ",
+            id,
+            subject,
+            email
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    pub async fn find_id_by_sso_subject(&self, subject: &str) -> sqlx::Result<Option<Uuid>> {
+        sqlx::query_scalar!(
+            "SELECT user_id FROM oauth_accounts WHERE provider = 'oidc' AND provider_id = $1",
+            subject
+        )
+        .fetch_optional(&self.pool)
+        .await
     }
 
     pub async fn unlink_sso(&self, id: Uuid) -> sqlx::Result<()> {
@@ -264,6 +338,16 @@ impl UserRepo {
             "UPDATE users SET password_hash = $2, updated_at = NOW() WHERE id = $1",
             id,
             password_hash
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    pub async fn clear_password(&self, id: Uuid) -> sqlx::Result<()> {
+        sqlx::query!(
+            "UPDATE users SET password_hash = NULL, updated_at = NOW() WHERE id = $1",
+            id
         )
         .execute(&self.pool)
         .await?;

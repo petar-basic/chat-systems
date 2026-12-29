@@ -73,6 +73,16 @@ pub struct UserPublic {
     pub created_at: DateTime<Utc>,
 }
 
+#[derive(Debug, Serialize, ToSchema)]
+pub struct AdminUser {
+    pub id: Uuid,
+    pub email: String,
+    pub display_name: Option<String>,
+    pub status: String,
+    pub instance_role: InstanceRole,
+    pub created_at: DateTime<Utc>,
+}
+
 impl From<User> for UserPublic {
     fn from(u: User) -> Self {
         let instance_role = u.instance_role();

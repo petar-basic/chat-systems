@@ -658,6 +658,12 @@ impl WorkspaceRepo {
         Ok(())
     }
 
+    pub async fn count(&self) -> sqlx::Result<i64> {
+        sqlx::query_scalar!(r#"SELECT COUNT(*) AS "count!" FROM workspaces"#)
+            .fetch_one(&self.pool)
+            .await
+    }
+
     pub async fn list_for_instance(
         &self,
         limit: i64,

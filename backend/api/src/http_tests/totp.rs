@@ -363,6 +363,10 @@ async fn the_admin_requirement_leaves_members_free_to_turn_the_factor_off(pool: 
         totp_status["required"], false,
         "the requirement is for admins: {totp_status:?}"
     );
+    assert_eq!(
+        totp_status["recovery_codes_remaining"],
+        totp::RECOVERY_CODE_COUNT
+    );
 
     let (status, body) = send(
         &app,
