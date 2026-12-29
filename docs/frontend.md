@@ -1198,7 +1198,8 @@ commands, scheduling, polls, server drafts or pinning, and says the thread is th
 they are in the huddle. While the panel is closed the button counts unread replies from the
 thread's cached `ThreadState` (`useKnownThreadState`, which never fetches, since fetching it marks
 the thread read). `HuddleSystemMessage` takes the message itself: once `metadata.ended_at` is set
-it says how long the huddle lasted and who was in it, and it links the replies like any message.
+it says how long the huddle lasted and who was in it, or *Nobody joined* when
+`metadata.participant_ids` is an empty list, and it links the replies like any message.
 
 The media of a huddle goes through LiveKit. `SfuTransport` (`features/huddle/lib`) joins the
 huddle's room with a token from `POST /huddles/{id}/sfu-token`, through the ICE servers from
@@ -1211,6 +1212,8 @@ camera and screen share state, raised hands, reactions and drawing go over the g
 ring or pressed *Join*:
 
 1. `GET /ice-servers`, then the microphone. A failure of either leaves the huddle with a toast.
+   Nobody has heard of the person yet, so there is no `huddle.leave` to send: see *A huddle the
+   person started and could not get into* below.
 2. Send `huddle.join`, then the person's own mute, camera, screen share and hand, off included,
    so nobody keeps what another window of theirs last said. Someone who joins later is sent
    only what is on.
@@ -1223,6 +1226,18 @@ ring or pressed *Join*:
 `huddle.join` goes before LiveKit on purpose: a huddle ends when its last member leaves, so a
 person who cannot reach LiveKit sends `huddle.leave` on the way out and does not leave an empty
 huddle open.
+
+**A huddle the person started and could not get into.** The three places that start a huddle
+(`HuddleBar`, `HuddleStartButton` and the profile card) set `ActiveHuddle.startedHere`; answering
+a ring or pressing *Join* does not. When such a huddle is left before `huddle.join` went out,
+because the ICE servers or the microphone failed, or the person pressed *Leave* while the
+browser was still asking for the microphone, the controller calls
+`POST /workspaces/{ws}/huddles/{id}/cancel`, which ends the huddle if nobody is in it, so the
+other person's ring stops and the channel's banner goes at once. It does not cancel a huddle
+that `huddle.ended` already closed, one somebody else started, or one it got into: there
+`huddle.leave` does the same. A cancel that fails is logged and nothing is shown, and a tab
+that is closed sends none; the worker ends a huddle nobody joined two minutes after it was
+started.
 
 A token that is refused or a LiveKit that cannot be reached takes the person out with a toast,
 and so does `huddle.full`, which names the limit; a connection still opening is closed when it
@@ -1247,7 +1262,12 @@ stays up through the reconnect.
 and sends no `huddle.leave`. The gateway sends it in answer to a `huddle.join` for a huddle
 that is over, which is what a person gets who comes back after everybody, themselves
 included, was taken out. `huddle.ended` for a huddle that is ringing removes its ring
-(`IncomingCallRing`), so a call the caller gave up on stops ringing.
+(`IncomingCallRing`), so a call the caller gave up on stops ringing. `huddle.ended` is sent live
+and is not replayed, so a client that was offline for it would ring for good: a ring also takes
+itself down after `RING_GIVES_UP_AFTER_MS`, one minute, which is also how old a ring may be
+before the worker drops it instead of announcing it (`RING_MAX_AGE`). That neither declines nor
+ends the huddle: a channel's huddle can still be joined from its banner, and a DM's cannot,
+as after *Decline*.
 
 A locked phone keeps the huddle. In the Android app `useHuddleInBackground` (in
 `HuddleController`) starts the app's `huddle` plugin while the microphone is open: a foreground
