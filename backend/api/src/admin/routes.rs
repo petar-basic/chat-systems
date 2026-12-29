@@ -12,7 +12,7 @@ use shared_common::errors::{AppError, AppResult};
 
 use super::settings_repo::SettingsChange;
 use crate::audit::{self, AuditAction, AuditEntry, ClientIp};
-use crate::auth::models::InstanceRole;
+use crate::auth::models::{AdminUser, InstanceRole};
 use crate::dto::{DataList, StatusResponse};
 use crate::middleware::{admin_middleware, AuthUser};
 use crate::net::AcceptLanguage;
@@ -191,39 +191,12 @@ async fn instance_settings(state: &AppState) -> AppResult<InstanceSettings> {
 
 #[utoipa::path(get, path = "/admin/stats", tag = "admin", responses((status = 200, body = InstanceStats)))]
 async fn stats(State(state): State<Arc<AppState>>) -> AppResult<Json<InstanceStats>> {
-    let user_count =
-        sqlx::query_scalar!(r#"SELECT COUNT(*) AS "count!" FROM users WHERE NOT is_bot"#)
-            .fetch_one(&state.pool)
-            .await?;
-
-    let workspace_count = sqlx::query_scalar!(r#"SELECT COUNT(*) AS "count!" FROM workspaces"#)
-        .fetch_one(&state.pool)
-        .await?;
-
-    let message_count = sqlx::query_scalar!(r#"SELECT COUNT(*) AS "count!" FROM messages"#)
-        .fetch_one(&state.pool)
-        .await?;
-
-    let file_count = sqlx::query_scalar!(r#"SELECT COUNT(*) AS "count!" FROM files"#)
-        .fetch_one(&state.pool)
-        .await?;
-
     Ok(Json(InstanceStats {
-        users: user_count,
-        workspaces: workspace_count,
-        messages: message_count,
-        files: file_count,
+        users: state.auth_service.repo().count().await?,
+        workspaces: state.workspace_service.repo.count().await?,
+        messages: state.message_repo.count().await?,
+        files: state.file_repo.count().await?,
     }))
-}
-
-#[derive(Debug, Serialize, ToSchema)]
-pub struct AdminUser {
-    pub id: Uuid,
-    pub email: String,
-    pub display_name: Option<String>,
-    pub status: String,
-    pub instance_role: InstanceRole,
-    pub created_at: chrono::DateTime<chrono::Utc>,
 }
 
 #[utoipa::path(get, path = "/admin/users", tag = "admin", params(PageQuery), responses((status = 200, body = DataList<AdminUser>)))]
@@ -231,26 +204,11 @@ async fn list_users(
     State(state): State<Arc<AppState>>,
     Query(params): Query<PageQuery>,
 ) -> AppResult<Json<DataList<AdminUser>>> {
-    let users = sqlx::query!(
-        r#"SELECT id, email, display_name, status::text AS "status!",
-                  is_instance_admin AS "is_instance_admin!",
-                  workspace_creator AS "workspace_creator!", created_at
-             FROM users WHERE NOT is_bot ORDER BY created_at DESC LIMIT $1 OFFSET $2"#,
-        params.limit(),
-        params.offset()
-    )
-    .fetch_all(&state.pool)
-    .await?
-    .into_iter()
-    .map(|row| AdminUser {
-        id: row.id,
-        email: row.email,
-        display_name: row.display_name,
-        status: row.status,
-        instance_role: InstanceRole::of(row.is_instance_admin, row.workspace_creator),
-        created_at: row.created_at,
-    })
-    .collect::<Vec<_>>();
+    let users = state
+        .auth_service
+        .repo()
+        .list_for_instance(params.limit(), params.offset())
+        .await?;
 
     Ok(Json(users.into()))
 }
@@ -273,12 +231,7 @@ async fn suspend_user(
     ip: ClientIp,
     Path(user_id): Path<Uuid>,
 ) -> AppResult<Json<StatusResponse>> {
-    sqlx::query!(
-        "UPDATE users SET status = 'suspended', updated_at = NOW() WHERE id = $1",
-        user_id
-    )
-    .execute(&state.pool)
-    .await?;
+    state.auth_service.repo().suspend(user_id).await?;
 
     crate::sessions::revoke(
         &state,
@@ -342,16 +295,12 @@ async fn update_instance_role(
     Path(user_id): Path<Uuid>,
     Json(body): Json<UpdateInstanceRoleRequest>,
 ) -> AppResult<Json<InstanceRoleResponse>> {
-    let updated = sqlx::query!(
-        "UPDATE users SET is_instance_admin = $1, workspace_creator = $2, updated_at = NOW()
-          WHERE id = $3 AND NOT is_bot",
-        body.role == InstanceRole::Admin,
-        body.role == InstanceRole::WorkspaceCreator,
-        user_id
-    )
-    .execute(&state.pool)
-    .await?;
-    if updated.rows_affected() == 0 {
+    let updated = state
+        .auth_service
+        .repo()
+        .set_instance_role(user_id, body.role)
+        .await?;
+    if !updated {
         return Err(AppError::NotFound("User not found".into()));
     }
     audit::record(

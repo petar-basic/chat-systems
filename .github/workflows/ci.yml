@@ -34,6 +34,7 @@ jobs:
               - 'docker/postgres/**'
               - 'frontend/src/locales/en/notifications.json'
               - '.github/workflows/ci.yml'
+              - '.github/scripts/check-route-sql.sh'
             frontend:
               - 'frontend/**'
               - '.github/workflows/ci.yml'
@@ -76,6 +77,10 @@ jobs:
           --health-retries 5
     steps:
       - uses: actions/checkout@v7
+
+      - name: No SQL in route files
+        working-directory: .
+        run: .github/scripts/check-route-sql.sh
 
       - name: Start Postgres with pg_bigm
         working-directory: .

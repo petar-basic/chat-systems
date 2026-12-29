@@ -478,6 +478,12 @@ impl FileRepo {
             .await
     }
 
+    pub async fn count(&self) -> sqlx::Result<i64> {
+        sqlx::query_scalar!(r#"SELECT COUNT(*) AS "count!" FROM files"#)
+            .fetch_one(&self.pool)
+            .await
+    }
+
     pub async fn delete_many(&self, ids: &[Uuid]) -> sqlx::Result<u64> {
         Ok(sqlx::query!("DELETE FROM files WHERE id = ANY($1)", ids)
             .execute(&self.pool)
