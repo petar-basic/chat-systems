@@ -2004,3 +2004,231 @@ async fn a_replaced_socket_closing_takes_out_a_person_nothing_else_will(pool: Pg
     empty(&slow, huddle).await;
     forget_log(&slow, ws).await;
 }
+
+fn leave_replacing(huddle: Uuid, replaced: Uuid) -> Value {
+    json!({ "type": "huddle.leave", "huddle_id": huddle, "replaces_connection_id": replaced })
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn leaving_on_a_socket_that_never_joined_takes_out_a_person_held_by_the_dead_socket_it_names(
+    pool: PgPool,
+) {
+    let cm = node(pool, GRACE, &held_leaves_key()).await;
+    let (user, ws, ch) = seed_member_in_channel(cm.db()).await;
+    let huddle = seed_huddle(cm.db(), ws, Some(ch), user, None).await;
+    forget_log(&cm, ws).await;
+    let (dead, _still_open_on_the_node) = fake_conn(&cm, user);
+    send(&cm, &dead, user, join(huddle)).await;
+    let (alive, _alive_rx) = fake_conn(&cm, user);
+
+    let at_once = tokio::spawn(collect_on("events:huddle", huddle, GRACE / 2));
+    let whole = tokio::spawn(collect_on("events:huddle", huddle, GRACE * 3));
+    settle().await;
+    send(&cm, &alive, user, leave_replacing(huddle, dead)).await;
+
+    let at_once = at_once.await.expect("lifecycle task");
+    assert_eq!(
+        events_of(&at_once, "huddle.member_left", user).len(),
+        1,
+        "the socket the node has not closed yet does not keep the person in, got: {at_once:?}"
+    );
+    assert!(cm.huddle_redis_members(huddle).await.is_empty());
+
+    close_socket(&cm, &dead, user).await;
+    let whole = whole.await.expect("lifecycle task");
+    assert_eq!(
+        events_of(&whole, "huddle.member_left", user).len(),
+        1,
+        "the node closing the dead socket later is not a second leave, got: {whole:?}"
+    );
+    assert_eq!(
+        staged_types(&staged(cm.db(), huddle).await),
+        ["huddle.member_joined", "huddle.member_left"]
+    );
+
+    empty(&cm, huddle).await;
+    forget_log(&cm, ws).await;
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_dead_socket_a_leave_named_is_not_renewed_by_the_node_that_still_has_it(pool: PgPool) {
+    let held = held_leaves_key();
+    let slow = manager_holding_leaves(pool.clone(), GRACE, &held).await;
+    let taking = manager_holding_leaves(pool.clone(), GRACE, &held).await;
+    let _finishing = node(pool, GRACE, &held).await;
+    let (user, ws, ch) = seed_member_in_channel(slow.db()).await;
+    let huddle = seed_huddle(slow.db(), ws, Some(ch), user, None).await;
+    forget_log(&slow, ws).await;
+    let (dead, _still_open_on_the_node) = fake_conn(&slow, user);
+    send(&slow, &dead, user, join(huddle)).await;
+    let (alive, _alive_rx) = fake_conn(&taking, user);
+
+    let at_once = tokio::spawn(collect_on("events:huddle", huddle, GRACE / 2));
+    let whole = tokio::spawn(collect_on("events:huddle", huddle, GRACE * 3));
+    settle().await;
+    send(&taking, &alive, user, leave_replacing(huddle, dead)).await;
+
+    let at_once = at_once.await.expect("lifecycle task");
+    assert_eq!(
+        events_of(&at_once, "huddle.member_left", user).len(),
+        1,
+        "leaving through another node than the dead socket's is told at once, got: {at_once:?}"
+    );
+
+    slow.huddle_redis_refresh_conn(&dead, user).await;
+    assert!(
+        taking.huddle_redis_members(huddle).await.is_empty(),
+        "no heartbeat of the dead socket puts the person back"
+    );
+    close_socket(&slow, &dead, user).await;
+    let whole = whole.await.expect("lifecycle task");
+    assert_eq!(
+        events_of(&whole, "huddle.member_left", user).len(),
+        1,
+        "got: {whole:?}"
+    );
+
+    empty(&slow, huddle).await;
+    forget_log(&slow, ws).await;
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_person_who_joins_again_after_leaving_past_a_dead_socket_stays_when_that_socket_closes(
+    pool: PgPool,
+) {
+    let cm = node(pool, GRACE, &held_leaves_key()).await;
+    let (user, ws, ch) = seed_member_in_channel(cm.db()).await;
+    let huddle = seed_huddle(cm.db(), ws, Some(ch), user, None).await;
+    forget_log(&cm, ws).await;
+    let (dead, _still_open_on_the_node) = fake_conn(&cm, user);
+    send(&cm, &dead, user, join(huddle)).await;
+    let (alive, _alive_rx) = fake_conn(&cm, user);
+
+    let lifecycle = tokio::spawn(collect_on("events:huddle", huddle, GRACE * 3));
+    settle().await;
+    send(&cm, &alive, user, leave_replacing(huddle, dead)).await;
+    send(&cm, &alive, user, join_replacing(huddle, dead)).await;
+    close_socket(&cm, &dead, user).await;
+
+    let events = lifecycle.await.expect("lifecycle task");
+    assert_eq!(
+        events_of(&events, "huddle.member_left", user).len(),
+        1,
+        "the leave is told, and the dead socket closing after the join is not another, got: {events:?}"
+    );
+    assert_eq!(
+        staged_types(&staged(cm.db(), huddle).await),
+        [
+            "huddle.member_joined",
+            "huddle.member_left",
+            "huddle.member_joined"
+        ]
+    );
+    assert_eq!(cm.huddle_redis_members(huddle).await, vec![user]);
+
+    empty(&cm, huddle).await;
+    forget_log(&cm, ws).await;
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_leave_that_names_a_dead_socket_keeps_a_person_who_is_in_the_huddle_through_another_socket(
+    pool: PgPool,
+) {
+    let held = held_leaves_key();
+    let slow = node(pool.clone(), GRACE, &held).await;
+    let taking = manager_holding_leaves(pool, GRACE, &held).await;
+    let (user, ws, ch) = seed_member_in_channel(slow.db()).await;
+    let huddle = seed_huddle(slow.db(), ws, Some(ch), user, None).await;
+    forget_log(&slow, ws).await;
+    let (dead, _still_open_on_the_node) = fake_conn(&slow, user);
+    send(&slow, &dead, user, join(huddle)).await;
+    let (in_the_call, _in_the_call_rx) = fake_conn(&taking, user);
+    send(&taking, &in_the_call, user, join(huddle)).await;
+    let (alive, _alive_rx) = fake_conn(&taking, user);
+
+    let lifecycle = tokio::spawn(collect_on("events:huddle", huddle, GRACE * 3));
+    settle().await;
+    send(&taking, &alive, user, leave_replacing(huddle, dead)).await;
+    close_socket(&slow, &dead, user).await;
+
+    let events = lifecycle.await.expect("lifecycle task");
+    assert!(
+        events_of(&events, "huddle.member_left", user).is_empty(),
+        "the person is in the call on another device, got: {events:?}"
+    );
+    assert_eq!(taking.huddle_redis_members(huddle).await, vec![user]);
+
+    empty(&slow, huddle).await;
+    forget_log(&slow, ws).await;
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_leave_that_names_another_persons_connection_takes_nothing_from_them(pool: PgPool) {
+    let one = manager(pool.clone()).await;
+    let other = manager(pool).await;
+    let (person, ws, ch) = seed_member_in_channel(one.db()).await;
+    let somebody_else = channel_member(one.db(), ws, ch).await;
+    let huddle = seed_huddle(one.db(), ws, Some(ch), person, None).await;
+    forget_log(&one, ws).await;
+    let (named, _named_rx) = fake_conn(&one, person);
+    send(&one, &named, person, join(huddle)).await;
+    let (second, _second_rx) = fake_conn(&other, person);
+    send(&other, &second, person, join(huddle)).await;
+
+    let (theirs, _their_rx) = fake_conn(&other, somebody_else);
+    send(
+        &other,
+        &theirs,
+        somebody_else,
+        leave_replacing(huddle, named),
+    )
+    .await;
+    one.huddle_redis_refresh_conn(&named, person).await;
+
+    let lifecycle = tokio::spawn(collect_on(
+        "events:huddle",
+        huddle,
+        Duration::from_millis(400),
+    ));
+    settle().await;
+    send(&other, &second, person, leave(huddle)).await;
+    let events = lifecycle.await.expect("lifecycle task");
+    assert!(
+        events_of(&events, "huddle.member_left", person).is_empty(),
+        "the person is still in through the socket somebody else named, got: {events:?}"
+    );
+    assert!(other.huddle_redis_members(huddle).await.contains(&person));
+
+    empty(&one, huddle).await;
+    forget_log(&one, ws).await;
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_leave_sent_again_on_the_next_socket_is_told_only_once(pool: PgPool) {
+    let cm = node(pool, GRACE, &held_leaves_key()).await;
+    let (user, ws, ch) = seed_member_in_channel(cm.db()).await;
+    let huddle = seed_huddle(cm.db(), ws, Some(ch), user, None).await;
+    forget_log(&cm, ws).await;
+    let (first, _still_open_on_the_node) = fake_conn(&cm, user);
+    send(&cm, &first, user, join(huddle)).await;
+
+    let lifecycle = tokio::spawn(collect_on("events:huddle", huddle, GRACE * 3));
+    settle().await;
+    send(&cm, &first, user, leave(huddle)).await;
+    let (next, _next_rx) = fake_conn(&cm, user);
+    send(&cm, &next, user, leave_replacing(huddle, first)).await;
+    close_socket(&cm, &first, user).await;
+
+    let events = lifecycle.await.expect("lifecycle task");
+    assert_eq!(
+        events_of(&events, "huddle.member_left", user).len(),
+        1,
+        "the leave that had arrived is not told again, got: {events:?}"
+    );
+    assert_eq!(
+        staged_types(&staged(cm.db(), huddle).await),
+        ["huddle.member_joined", "huddle.member_left"]
+    );
+
+    forget_log(&cm, ws).await;
+}
