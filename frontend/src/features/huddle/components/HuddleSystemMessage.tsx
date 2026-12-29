@@ -81,9 +81,15 @@ export function HuddleSystemMessage({ message, onThreadOpen }: Props) {
       </div>
       {endedAt && (
         <p data-qa="huddle-summary" className="ml-5.5 mt-0.5 text-xs">
-          {t('system.lasted', { duration: lasted() })}
-          {(message.metadata?.participant_ids?.length ?? 0) > 0 &&
-            ` · ${t('system.with', { names: people() })}`}
+          {message.metadata?.participant_ids?.length === 0 ? (
+            t('system.nobodyJoined')
+          ) : (
+            <>
+              {t('system.lasted', { duration: lasted() })}
+              {(message.metadata?.participant_ids?.length ?? 0) > 0 &&
+                ` · ${t('system.with', { names: people() })}`}
+            </>
+          )}
         </p>
       )}
       {message.reply_count > 0 && onThreadOpen && (

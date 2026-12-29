@@ -40,6 +40,7 @@ export interface ActiveHuddle {
   instanceUrl: string;
   selfUserId: string;
   scope: HuddleScope;
+  startedHere?: boolean;
 }
 
 export interface SelectedDevices {

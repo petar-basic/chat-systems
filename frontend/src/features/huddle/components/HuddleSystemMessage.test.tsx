@@ -128,6 +128,19 @@ describe('HuddleSystemMessage once the huddle ended', () => {
     expect(screen.getByText('Lasted 1 h 5 min · with Ana, Bo, Cy, and 2 others')).toBeInTheDocument();
   });
 
+  it('says nobody joined a huddle that ended with nobody in it, and not how long it lasted', () => {
+    render(
+      <HuddleSystemMessage
+        message={started(
+          { user_id: 'u-0' },
+          { initiator_id: 'u-0', ended_at: '2026-11-16T10:02:10Z', participant_ids: [] },
+        )}
+      />,
+    );
+    expect(screen.getByTestId('huddle-summary')).toHaveTextContent(/^Nobody joined$/);
+    expect(screen.queryByRole('button', { name: 'Join' })).toBeNull();
+  });
+
   it('calls a short huddle less than a minute', () => {
     render(
       <HuddleSystemMessage
@@ -179,7 +192,12 @@ describe('HuddleSystemMessage once the huddle ended, in Japanese', () => {
     expect(screen.getByTestId('huddle-summary').textContent).toBe('通話時間: 12 分 · 参加者: Bo');
     unmount();
 
-    render(<HuddleSystemMessage message={ended('2026-11-16T10:00:20Z')} />);
-    expect(screen.getByTestId('huddle-summary').textContent).toBe('通話時間: 1 分未満');
+    render(<HuddleSystemMessage message={ended('2026-11-16T10:00:20Z', ['u-1'])} />);
+    expect(screen.getByTestId('huddle-summary').textContent).toBe('通話時間: 1 分未満 · 参加者: Bo');
+  });
+
+  it('says nobody joined a huddle that ended with nobody in it', () => {
+    render(<HuddleSystemMessage message={ended('2026-11-16T10:02:10Z')} />);
+    expect(screen.getByTestId('huddle-summary').textContent).toBe('誰も参加しませんでした');
   });
 });
