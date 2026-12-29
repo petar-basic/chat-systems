@@ -5,7 +5,7 @@ use axum::extract::ws::{CloseFrame, Message};
 use dashmap::DashMap;
 use redis::AsyncCommands;
 use sqlx::PgPool;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 use tracing::warn;
 use uuid::Uuid;
 
@@ -175,10 +175,17 @@ pub struct Connection {
     pub user_id: Uuid,
     pub token_jti: Option<Uuid>,
     pub sender: WsSender,
+    drop_signal: Option<oneshot::Sender<()>>,
     pub subscribed_workspaces: HashSet<Uuid>,
     pub subscribed_channels: HashSet<Uuid>,
     pub subscribed_huddles: HashSet<Uuid>,
     pub huddle_threads: HashMap<Uuid, HuddleThread>,
+}
+
+impl Connection {
+    fn is_dropped(&self) -> bool {
+        self.drop_signal.is_none()
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -345,23 +352,26 @@ impl ConnectionManager {
         user_id: Uuid,
         token_jti: Option<Uuid>,
         sender: WsSender,
-    ) -> bool {
+    ) -> oneshot::Receiver<()> {
+        let (drop_signal, dropped) = oneshot::channel();
         self.connections.insert(
             conn_id,
             Connection {
                 user_id,
                 token_jti,
                 sender,
+                drop_signal: Some(drop_signal),
                 subscribed_workspaces: HashSet::new(),
                 subscribed_channels: HashSet::new(),
                 subscribed_huddles: HashSet::new(),
                 huddle_threads: HashMap::new(),
             },
         );
-        let mut entry = self.user_connections.entry(user_id).or_default();
-        let was_empty = entry.is_empty();
-        entry.insert(conn_id);
-        was_empty
+        self.user_connections
+            .entry(user_id)
+            .or_default()
+            .insert(conn_id);
+        dropped
     }
 
     pub fn remove_connection(&self, conn_id: &Uuid) -> Option<(Uuid, bool)> {
@@ -526,6 +536,9 @@ impl ConnectionManager {
 
     fn enqueue(&self, conn_id: &Uuid, message: &str) -> Option<Uuid> {
         let conn = self.connections.get(conn_id)?;
+        if conn.is_dropped() {
+            return None;
+        }
         match conn
             .sender
             .try_send(Message::Text(message.to_string().into()))
@@ -580,7 +593,12 @@ impl ConnectionManager {
     }
 
     fn drop_dead_connection(&self, conn_id: &Uuid, _user_id: Uuid) {
-        self.remove_connection(conn_id);
+        let Some(mut conn) = self.connections.get_mut(conn_id) else {
+            return;
+        };
+        if let Some(signal) = conn.drop_signal.take() {
+            let _ = signal.send(());
+        }
     }
 
     pub async fn broadcast_to_channel(&self, audience: Audience, channel_id: Uuid, message: &str) {

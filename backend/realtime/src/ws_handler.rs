@@ -128,7 +128,7 @@ pub async fn handle_ws(socket: WebSocket, claims: crate::Claims, cm: Arc<Connect
     let (tx, rx) = mpsc::channel::<Message>(WRITER_CHANNEL_CAP);
     let writer = spawn_writer(sink, rx);
 
-    cm.add_connection(conn_id, user_id, claims.jti, tx.clone());
+    let mut dropped = cm.add_connection(conn_id, user_id, claims.jti, tx.clone());
 
     let mut guard = ConnGuard {
         conn_id,
@@ -217,6 +217,14 @@ pub async fn handle_ws(socket: WebSocket, claims: crate::Claims, cm: Arc<Connect
                 renew_activity(&cm, user_id, conn_id, &inbound, last_pong).await;
                 cm.presence_sync(user_id).await;
                 cm.huddle_redis_refresh_conn(&conn_id, user_id).await;
+            }
+
+            _ = &mut dropped => {
+                warn!(
+                    "WS dropped by the node, closing connection user={} conn={}",
+                    user_id, conn_id
+                );
+                break;
             }
         }
     }

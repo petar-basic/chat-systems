@@ -87,6 +87,67 @@ pub fn fake_conn(cm: &ConnectionManager, user_id: Uuid) -> (Uuid, mpsc::Receiver
     (conn_id, rx)
 }
 
+pub async fn fall_behind(cm: &ConnectionManager, user_id: Uuid) {
+    for _ in 0..=crate::connection_manager::WRITER_CHANNEL_CAP {
+        cm.send_to_user(crate::connection_manager::Audience::Everyone, user_id, "{}")
+            .await;
+    }
+}
+
+pub async fn serve(cm: Arc<ConnectionManager>) -> std::net::SocketAddr {
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind the gateway");
+    let address = listener.local_addr().expect("gateway address");
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app(cm)).await;
+    });
+    address
+}
+
+pub async fn open_socket(gateway: std::net::SocketAddr, user_id: Uuid) -> TcpStream {
+    let mut socket = TcpStream::connect(gateway)
+        .await
+        .expect("connect to the gateway");
+    let upgrade = format!(
+        "GET /ws/v1 HTTP/1.1\r\nHost: localhost\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\
+         Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\
+         Origin: http://localhost\r\nCookie: access_token={}\r\n\r\n",
+        mint_token(user_id, "access")
+    );
+    socket
+        .write_all(upgrade.as_bytes())
+        .await
+        .expect("ask for the upgrade");
+    let mut answer = Vec::new();
+    while !answer.ends_with(b"\r\n\r\n") {
+        answer.push(socket.read_u8().await.expect("read the upgrade answer"));
+    }
+    assert!(
+        answer.starts_with(b"HTTP/1.1 101"),
+        "the gateway takes the socket, got: {}",
+        String::from_utf8_lossy(&answer)
+    );
+    socket
+}
+
+pub async fn say(socket: &mut TcpStream, frame: &Value) {
+    let text = frame.to_string();
+    assert!(text.len() < 126, "one short frame, got: {text}");
+    let mut bytes = vec![0x81, 0x80 | text.len() as u8, 0, 0, 0, 0];
+    bytes.extend_from_slice(text.as_bytes());
+    socket.write_all(&bytes).await.expect("send a frame");
+}
+
+pub async fn closed_by_the_gateway(socket: &mut TcpStream, within: Duration) -> bool {
+    let mut unread = [0u8; 4096];
+    tokio::time::timeout(within, async {
+        while matches!(socket.read(&mut unread).await, Ok(read) if read > 0) {}
+    })
+    .await
+    .is_ok()
+}
+
 pub fn next_json(rx: &mut mpsc::Receiver<Message>) -> Option<Value> {
     match rx.try_recv() {
         Ok(Message::Text(t)) => serde_json::from_str(&t).ok(),
