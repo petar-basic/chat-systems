@@ -1,5 +1,6 @@
 import { Phone } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useCallsEnabled } from '@/features/huddle/hooks/useCallsEnabled';
 import { useStartHuddle } from '@/features/huddle/hooks/useHuddle';
 import { useHuddleStore } from '@/stores/huddle';
 
@@ -13,8 +14,11 @@ interface Props {
 export function HuddleStartButton({ workspaceId, instanceUrl, partnerId, currentUserId }: Props) {
   const { t } = useTranslation('huddle');
   const active = useHuddleStore((s) => s.active);
+  const callsEnabled = useCallsEnabled(instanceUrl);
   const start = useStartHuddle(workspaceId, instanceUrl);
   const inHuddle = !!active;
+
+  if (!callsEnabled) return null;
 
   const onClick = async () => {
     if (inHuddle || start.isPending) return;

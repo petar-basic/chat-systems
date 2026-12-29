@@ -1,6 +1,13 @@
-import { Room, RoomEvent, Track, type RemoteTrack, type RemoteTrackPublication } from 'livekit-client';
+import {
+  DisconnectReason,
+  Room,
+  RoomEvent,
+  Track,
+  type RemoteTrack,
+  type RemoteTrackPublication,
+} from 'livekit-client';
 import { logger } from '@/lib/logger';
-import type { HuddleTransport, TrackKind, TransportHandlers } from './HuddleTransport';
+import type { LocalMedia, MediaHandlers, TrackKind } from './huddleMedia';
 
 const SOURCE = {
   audio: Track.Source.Microphone,
@@ -22,10 +29,9 @@ export interface SfuRoom {
   token: string;
 }
 
-export class SfuTransport implements HuddleTransport {
-  readonly kind = 'sfu';
+export class SfuTransport {
   private readonly room = new Room({ adaptiveStream: false, dynacast: true });
-  private tracks: Record<TrackKind, MediaStreamTrack | null> = { audio: null, camera: null, screen: null };
+  private tracks: LocalMedia = { audio: null, camera: null, screen: null };
   private muted = false;
   private connected = false;
   private pending: Promise<void> = Promise.resolve();
@@ -33,7 +39,7 @@ export class SfuTransport implements HuddleTransport {
   constructor(
     private readonly target: SfuRoom,
     private readonly iceServers: RTCIceServer[],
-    private readonly handlers: TransportHandlers,
+    private readonly handlers: MediaHandlers,
   ) {
     this.room
       .on(RoomEvent.TrackSubscribed, (track, publication, participant) =>
@@ -44,7 +50,12 @@ export class SfuTransport implements HuddleTransport {
       )
       .on(RoomEvent.ActiveSpeakersChanged, (speakers) =>
         this.handlers.onSpeakers(speakers.map((p) => p.identity)),
-      );
+      )
+      .on(RoomEvent.Disconnected, (reason) => {
+        if (!this.connected) return;
+        this.connected = false;
+        this.handlers.onDisconnected(reason === DisconnectReason.DUPLICATE_IDENTITY ? 'elsewhere' : 'lost');
+      });
   }
 
   async join(): Promise<void> {
@@ -53,8 +64,6 @@ export class SfuTransport implements HuddleTransport {
       rtcConfig: { iceServers: this.iceServers },
     });
     this.connected = true;
-    for (const kind of Object.keys(SOURCE) as TrackKind[]) this.enqueue(() => this.publish(kind));
-    await this.pending;
   }
 
   setTrack(kind: TrackKind, track: MediaStreamTrack | null): void {
@@ -67,12 +76,9 @@ export class SfuTransport implements HuddleTransport {
     this.enqueue(() => this.applyMute());
   }
 
-  addPeer(): void {}
-
-  removePeer(): void {}
-
-  restart(): void {
+  announceTracks(identity?: string): void {
     for (const participant of this.room.remoteParticipants.values()) {
+      if (identity !== undefined && participant.identity !== identity) continue;
       for (const publication of participant.trackPublications.values()) {
         if (publication.track) this.announce(participant.identity, publication, publication.track);
       }

@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { TrackKind, TransportKind } from '@/features/huddle/lib/HuddleTransport';
+import type { TrackKind } from '@/features/huddle/lib/huddleMedia';
 
 const STREAM_FIELD = {
   audio: 'audioStream',
@@ -50,7 +50,7 @@ export interface SelectedDevices {
 
 interface HuddleState {
   active: ActiveHuddle | null;
-  transport: TransportKind;
+  connected: boolean;
   localStream: MediaStream | null;
   localVideoStream: MediaStream | null;
   localScreenStream: MediaStream | null;
@@ -69,7 +69,7 @@ interface HuddleState {
   incomingCalls: IncomingCall[];
 
   setActive: (active: ActiveHuddle | null) => void;
-  setTransport: (transport: TransportKind) => void;
+  setConnected: (connected: boolean) => void;
   setLocalStream: (stream: MediaStream | null) => void;
   setLocalVideoStream: (stream: MediaStream | null) => void;
   setLocalScreenStream: (stream: MediaStream | null) => void;
@@ -88,7 +88,6 @@ interface HuddleState {
   setParticipantDrawing: (userId: string, enabled: boolean) => void;
   setParticipantHand: (userId: string, raised: boolean) => void;
   removeParticipant: (userId: string) => void;
-  setSpeaking: (userId: string, speaking: boolean) => void;
   setSpeakers: (userIds: string[]) => void;
   setPinned: (userId: string | null) => void;
   setDevice: (kind: keyof SelectedDevices, id: string | null) => void;
@@ -113,7 +112,7 @@ const emptyParticipant = (userId: string): HuddleParticipant => ({
 
 export const useHuddleStore = create<HuddleState>((set) => ({
   active: null,
-  transport: 'mesh',
+  connected: false,
   localStream: null,
   localVideoStream: null,
   localScreenStream: null,
@@ -132,7 +131,7 @@ export const useHuddleStore = create<HuddleState>((set) => ({
   incomingCalls: [],
 
   setActive: (active) => set({ active }),
-  setTransport: (transport) => set({ transport }),
+  setConnected: (connected) => set({ connected }),
   setLocalStream: (localStream) => set({ localStream }),
   setLocalVideoStream: (localVideoStream) => set({ localVideoStream }),
   setLocalScreenStream: (localScreenStream) => set({ localScreenStream }),
@@ -229,15 +228,6 @@ export const useHuddleStore = create<HuddleState>((set) => ({
       };
     }),
 
-  setSpeaking: (userId, isSpeaking) =>
-    set((s) => {
-      if (s.speaking.has(userId) === isSpeaking) return s;
-      const speaking = new Set(s.speaking);
-      if (isSpeaking) speaking.add(userId);
-      else speaking.delete(userId);
-      return { speaking };
-    }),
-
   setSpeakers: (userIds) => set({ speaking: new Set(userIds) }),
 
   setPinned: (pinnedUserId) => set({ pinnedUserId }),
@@ -254,7 +244,6 @@ export const useHuddleStore = create<HuddleState>((set) => ({
       speaking: new Set<string>(),
       pinnedUserId: null,
       reactions: [],
-      localHandRaised: false,
       penOn: null,
     }),
 

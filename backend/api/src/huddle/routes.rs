@@ -66,6 +66,13 @@ async fn active_huddles(
     Ok(Json(DataList { data: active }))
 }
 
+fn require_calls(state: &AppState) -> AppResult<()> {
+    if !state.config.sfu_enabled() {
+        return Err(AppError::NotFound("Calls are off on this server".into()));
+    }
+    Ok(())
+}
+
 async fn ring(state: &AppState, ws_id: Uuid, huddle_id: Uuid, from: Uuid, to: Uuid) {
     let quiet = state
         .notification_repo
@@ -96,6 +103,7 @@ async fn invite_to_huddle(
     Json(req): Json<InviteRequest>,
 ) -> AppResult<Json<StatusResponse>> {
     let inviter = authz::require_workspace_member(&state, ws_id, auth.user_id).await?;
+    require_calls(&state)?;
     state
         .huddle_repo
         .find_open(ws_id, huddle_id)
@@ -140,6 +148,7 @@ async fn start_huddle(
     Json(req): Json<StartHuddleRequest>,
 ) -> AppResult<Json<HuddleStarted>> {
     let starter = authz::require_workspace_member(&state, ws_id, auth.user_id).await?;
+    require_calls(&state)?;
 
     let (posted_in, channel_id, dm_partner_id) = match (req.channel_id, req.dm_partner_id) {
         (Some(channel_id), None) => {
@@ -261,9 +270,7 @@ async fn sfu_token(
     auth: AuthUser,
     Path(huddle_id): Path<Uuid>,
 ) -> AppResult<Json<SfuToken>> {
-    if !state.config.sfu_enabled() {
-        return Err(AppError::NotFound("This instance has no SFU".into()));
-    }
+    require_calls(&state)?;
     if !shared_common::huddle_access::may_join_huddle(&state.pool, huddle_id, auth.user_id).await? {
         return Err(AppError::Forbidden("You can't join this huddle".into()));
     }

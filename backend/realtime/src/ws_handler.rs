@@ -8,7 +8,7 @@ use tokio::sync::mpsc;
 use tokio::time::interval;
 use tracing::{info, warn};
 
-use shared_events::frames::{HuddleTransport, Presence, PresenceEntry, ServerFrame};
+use shared_events::frames::{Presence, PresenceEntry, ServerFrame};
 
 use crate::connection_manager::{Audience, HuddleJoin};
 use uuid::Uuid;
@@ -486,21 +486,15 @@ async fn route_client_message(
                 );
                 return;
             }
-            let (transport, promoted) = match cm.huddle_redis_try_join(huddle_id, user_id).await {
-                HuddleJoin::Full { limit } => {
-                    let full = ServerFrame::HuddleFull { huddle_id, limit };
-                    cm.send_to_conn(*conn_id, &frame_text(&full));
-                    info!(
-                        "User {} turned away from full huddle {}",
-                        user_id, huddle_id
-                    );
-                    return;
-                }
-                HuddleJoin::Joined {
-                    transport,
-                    promoted,
-                } => (transport, promoted),
-            };
+            if let HuddleJoin::Full { limit } = cm.huddle_redis_try_join(huddle_id, user_id).await {
+                let full = ServerFrame::HuddleFull { huddle_id, limit };
+                cm.send_to_conn(*conn_id, &frame_text(&full));
+                info!(
+                    "User {} turned away from full huddle {}",
+                    user_id, huddle_id
+                );
+                return;
+            }
             cm.join_huddle(conn_id, huddle_id);
             if let Some(thread) = cm.huddle_thread(huddle_id).await {
                 cm.hear_huddle_thread(conn_id, huddle_id, thread);
@@ -510,19 +504,10 @@ async fn route_client_message(
                 serde_json::json!({ "huddle_id": huddle_id, "user_id": user_id }),
             )
             .await;
-            if promoted {
-                cm.publish_huddle(
-                    "huddle.transport",
-                    serde_json::json!({ "huddle_id": huddle_id, "transport": HuddleTransport::Sfu }),
-                )
-                .await;
-                info!("Huddle {} moved to the SFU", huddle_id);
-            }
             let members = cm.huddle_redis_members(huddle_id).await;
             let snapshot = ServerFrame::HuddleMembers {
                 huddle_id,
                 user_ids: members,
-                transport,
             };
             cm.send_to_user(Audience::Everyone, user_id, &frame_text(&snapshot))
                 .await;
@@ -544,34 +529,6 @@ async fn route_client_message(
                 }
             }
             info!("User {} left huddle {}", user_id, huddle_id);
-        }
-        "huddle.offer" | "huddle.answer" | "huddle.ice" => {
-            let (Some(huddle_id), Some(to_user_id)) =
-                (msg_uuid(msg, "huddle_id"), msg_uuid(msg, "to_user_id"))
-            else {
-                return;
-            };
-            if !cm.huddle_redis_is_member(huddle_id, user_id).await
-                || !cm.huddle_redis_is_member(huddle_id, to_user_id).await
-            {
-                warn!(
-                    "Denied huddle signaling: {} -> {} not both in huddle {}",
-                    user_id, to_user_id, huddle_id
-                );
-                return;
-            }
-            let mut payload = serde_json::json!({
-                "huddle_id": huddle_id,
-                "from_user_id": user_id,
-                "to_user_id": to_user_id,
-            });
-            if let Some(sdp) = msg.get("sdp") {
-                payload["sdp"] = sdp.clone();
-            }
-            if let Some(candidate) = msg.get("candidate") {
-                payload["candidate"] = candidate.clone();
-            }
-            cm.publish_huddle(msg_type, payload).await;
         }
         "huddle.mute" => {
             let Some(huddle_id) = msg_uuid(msg, "huddle_id") else {

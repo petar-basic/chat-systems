@@ -242,8 +242,8 @@ impl AppConfig {
         if config.sfu_enabled() {
             assert!(
                 !config.livekit_api_key.is_empty() && config.livekit_api_secret.len() >= 32,
-                "LIVEKIT_URL is set, so LIVEKIT_API_KEY and a LIVEKIT_API_SECRET of at least 32 \
-                 characters must be set too: LiveKit refuses a shorter secret."
+                "LIVEKIT_URL is set, so the API refuses to start until LIVEKIT_API_KEY is set and \
+                 LIVEKIT_API_SECRET has at least 32 characters."
             );
         }
 

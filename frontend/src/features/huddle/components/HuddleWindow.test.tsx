@@ -78,31 +78,33 @@ describe('HuddleWindow while nobody else is there', () => {
       },
       participants: { 'u-me': participant('u-me') },
       localStream: null,
+      connected: false,
     });
     useWorkspaceStore.setState({
       currentWorkspace: { id: 'ws-1', instanceUrl: 'http://localhost:3000' } as never,
     });
   });
   afterEach(async () => {
-    useHuddleStore.setState({ active: null, participants: {}, localStream: null });
+    useHuddleStore.setState({ active: null, participants: {}, localStream: null, connected: false });
     await i18n.changeLanguage('en');
   });
 
-  it('says it is connecting, then that it is waiting for others', () => {
-    const { rerender } = render(<HuddleWindow controls={controls} />);
+  it('says it is connecting until LiveKit answers, then that it is waiting for others', () => {
+    render(<HuddleWindow controls={controls} />);
     expect(screen.getByText('Connecting…')).toBeInTheDocument();
     act(() => useHuddleStore.setState({ localStream: {} as MediaStream }));
-    rerender(<HuddleWindow controls={controls} />);
+    expect(screen.getByText('Connecting…')).toBeInTheDocument();
+    expect(screen.queryByText('Waiting for others to join…')).toBeNull();
+    act(() => useHuddleStore.setState({ connected: true }));
     expect(screen.queryByText('Connecting…')).toBeNull();
     expect(screen.getByText('Waiting for others to join…')).toBeInTheDocument();
   });
 
   it('says both in Japanese', async () => {
     await i18n.changeLanguage('ja');
-    const { rerender } = render(<HuddleWindow controls={controls} />);
+    render(<HuddleWindow controls={controls} />);
     expect(screen.getByText('接続しています…')).toBeInTheDocument();
-    act(() => useHuddleStore.setState({ localStream: {} as MediaStream }));
-    rerender(<HuddleWindow controls={controls} />);
+    act(() => useHuddleStore.setState({ localStream: {} as MediaStream, connected: true }));
     expect(screen.getByText('ほかの参加者を待っています…')).toBeInTheDocument();
   });
 });

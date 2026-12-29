@@ -1,7 +1,11 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { getApiForInstance } from '@/shared/hooks/useCurrentApi';
 import { QUERY_KEYS } from '@/shared/constants';
+import { ApiError } from '@/lib/errors';
+import { instanceInfoQuery } from '@/lib/instanceInfo';
 import { logger } from '@/lib/logger';
+import i18n from '@/lib/i18n';
+import { toast } from '@/shared/components/Toast';
 
 export const useActiveHuddles = (workspaceId?: string | null, instanceUrl?: string) =>
   useQuery({
@@ -20,14 +24,28 @@ export const useActiveHuddles = (workspaceId?: string | null, instanceUrl?: stri
 
 type StartHuddleBody = { channel_id: string } | { dm_partner_id: string };
 
-export const useStartHuddle = (workspaceId: string, instanceUrl?: string) =>
-  useMutation({
+const callsAreOff = (queryClient: QueryClient, instanceUrl: string | undefined) =>
+  queryClient
+    .fetchQuery({ ...instanceInfoQuery(instanceUrl), staleTime: 0, retry: false })
+    .then((info) => !info.calls_enabled)
+    .catch(() => false);
+
+export const useStartHuddle = (workspaceId: string, instanceUrl?: string) => {
+  const queryClient = useQueryClient();
+
+  return useMutation({
     mutationFn: async (body: StartHuddleBody) =>
       getApiForInstance(instanceUrl).typed((c) =>
         c.POST('/workspaces/{ws_id}/huddles', { params: { path: { ws_id: workspaceId } }, body }),
       ),
-    onError: (err) => logger.error('useStartHuddle', 'mutationFn', err),
+    onError: async (err) => {
+      logger.error('useStartHuddle', 'mutationFn', err);
+      const notFound = err instanceof ApiError && err.status === 404;
+      const off = notFound && (await callsAreOff(queryClient, instanceUrl));
+      toast.error(i18n.t(off ? 'huddle:errors.callsOff' : 'huddle:errors.startFailed'));
+    },
   });
+};
 
 export const useInviteToHuddle = (workspaceId: string, huddleId: string, instanceUrl?: string) =>
   useMutation({

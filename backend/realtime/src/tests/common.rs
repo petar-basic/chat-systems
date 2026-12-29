@@ -42,19 +42,8 @@ pub async fn manager(pool: PgPool) -> Arc<ConnectionManager> {
     Arc::new(ConnectionManager::new(pool, redis_conn().await))
 }
 
-pub async fn manager_with_sfu(
-    pool: PgPool,
-    threshold: usize,
-    max_participants: usize,
-) -> Arc<ConnectionManager> {
-    Arc::new(
-        ConnectionManager::new(pool, redis_conn().await).with_sfu(Some(
-            crate::connection_manager::HuddleSfu {
-                threshold,
-                max_participants,
-            },
-        )),
-    )
+pub async fn manager_with_huddle_limit(pool: PgPool, limit: usize) -> Arc<ConnectionManager> {
+    Arc::new(ConnectionManager::new(pool, redis_conn().await).with_huddle_limit(limit))
 }
 
 pub fn app(cm: Arc<ConnectionManager>) -> Router {

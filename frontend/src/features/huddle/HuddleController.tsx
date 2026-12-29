@@ -1,14 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { globalEventBus } from '@/lib/globalEventBus';
 import { instanceManager } from '@/lib/instances';
 import { getApiForInstance } from '@/shared/hooks/useCurrentApi';
 import { useWorkspaceStore } from '@/stores/workspace';
 import { useHuddleStore, type ActiveHuddle } from '@/stores/huddle';
 import { logger } from '@/lib/logger';
-import type { HuddleTransport, TrackKind, TransportHandlers } from './lib/HuddleTransport';
-import { MeshManager } from './lib/MeshManager';
+import type { LocalMedia, MediaHandlers } from './lib/huddleMedia';
 import { openSfu } from './lib/openSfu';
-import { Promotion, type LocalMedia } from './lib/Promotion';
+import type { SfuTransport } from './lib/SfuTransport';
 import { acquireCamera, acquireLocalAudio, acquireScreen, micErrorLabel, stopStream } from '@/lib/media';
 import { toast } from '@/shared/components/Toast';
 import i18n from '@/lib/i18n';
@@ -35,13 +34,15 @@ export interface HuddleControls {
 
 const wsFor = (active: ActiveHuddle) => instanceManager.get(active.instanceUrl).ws;
 
+const isOver = (call: ActiveHuddle) => useHuddleStore.getState().active !== call;
+
 const joinMessage = (active: ActiveHuddle) => ({ type: 'huddle.join', huddle_id: active.huddleId });
 
 export function HuddleController() {
   const active = useHuddleStore((s) => s.active);
   const incomingCalls = useHuddleStore((s) => s.incomingCalls);
 
-  const transportRef = useRef<HuddleTransport | null>(null);
+  const transportRef = useRef<SfuTransport | null>(null);
   const micStreamRef = useRef<MediaStream | null>(null);
   const camTrackRef = useRef<MediaStreamTrack | null>(null);
   const screenTrackRef = useRef<MediaStreamTrack | null>(null);
@@ -53,15 +54,6 @@ export function HuddleController() {
   const rejoinRef = useRef<(() => void) | null>(null);
 
   useHuddleInBackground();
-
-  const handlers = useMemo<TransportHandlers>(
-    () => ({
-      onTrack: (peerId: string, remote: MediaStream | null, kind: TrackKind) =>
-        useHuddleStore.getState().setParticipantStream(peerId, kind, remote),
-      onSpeakers: (userIds: string[]) => useHuddleStore.getState().setSpeakers(userIds),
-    }),
-    [],
-  );
 
   const localMedia = useCallback((): LocalMedia => {
     const store = useHuddleStore.getState();
@@ -76,17 +68,22 @@ export function HuddleController() {
     };
   }, []);
 
-  const announceLocalState = useCallback(() => {
+  const announceLocalState = useCallback((to: 'everyone' | 'newcomer') => {
     const a = useHuddleStore.getState().active;
     if (!a) return;
     const ws = wsFor(a);
     const st = useHuddleStore.getState();
-    if (st.localMuted) ws.send({ type: 'huddle.mute', huddle_id: a.huddleId, audio_muted: true });
-    if (st.localCameraOn) ws.send({ type: 'huddle.camera', huddle_id: a.huddleId, camera_on: true });
-    if (st.localSharing) ws.send({ type: 'huddle.screenshare', huddle_id: a.huddleId, sharing: true });
+    const offToo = to === 'everyone';
+    if (offToo || st.localMuted)
+      ws.send({ type: 'huddle.mute', huddle_id: a.huddleId, audio_muted: st.localMuted });
+    if (offToo || st.localCameraOn)
+      ws.send({ type: 'huddle.camera', huddle_id: a.huddleId, camera_on: st.localCameraOn });
+    if (offToo || st.localSharing)
+      ws.send({ type: 'huddle.screenshare', huddle_id: a.huddleId, sharing: st.localSharing });
     if (st.localSharing && !st.localDrawing)
       ws.send({ type: 'huddle.drawing', huddle_id: a.huddleId, enabled: false });
-    if (st.localHandRaised) ws.send({ type: 'huddle.hand', huddle_id: a.huddleId, raised: true });
+    if (offToo || st.localHandRaised)
+      ws.send({ type: 'huddle.hand', huddle_id: a.huddleId, raised: st.localHandRaised });
   }, []);
 
   useEffect(() => {
@@ -109,29 +106,30 @@ export function HuddleController() {
     let cancelled = false;
     const ws = wsFor(active);
     const send = (msg: Record<string, unknown>) => ws.send(msg);
-    let iceServers: RTCIceServer[] = [];
-    let promoting = false;
 
-    const promote = async () => {
-      const mesh = transportRef.current;
-      if (promoting || !mesh) return;
-      promoting = true;
-      const store = useHuddleStore.getState();
-      const peers = Object.keys(store.participants).filter((id) => id !== active.selfUserId);
-      const promotion = new Promotion(mesh, peers, handlers, store.localMuted, localMedia());
-      transportRef.current = promotion;
-      try {
-        await promotion.run((sfuHandlers) => openSfu(active, iceServers, sfuHandlers));
-      } catch (err) {
-        logger.error('HuddleController', 'sfu', err);
-        if (transportRef.current === promotion) transportRef.current = mesh;
-        if (!cancelled) toast.error(i18n.t('huddle:errors.sfuUnreachable'));
-        return;
-      }
-      if (!cancelled) useHuddleStore.getState().setTransport('sfu');
+    const over = () => cancelled || isOver(active);
+
+    const leaveWith = (reason: string) => {
+      if (over()) return;
+      toast.error(reason);
+      useHuddleStore.getState().setActive(null);
+    };
+
+    const handlers: MediaHandlers = {
+      onTrack: (peerId, remote, kind) => {
+        if (!over()) useHuddleStore.getState().setParticipantStream(peerId, kind, remote);
+      },
+      onSpeakers: (userIds) => {
+        if (!over()) useHuddleStore.getState().setSpeakers(userIds);
+      },
+      onDisconnected: (why) =>
+        leaveWith(
+          i18n.t(why === 'elsewhere' ? 'huddle:errors.openedElsewhere' : 'huddle:errors.connectionLost'),
+        ),
     };
 
     const start = async () => {
+      let iceServers: RTCIceServer[];
       try {
         const res = await getApiForInstance(active.instanceUrl).typed((c) =>
           c.GET('/workspaces/{ws_id}/ice-servers', { params: { path: { ws_id: active.workspaceId } } }),
@@ -146,8 +144,7 @@ export function HuddleController() {
         // and nowhere else — a call that fails silently is worse than one that
         // says it could not start.
         logger.error('HuddleController', 'ice-servers', err);
-        toast.error(i18n.t('huddle:errors.setupFailed'));
-        useHuddleStore.getState().setActive(null);
+        leaveWith(i18n.t('huddle:errors.setupFailed'));
         return;
       }
       if (cancelled) return;
@@ -161,8 +158,7 @@ export function HuddleController() {
         stream = await acquireLocalAudio(useHuddleStore.getState().devices.micId);
       } catch (err) {
         logger.error('HuddleController', 'getUserMedia', err);
-        toast.error(micErrorLabel(err));
-        useHuddleStore.getState().setActive(null);
+        leaveWith(micErrorLabel(err));
         return;
       }
       if (cancelled) {
@@ -173,13 +169,27 @@ export function HuddleController() {
       micStreamRef.current = stream;
       useHuddleStore.getState().setLocalStream(stream);
 
-      const mesh = new MeshManager(active.huddleId, active.selfUserId, iceServers, send, handlers);
-      mesh.setMuted(useHuddleStore.getState().localMuted);
-      mesh.setTrack('audio', stream.getAudioTracks()[0] ?? null);
-      transportRef.current = mesh;
-
       send(joinMessage(active));
       joinedRef.current = true;
+      announceLocalState('everyone');
+
+      let transport: SfuTransport;
+      try {
+        transport = await openSfu(active, iceServers, handlers);
+      } catch (err) {
+        logger.error('HuddleController', 'sfu', err);
+        leaveWith(i18n.t('huddle:errors.connectFailed'));
+        return;
+      }
+      if (over()) {
+        transport.close();
+        return;
+      }
+
+      transportRef.current = transport;
+      transport.setMuted(useHuddleStore.getState().localMuted);
+      transport.setTrack('audio', localMedia().audio);
+      useHuddleStore.getState().setConnected(true);
     };
 
     void start();
@@ -190,30 +200,24 @@ export function HuddleController() {
       globalEventBus.on('huddle.full', (event) => {
         if (event.huddle_id !== active.huddleId) return;
         joinedRef.current = false;
-        toast.error(i18n.t('huddle:errors.full', { limit: event.limit }));
-        useHuddleStore.getState().setActive(null);
-      }),
-      globalEventBus.on('huddle.transport', (event) => {
-        if (event.huddle_id === active.huddleId && event.transport === 'sfu') void promote();
+        leaveWith(i18n.t('huddle:errors.full', { limit: event.limit }));
       }),
       globalEventBus.on('huddle.members', (event) => {
         if (event.huddle_id !== active.huddleId) return;
-        if (event.transport === 'sfu') void promote();
         for (const uid of event.user_ids) {
           if (uid === active.selfUserId) continue;
           useHuddleStore.getState().upsertParticipant(uid);
-          transportRef.current?.addPeer(uid);
         }
       }),
       globalEventBus.on('huddle.member_joined', (event) => {
         if (event.huddle_id !== active.huddleId || event.user_id === active.selfUserId) return;
+        const alreadyHere = event.user_id in useHuddleStore.getState().participants;
         useHuddleStore.getState().upsertParticipant(event.user_id);
-        transportRef.current?.addPeer(event.user_id);
-        announceLocalState();
+        if (!alreadyHere) transportRef.current?.announceTracks(event.user_id);
+        announceLocalState('newcomer');
       }),
       globalEventBus.on('huddle.member_left', (event) => {
         if (event.huddle_id !== active.huddleId) return;
-        transportRef.current?.removePeer(event.user_id);
         useHuddleStore.getState().removeParticipant(event.user_id);
         drawBoard.clear(event.user_id);
       }),
@@ -281,10 +285,11 @@ export function HuddleController() {
       store.setLocalCamera(false);
       store.setLocalSharing(false);
       store.setLocalDrawing(true);
+      store.setLocalHand(false);
       store.resetParticipants();
-      store.setTransport('mesh');
+      store.setConnected(false);
     };
-  }, [active, handlers, announceLocalState, localMedia]);
+  }, [active, announceLocalState, localMedia]);
 
   const toggleMute = useCallback(() => {
     const a = useHuddleStore.getState().active;
@@ -310,12 +315,24 @@ export function HuddleController() {
   }, [localMedia]);
 
   const startBlur = useCallback(async () => {
-    if (!camTrackRef.current) return;
+    const a = useHuddleStore.getState().active;
+    if (!a || !camTrackRef.current) return;
+    const processor = bgProcessorRef.current ?? new BackgroundProcessor();
+    bgProcessorRef.current = processor;
     try {
-      if (!bgProcessorRef.current) bgProcessorRef.current = new BackgroundProcessor();
-      processedTrackRef.current = await bgProcessorRef.current.start(camTrackRef.current);
+      const processed = await processor.start(camTrackRef.current);
+      if (isOver(a)) {
+        processed.stop();
+        processor.stop();
+        return;
+      }
+      processedTrackRef.current = processed;
       updateVideoOutput();
     } catch (err) {
+      if (isOver(a)) {
+        processor.stop();
+        return;
+      }
       logger.error('HuddleController', 'startBlur', err);
       useHuddleStore.getState().setBackground('none');
       updateVideoOutput();
@@ -334,9 +351,9 @@ export function HuddleController() {
     rejoiningRef.current = true;
     try {
       useHuddleStore.getState().resetParticipants();
-      transportRef.current?.restart();
+      transportRef.current?.announceTracks();
       wsFor(a).send(joinMessage(a));
-      announceLocalState();
+      announceLocalState('everyone');
     } finally {
       rejoiningRef.current = false;
     }
@@ -363,10 +380,15 @@ export function HuddleController() {
 
     try {
       const camStream = await acquireCamera(store.devices.cameraId);
+      if (isOver(a)) {
+        stopStream(camStream);
+        return;
+      }
       camTrackRef.current = camStream.getVideoTracks()[0];
       useHuddleStore.getState().setLocalCamera(true);
       if (useHuddleStore.getState().background === 'blur') {
         await startBlur();
+        if (isOver(a)) return;
       } else {
         updateVideoOutput();
       }
@@ -398,6 +420,10 @@ export function HuddleController() {
     }
     try {
       const screenStream = await acquireScreen();
+      if (isOver(a)) {
+        stopStream(screenStream);
+        return;
+      }
       const track = screenStream.getVideoTracks()[0];
       screenTrackRef.current = track;
       track.onended = stopScreenShare;
@@ -424,9 +450,15 @@ export function HuddleController() {
   }, [startBlur, stopBlur, updateVideoOutput]);
 
   const selectMic = useCallback(async (deviceId: string) => {
+    const a = useHuddleStore.getState().active;
+    if (!a) return;
     useHuddleStore.getState().setDevice('micId', deviceId);
     try {
       const stream = await acquireLocalAudio(deviceId);
+      if (isOver(a)) {
+        stopStream(stream);
+        return;
+      }
       const old = micStreamRef.current;
       micStreamRef.current = stream;
       transportRef.current?.setTrack('audio', stream.getAudioTracks()[0] ?? null);
@@ -439,10 +471,16 @@ export function HuddleController() {
 
   const selectCamera = useCallback(
     async (deviceId: string) => {
+      const a = useHuddleStore.getState().active;
+      if (!a) return;
       useHuddleStore.getState().setDevice('cameraId', deviceId);
       if (!useHuddleStore.getState().localCameraOn) return;
       try {
         const camStream = await acquireCamera(deviceId);
+        if (isOver(a)) {
+          stopStream(camStream);
+          return;
+        }
         stopBlur();
         camTrackRef.current?.stop();
         camTrackRef.current = camStream.getVideoTracks()[0];

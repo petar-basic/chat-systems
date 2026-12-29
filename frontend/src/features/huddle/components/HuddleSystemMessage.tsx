@@ -4,6 +4,7 @@ import { useWorkspaceStore, type Message } from '@/stores/workspace';
 import { useHuddleStore } from '@/stores/huddle';
 import { useUserCache } from '@/stores/users';
 import { displayNameOf } from '@/lib/userHelpers';
+import { useCallsEnabled } from '../hooks/useCallsEnabled';
 
 const NAMED = 3;
 
@@ -23,11 +24,13 @@ export function HuddleSystemMessage({ message, onThreadOpen }: Props) {
   const currentWorkspace = useWorkspaceStore((s) => s.currentWorkspace);
   const currentUserId = useWorkspaceStore((s) => s.currentUserId);
   const active = useHuddleStore((s) => s.active);
+  const callsEnabled = useCallsEnabled(currentWorkspace?.instanceUrl);
 
   const endedAt = message.metadata?.ended_at;
   const stillActive = !endedAt && channelHuddle?.huddleId === huddleId;
   const inThisHuddle = active?.scope.kind === 'channel' && active.scope.channelId === channelId;
-  const canJoin = stillActive && !inThisHuddle && !active && !!currentWorkspace && !!currentUserId;
+  const canJoin =
+    callsEnabled && stillActive && !inThisHuddle && !active && !!currentWorkspace && !!currentUserId;
 
   const join = () => {
     if (!canJoin) return;

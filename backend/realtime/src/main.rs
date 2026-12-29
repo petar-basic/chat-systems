@@ -91,7 +91,9 @@ async fn main() -> anyhow::Result<()> {
     info!("Connected to Redis");
 
     let apps = Arc::new(crate::app_socket::AppSockets::new(db.clone()));
-    let cm = Arc::new(ConnectionManager::new(db, redis_conn).with_sfu(config.huddle_sfu));
+    let cm = Arc::new(
+        ConnectionManager::new(db, redis_conn).with_huddle_limit(config.huddle_max_participants),
+    );
     tokio::spawn(apps.clone().run());
 
     let prometheus = PrometheusBuilder::new()

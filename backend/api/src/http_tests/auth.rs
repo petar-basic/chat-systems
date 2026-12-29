@@ -24,6 +24,17 @@ async fn instance_info_is_public(pool: PgPool) {
 }
 
 #[test_macros::db_test(migrations = "../migrations")]
+async fn instance_info_says_whether_calls_exist(pool: PgPool) {
+    for (config, offered) in [(test_config(), true), (without_livekit(), false)] {
+        let (app, _state) = app_and_state_with(pool.clone(), config).await;
+
+        let (status, body) = send(&app, "GET", "/api/v1/instance/info", None, None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["calls_enabled"], offered);
+    }
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
 async fn a_client_older_than_the_oldest_served_is_refused(pool: PgPool) {
     let (app, _state) = app_and_state(pool).await;
     let version = axum::http::HeaderName::from_static("x-client-version");

@@ -58,8 +58,20 @@ pub fn test_config() -> AppConfig {
         s3_access_key: "test".into(),
         s3_secret_key: "test".into(),
         stun_urls: "stun:stun.l.google.com:19302".into(),
+        livekit_url: "wss://sfu.example.com".into(),
+        livekit_api_key: "APItest".into(),
+        livekit_api_secret: "t".repeat(32),
         max_upload_bytes: 4096,
         ..AppConfig::for_tests()
+    }
+}
+
+pub fn without_livekit() -> AppConfig {
+    AppConfig {
+        livekit_url: String::new(),
+        livekit_api_key: String::new(),
+        livekit_api_secret: String::new(),
+        ..test_config()
     }
 }
 

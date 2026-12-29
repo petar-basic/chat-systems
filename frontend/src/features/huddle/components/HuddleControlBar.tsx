@@ -43,6 +43,7 @@ interface Props {
 
 export function HuddleControlBar({ controls, active, thread }: Props) {
   const { t } = useTranslation('huddle');
+  const connected = useHuddleStore((s) => s.connected);
   const localMuted = useHuddleStore((s) => s.localMuted);
   const localCameraOn = useHuddleStore((s) => s.localCameraOn);
   const localSharing = useHuddleStore((s) => s.localSharing);
@@ -66,6 +67,7 @@ export function HuddleControlBar({ controls, active, thread }: Props) {
         on={<Video className="w-4 h-4" />}
         off={<VideoOff className="w-4 h-4" />}
         label={localCameraOn ? t('controls.cameraOff') : t('controls.cameraOn')}
+        disabled={!connected}
       />
       {canShareScreen() && (
         <ControlButton
@@ -75,6 +77,7 @@ export function HuddleControlBar({ controls, active, thread }: Props) {
           off={<ScreenShareOff className="w-4 h-4" />}
           label={localSharing ? t('controls.stopSharing') : t('controls.share')}
           highlight={localSharing}
+          disabled={!connected}
         />
       )}
       {localSharing && (
@@ -128,10 +131,21 @@ interface ControlButtonProps {
   label: string;
   danger?: boolean;
   highlight?: boolean;
+  disabled?: boolean;
   qa?: string;
 }
 
-function ControlButton({ active, onClick, on, off, label, danger, highlight, qa }: ControlButtonProps) {
+function ControlButton({
+  active,
+  onClick,
+  on,
+  off,
+  label,
+  danger,
+  highlight,
+  disabled,
+  qa,
+}: ControlButtonProps) {
   const tone = danger
     ? 'bg-red-600/20 text-danger hover:bg-red-600/30'
     : highlight
@@ -140,11 +154,12 @@ function ControlButton({ active, onClick, on, off, label, danger, highlight, qa 
   return (
     <button
       onClick={onClick}
+      disabled={disabled}
       aria-label={label}
       data-tooltip={label}
       aria-pressed={active}
       data-qa={qa}
-      className={`p-2.5 rounded-full transition ${tone}`}
+      className={`p-2.5 rounded-full transition disabled:opacity-40 disabled:cursor-not-allowed ${tone}`}
     >
       {active ? on : off}
     </button>

@@ -14,12 +14,15 @@ vi.mock('@/stores/workspace', () => ({
       activeHuddleChannels,
     }),
 }));
+const calls = vi.hoisted(() => ({ enabled: true }));
+vi.mock('@/features/huddle/hooks/useCallsEnabled', () => ({ useCallsEnabled: () => calls.enabled }));
 vi.mock('@/features/huddle/hooks/useHuddle', () => ({
   useStartHuddle: () => ({ isPending: false, mutateAsync: vi.fn() }),
 }));
 
 describe('HuddleBar', () => {
   beforeEach(() => {
+    calls.enabled = true;
     activeHuddleChannels = new Map();
     useHuddleStore.setState({ active: null });
   });
@@ -37,5 +40,15 @@ describe('HuddleBar', () => {
     activeHuddleChannels = new Map([['ch-1', { huddleId: 'h-1' }]]);
     render(<HuddleBar channelId="ch-1" />);
     expect(screen.getByRole('button', { name: '通話に参加' })).toBeInTheDocument();
+  });
+
+  it('draws nothing when calls are off, not even for a huddle still going on', () => {
+    calls.enabled = false;
+    const { container, unmount } = render(<HuddleBar channelId="ch-1" />);
+    expect(container).toBeEmptyDOMElement();
+    unmount();
+
+    activeHuddleChannels = new Map([['ch-1', { huddleId: 'h-1' }]]);
+    expect(render(<HuddleBar channelId="ch-1" />).container).toBeEmptyDOMElement();
   });
 });

@@ -360,15 +360,14 @@ pub(crate) async fn handle_event_for(
         | "huddle.reaction"
         | "huddle.hand"
         | "huddle.draw"
-        | "huddle.drawing"
-        | "huddle.transport" => {
+        | "huddle.drawing" => {
             let (Some(hid), Some(frame)) = (field("huddle_id"), typed(event_type, payload)) else {
                 return;
             };
             cm.broadcast_to_huddle(audience, hid, &framed(&frame)).await;
         }
         "huddle.ring" if payload.get("quiet").and_then(|v| v.as_bool()) == Some(true) => {}
-        "huddle.offer" | "huddle.answer" | "huddle.ice" | "huddle.ring" => {
+        "huddle.ring" => {
             let (Some(to_id), Some(frame)) = (field("to_user_id"), typed(event_type, payload))
             else {
                 return;

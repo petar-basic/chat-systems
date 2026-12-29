@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 import i18n from '@/lib/i18n';
 import { useHuddleStore } from '@/stores/huddle';
 import { HuddleControlBar } from './HuddleControlBar';
@@ -93,6 +93,32 @@ describe('HuddleControlBar drawing switch', () => {
       'aria-pressed',
       'false',
     );
+  });
+});
+
+describe('HuddleControlBar while the call is connecting', () => {
+  afterEach(() => {
+    useHuddleStore.setState({ connected: false });
+  });
+
+  it('holds the camera and the screen back until there is a call to send them to', () => {
+    useHuddleStore.setState({
+      connected: false,
+      localMuted: false,
+      localCameraOn: false,
+      localSharing: false,
+      participants: {},
+    });
+    render(<HuddleControlBar controls={controls} active={active} />);
+    const camera = screen.getByRole('button', { name: 'Turn camera on' });
+    const share = screen.getByRole('button', { name: 'Share screen' });
+    expect(camera).toBeDisabled();
+    expect(share).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Mute' })).toBeEnabled();
+
+    act(() => useHuddleStore.setState({ connected: true }));
+    expect(camera).toBeEnabled();
+    expect(share).toBeEnabled();
   });
 });
 
