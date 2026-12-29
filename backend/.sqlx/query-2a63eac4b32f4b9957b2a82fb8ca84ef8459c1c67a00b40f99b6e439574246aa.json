@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO huddle_participants (huddle_id, user_id, joined_at, left_at, changed_at)\n             VALUES ($1, $2, $3, $3, $3)\n             ON CONFLICT (huddle_id, user_id) DO UPDATE SET left_at = $3, changed_at = $3\n              WHERE huddle_participants.left_at IS NULL\n                AND COALESCE(huddle_participants.changed_at, huddle_participants.joined_at) <= $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2a63eac4b32f4b9957b2a82fb8ca84ef8459c1c67a00b40f99b6e439574246aa"
+}

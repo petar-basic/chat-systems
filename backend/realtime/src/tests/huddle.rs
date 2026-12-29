@@ -363,6 +363,10 @@ async fn full_huddle_turns_away_the_next_person_but_not_a_member(pool: PgPool) {
         !has_event(&events, "huddle.member_joined") && !has_event(&events, "huddle.member_left"),
         "a person turned away must not appear to join or leave, got: {events:?}"
     );
+    assert!(
+        staged(cm.db(), huddle).await.is_empty(),
+        "a person turned away is not in the outbox either"
+    );
 
     let (first_conn, mut first_rx) = fake_conn(&cm, first);
     crate::ws_handler::handle_client_message(&join, &first_conn, first, &cm, &mut inbound()).await;
@@ -934,4 +938,223 @@ async fn a_flood_of_strokes_is_cut_to_the_per_person_rate_without_closing_the_so
     );
 
     empty(&cm, huddle).await;
+}
+
+#[derive(sqlx::FromRow)]
+struct Staged {
+    event_id: Uuid,
+    event_type: String,
+    workspace_id: Uuid,
+    payload: Value,
+    created_at: chrono::DateTime<chrono::Utc>,
+    published: bool,
+}
+
+async fn staged(pool: &PgPool, huddle: Uuid) -> Vec<Staged> {
+    sqlx::query_as(
+        "SELECT event_id, event_type, workspace_id, payload, created_at, \
+                published_at IS NOT NULL AS published \
+           FROM event_outbox WHERE payload->>'huddle_id' = $1 ORDER BY id",
+    )
+    .bind(huddle.to_string())
+    .fetch_all(pool)
+    .await
+    .expect("read the outbox")
+}
+
+fn staged_types(rows: &[Staged]) -> Vec<&str> {
+    rows.iter().map(|row| row.event_type.as_str()).collect()
+}
+
+async fn logged(
+    cm: &std::sync::Arc<crate::connection_manager::ConnectionManager>,
+    workspace: Uuid,
+) -> Vec<Value> {
+    let mut conn = cm.redis();
+    let entries: redis::streams::StreamRangeReply = redis::cmd("XRANGE")
+        .arg(crate::replay::workspace_stream(workspace))
+        .arg("-")
+        .arg("+")
+        .query_async(&mut conn)
+        .await
+        .expect("read the workspace log");
+    entries
+        .ids
+        .iter()
+        .filter_map(|entry| entry.get::<String>("event"))
+        .filter_map(|event| serde_json::from_str(&event).ok())
+        .collect()
+}
+
+async fn forget_log(
+    cm: &std::sync::Arc<crate::connection_manager::ConnectionManager>,
+    workspace: Uuid,
+) {
+    let mut conn = cm.redis();
+    let _: redis::RedisResult<()> = redis::cmd("DEL")
+        .arg(crate::replay::workspace_stream(workspace))
+        .query_async(&mut conn)
+        .await;
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_join_and_a_leave_redis_refused_wait_in_the_outbox(pool: PgPool) {
+    let cm = std::sync::Arc::new(crate::connection_manager::ConnectionManager::new(
+        pool,
+        refusing_redis().await,
+    ));
+    let (user, ws, ch) = seed_member_in_channel(cm.db()).await;
+    let huddle = seed_huddle(cm.db(), ws, Some(ch), user, None).await;
+    let (conn, mut rx) = fake_conn(&cm, user);
+
+    send(
+        &cm,
+        &conn,
+        user,
+        json!({ "type": "huddle.join", "huddle_id": huddle }),
+    )
+    .await;
+    assert!(
+        frame_types(&mut rx).contains(&"huddle.members".to_string()),
+        "the person is let in while redis refuses the write"
+    );
+    send(
+        &cm,
+        &conn,
+        user,
+        json!({ "type": "huddle.leave", "huddle_id": huddle }),
+    )
+    .await;
+
+    let rows = staged(cm.db(), huddle).await;
+    assert_eq!(
+        staged_types(&rows),
+        ["huddle.member_joined", "huddle.member_left"]
+    );
+    for row in &rows {
+        assert_eq!(row.workspace_id, ws);
+        assert_eq!(row.payload["user_id"], json!(user));
+        assert!(
+            !row.published,
+            "{} never reached the stream, so the relay still owes it",
+            row.event_type
+        );
+    }
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_disconnect_redis_refused_leaves_the_leave_in_the_outbox(pool: PgPool) {
+    let cm = std::sync::Arc::new(crate::connection_manager::ConnectionManager::new(
+        pool,
+        refusing_redis().await,
+    ));
+    let (user, ws, ch) = seed_member_in_channel(cm.db()).await;
+    let huddle = seed_huddle(cm.db(), ws, Some(ch), user, None).await;
+    let (conn, _rx) = fake_conn(&cm, user);
+
+    send(
+        &cm,
+        &conn,
+        user,
+        json!({ "type": "huddle.join", "huddle_id": huddle }),
+    )
+    .await;
+    crate::ws_handler::cleanup(&cm, &conn, user, &[]).await;
+
+    let rows = staged(cm.db(), huddle).await;
+    assert_eq!(
+        staged_types(&rows),
+        ["huddle.member_joined", "huddle.member_left"]
+    );
+    assert!(rows.iter().all(|row| !row.published));
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_join_the_stream_took_is_marked_and_logged_as_the_outbox_row(pool: PgPool) {
+    let cm = manager(pool).await;
+    let (user, ws, ch) = seed_member_in_channel(cm.db()).await;
+    let huddle = seed_huddle(cm.db(), ws, Some(ch), user, None).await;
+    let (conn, _rx) = fake_conn(&cm, user);
+    forget_log(&cm, ws).await;
+
+    send(
+        &cm,
+        &conn,
+        user,
+        json!({ "type": "huddle.join", "huddle_id": huddle }),
+    )
+    .await;
+    send(
+        &cm,
+        &conn,
+        user,
+        json!({ "type": "huddle.leave", "huddle_id": huddle }),
+    )
+    .await;
+
+    let rows = staged(cm.db(), huddle).await;
+    assert_eq!(
+        staged_types(&rows),
+        ["huddle.member_joined", "huddle.member_left"]
+    );
+    assert!(
+        rows.iter().all(|row| row.published),
+        "the relay has nothing left to deliver"
+    );
+
+    let events = logged(&cm, ws).await;
+    assert_eq!(events.len(), rows.len(), "got: {events:?}");
+    for (event, row) in events.iter().zip(&rows) {
+        assert_eq!(event["id"], json!(row.event_id));
+        assert_eq!(event["event_type"], json!(row.event_type));
+        assert_eq!(event["payload"], row.payload);
+        let at: chrono::DateTime<chrono::Utc> =
+            serde_json::from_value(event["timestamp"].clone()).expect("an event time");
+        assert_eq!(at, row.created_at);
+    }
+
+    forget_log(&cm, ws).await;
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_leave_is_logged_for_a_join_the_room_never_held(pool: PgPool) {
+    let cm = manager(pool).await;
+    let (user, ws, ch) = seed_member_in_channel(cm.db()).await;
+    let huddle = seed_huddle(cm.db(), ws, Some(ch), user, None).await;
+    let (conn, _rx) = fake_conn(&cm, user);
+
+    send(
+        &cm,
+        &conn,
+        user,
+        json!({ "type": "huddle.join", "huddle_id": huddle }),
+    )
+    .await;
+    assert!(cm.huddle_redis_leave(huddle, user).await);
+
+    let lifecycle = tokio::spawn(collect_on(
+        "events:huddle",
+        huddle,
+        Duration::from_millis(300),
+    ));
+    settle().await;
+    send(
+        &cm,
+        &conn,
+        user,
+        json!({ "type": "huddle.leave", "huddle_id": huddle }),
+    )
+    .await;
+
+    assert_eq!(
+        staged_types(&staged(cm.db(), huddle).await),
+        ["huddle.member_joined", "huddle.member_left"]
+    );
+    let events = lifecycle.await.expect("lifecycle task");
+    assert!(
+        has_event(&events, "huddle.member_left"),
+        "the people still in the call are told, got: {events:?}"
+    );
+
+    forget_log(&cm, ws).await;
 }

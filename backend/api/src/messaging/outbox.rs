@@ -62,11 +62,7 @@ pub async fn relay_once(state: &AppState) -> usize {
             timestamp: row.created_at,
             stream_id: None,
         };
-        match state
-            .publisher
-            .emit(&mut event, Some(row.workspace_id))
-            .await
-        {
+        match state.publisher.relay(&mut event, row.workspace_id).await {
             Ok(()) => {
                 state.publisher.mark_published(row.id).await;
                 relayed += 1;
@@ -204,6 +200,71 @@ mod tests {
             relay_once(&state).await,
             0,
             "a published row is not relayed again"
+        );
+    }
+
+    async fn missed(state: &AppState, event_type: &str, workspace_id: Uuid) -> Uuid {
+        let event_id = Uuid::new_v4();
+        sqlx::query(
+            "INSERT INTO event_outbox (event_id, event_type, workspace_id, payload, created_at)
+             VALUES ($1, $2, $3, '{}', NOW() - make_interval(secs => $4))",
+        )
+        .bind(event_id)
+        .bind(event_type)
+        .bind(workspace_id)
+        .bind((FAST_PATH_GRACE_SECS + 1) as f64)
+        .execute(&state.pool)
+        .await
+        .unwrap();
+        event_id
+    }
+
+    #[test_macros::db_test(migrations = "../migrations")]
+    async fn the_relay_logs_huddle_membership_without_announcing_it_again(pool: PgPool) {
+        use futures_util::StreamExt;
+
+        let (_, state) = app_and_state(pool).await;
+        let ws = Uuid::new_v4();
+        let before = stream_len(&state, ws).await;
+
+        let url = std::env::var("REDIS_URL").unwrap_or_else(|_| "redis://127.0.0.1:6379".into());
+        let mut pubsub = redis::Client::open(url)
+            .unwrap()
+            .get_async_pubsub()
+            .await
+            .unwrap();
+        pubsub.subscribe("events:huddle").await.unwrap();
+        pubsub.subscribe("events:message").await.unwrap();
+        let mut announced = pubsub.into_on_message();
+
+        let joined = missed(&state, "huddle.member_joined", ws).await;
+        let left = missed(&state, "huddle.member_left", ws).await;
+        let message = missed(&state, "message.created", ws).await;
+
+        assert_eq!(relay_once(&state).await, 3);
+        assert_eq!(stream_len(&state, ws).await, before + 3);
+        for event_id in [joined, left, message] {
+            assert!(outbox_state(&state, event_id).await.flatten().is_some());
+        }
+
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        let mut heard = Vec::new();
+        while !heard.contains(&message) {
+            let next = tokio::time::timeout_at(deadline, announced.next())
+                .await
+                .expect("the message is announced")
+                .expect("an open subscription");
+            let announced_event = next
+                .get_payload::<String>()
+                .ok()
+                .and_then(|raw| serde_json::from_str::<Event>(&raw).ok());
+            if let Some(event) = announced_event {
+                heard.push(event.id);
+            }
+        }
+        assert!(
+            !heard.contains(&joined) && !heard.contains(&left),
+            "the gateway announced these when they happened"
         );
     }
 }

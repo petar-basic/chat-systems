@@ -1,9 +1,11 @@
 use std::sync::Arc;
 
+use chrono::{DateTime, Utc};
 use tracing::{info, warn};
 use uuid::Uuid;
 
 use shared_common::errors::AppResult;
+use shared_events::Event;
 
 use crate::messaging::stream_group::StreamGroup;
 use crate::state::AppState;
@@ -17,9 +19,7 @@ pub async fn start_consumer(state: Arc<AppState>) {
     info!("Huddle consumer started");
     loop {
         for delivery in group.next_batch().await {
-            if let Err(e) =
-                handle(&state, &delivery.event.event_type, &delivery.event.payload).await
-            {
+            if let Err(e) = handle(&state, &delivery.event).await {
                 warn!(event_id = %delivery.event.id, "huddle consumer: {e}");
             }
             group.settle(&delivery, true).await;
@@ -27,13 +27,10 @@ pub async fn start_consumer(state: Arc<AppState>) {
     }
 }
 
-pub async fn handle(
-    state: &AppState,
-    event_type: &str,
-    payload: &serde_json::Value,
-) -> AppResult<()> {
+pub async fn handle(state: &AppState, event: &Event) -> AppResult<()> {
     let field = |name: &str| {
-        payload
+        event
+            .payload
             .get(name)
             .and_then(|v| v.as_str())
             .and_then(|v| v.parse::<Uuid>().ok())
@@ -41,15 +38,26 @@ pub async fn handle(
     let (Some(huddle_id), Some(user_id)) = (field("huddle_id"), field("user_id")) else {
         return Ok(());
     };
-    match event_type {
-        "huddle.member_joined" => joined(state, huddle_id, user_id).await,
-        "huddle.member_left" => left(state, huddle_id, user_id).await,
+    match event.event_type.as_str() {
+        "huddle.member_joined" => joined(state, huddle_id, user_id, event.timestamp).await,
+        "huddle.member_left" => left(state, huddle_id, user_id, event.timestamp).await,
         _ => Ok(()),
     }
 }
 
-async fn joined(state: &AppState, huddle_id: Uuid, user_id: Uuid) -> AppResult<()> {
-    state.huddle_repo.record_join(huddle_id, user_id).await?;
+async fn joined(
+    state: &AppState,
+    huddle_id: Uuid,
+    user_id: Uuid,
+    at: DateTime<Utc>,
+) -> AppResult<()> {
+    if !state
+        .huddle_repo
+        .record_join(huddle_id, user_id, at)
+        .await?
+    {
+        return Ok(());
+    }
     let Some(session) = state.huddle_repo.find(huddle_id).await? else {
         return Ok(());
     };
@@ -75,27 +83,45 @@ async fn joined(state: &AppState, huddle_id: Uuid, user_id: Uuid) -> AppResult<(
     Ok(())
 }
 
-async fn left(state: &AppState, huddle_id: Uuid, user_id: Uuid) -> AppResult<()> {
-    let remaining = state.huddle_repo.record_leave(huddle_id, user_id).await?;
-    if let Some(session) = state.huddle_repo.find(huddle_id).await? {
-        if let Some(root) = session.message_id {
-            if state
-                .huddle_repo
-                .followed_on_join(huddle_id, user_id)
-                .await?
-            {
-                if let Some(thread) = state
-                    .thread_repo
-                    .unfollow_unless_replied(user_id, root)
-                    .await?
-                {
-                    announce(state, user_id, session.workspace_id, &thread).await;
-                }
-            }
-        }
+async fn left(
+    state: &AppState,
+    huddle_id: Uuid,
+    user_id: Uuid,
+    at: DateTime<Utc>,
+) -> AppResult<()> {
+    if state
+        .huddle_repo
+        .record_leave(huddle_id, user_id, at)
+        .await?
+    {
+        unfollow(state, huddle_id, user_id).await?;
     }
-    if remaining == 0 {
+    if state.huddle_repo.is_over(huddle_id).await? {
         end(state, huddle_id).await?;
+    }
+    Ok(())
+}
+
+async fn unfollow(state: &AppState, huddle_id: Uuid, user_id: Uuid) -> AppResult<()> {
+    let Some(session) = state.huddle_repo.find(huddle_id).await? else {
+        return Ok(());
+    };
+    let Some(root) = session.message_id else {
+        return Ok(());
+    };
+    if !state
+        .huddle_repo
+        .followed_on_join(huddle_id, user_id)
+        .await?
+    {
+        return Ok(());
+    }
+    if let Some(thread) = state
+        .thread_repo
+        .unfollow_unless_replied(user_id, root)
+        .await?
+    {
+        announce(state, user_id, session.workspace_id, &thread).await;
     }
     Ok(())
 }

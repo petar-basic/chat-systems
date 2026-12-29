@@ -407,31 +407,26 @@ async fn huddle_history_lifecycle_tracks_participants_and_ends(pool: PgPool) {
     assert_eq!(status, StatusCode::OK, "start: {body:?}");
     let huddle_id: uuid::Uuid = body["huddle_id"].as_str().unwrap().parse().unwrap();
 
-    state
-        .huddle_repo
-        .record_join(huddle_id, owner_id)
+    let repo = &state.huddle_repo;
+    let now = chrono::Utc::now;
+    assert!(repo.record_join(huddle_id, owner_id, now()).await.unwrap());
+    assert!(repo
+        .record_join(huddle_id, partner_id, now())
         .await
-        .unwrap();
-    state
-        .huddle_repo
-        .record_join(huddle_id, partner_id)
-        .await
-        .unwrap();
+        .unwrap());
 
-    let after_owner_left = state
-        .huddle_repo
-        .record_leave(huddle_id, owner_id)
-        .await
-        .unwrap();
-    assert_eq!(after_owner_left, 1, "one participant should remain active");
+    assert!(repo.record_leave(huddle_id, owner_id, now()).await.unwrap());
+    assert!(
+        !repo.is_over(huddle_id).await.unwrap(),
+        "one participant should remain active"
+    );
 
-    let after_partner_left = state
-        .huddle_repo
-        .record_leave(huddle_id, partner_id)
+    assert!(repo
+        .record_leave(huddle_id, partner_id, now())
         .await
-        .unwrap();
-    assert_eq!(
-        after_partner_left, 0,
+        .unwrap());
+    assert!(
+        repo.is_over(huddle_id).await.unwrap(),
         "no participants should remain active"
     );
 

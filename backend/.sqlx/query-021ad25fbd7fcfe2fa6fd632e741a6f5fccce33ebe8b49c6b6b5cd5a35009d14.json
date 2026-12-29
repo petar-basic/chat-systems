@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT NOT EXISTS (\n                          SELECT 1 FROM huddle_participants\n                           WHERE huddle_id = $1 AND left_at IS NULL)\n                  AND NOT EXISTS (\n                          SELECT 1 FROM event_outbox o\n                           WHERE o.event_type = 'huddle.member_joined'\n                             AND o.payload->>'huddle_id' = $1::uuid::text\n                             AND NOT EXISTS (\n                                     SELECT 1 FROM huddle_participants p\n                                      WHERE p.huddle_id = $1\n                                        AND p.user_id::text = o.payload->>'user_id'\n                                        AND COALESCE(p.changed_at, p.left_at, p.joined_at)\n                                            >= o.created_at))\n                      AS \"over!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "over!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "021ad25fbd7fcfe2fa6fd632e741a6f5fccce33ebe8b49c6b6b5cd5a35009d14"
+}
