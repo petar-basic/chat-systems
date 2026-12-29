@@ -42,7 +42,10 @@ impl HuddleRepo {
         let recorded = sqlx::query!(
             "INSERT INTO huddle_participants (huddle_id, user_id, joined_at, changed_at)
              VALUES ($1, $2, $3, $3)
-             ON CONFLICT (huddle_id, user_id) DO UPDATE SET left_at = NULL, changed_at = $3
+             ON CONFLICT (huddle_id, user_id) DO UPDATE
+                SET left_at = NULL, changed_at = $3,
+                    followed_on_join = huddle_participants.followed_on_join
+                                       AND huddle_participants.left_at IS NULL
               WHERE COALESCE(huddle_participants.changed_at, huddle_participants.left_at,
                              huddle_participants.joined_at) < $3",
             huddle_id,
@@ -189,18 +192,12 @@ impl HuddleRepo {
         .await
     }
 
-    pub async fn set_followed_on_join(
-        &self,
-        huddle_id: Uuid,
-        user_id: Uuid,
-        followed: bool,
-    ) -> sqlx::Result<()> {
+    pub async fn mark_followed_on_join(&self, huddle_id: Uuid, user_id: Uuid) -> sqlx::Result<()> {
         sqlx::query!(
-            "UPDATE huddle_participants SET followed_on_join = $3
+            "UPDATE huddle_participants SET followed_on_join = TRUE
               WHERE huddle_id = $1 AND user_id = $2",
             huddle_id,
-            user_id,
-            followed
+            user_id
         )
         .execute(&self.pool)
         .await?;

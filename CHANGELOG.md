@@ -166,6 +166,13 @@ instead of building from source (see [Upgrade](docs/RUNBOOK.md#upgrade)).
   event and is recorded when Redis takes writes again, in whatever order the two arrive.
   Somebody who showed up in a huddle's list while Redis refused their join is also taken off
   it when they leave, instead of staying there for the rest of the call.
+- Leaving a huddle takes its thread back also from someone who joined it a second time while
+  in it: from another window or tab, by moving the call to another device, or when their app
+  reconnected before the old connection was noticed gone. Before, they went on following the
+  thread: it stayed in their *Threads* and later replies notified them, though it was the
+  huddle that had made them follow it and they had not written there. A thread they followed
+  before the call, or wrote in, stays followed as before. A thread kept that way before the
+  upgrade stays followed until the person unfollows it.
 - A scheduled message is no longer lost when the `worker` stops or loses the database while
   sending it. It stays due and is tried again. If the server keeps failing for 10 minutes after
   the first try, the message is marked as not sent and its author gets a notification.
