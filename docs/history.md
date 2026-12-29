@@ -483,8 +483,8 @@ shows up in a unit test:
   go first.
 
 **Backpressure now says why.** A slow client is still dropped, but with a close frame
-(`4003`) instead of in silence, so it reconnects immediately and replays from its position
-rather than waiting up to a heartbeat and then refetching everything.
+(`4003`) instead of in silence, so it reconnects a second later and replays from its
+position rather than waiting up to a heartbeat and then refetching everything.
 
 **Consumer groups for the worker.** The notification and hook consumers read the same
 streams through `XREADGROUP` with acknowledgement, which removes the single-replica
