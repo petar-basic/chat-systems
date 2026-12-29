@@ -184,8 +184,13 @@ mod tests {
     fn a_ring_is_never_replayed_to_a_client() {
         assert!(!replays_to_clients("huddle.ring"));
         assert!(replays_to_clients("message.created"));
+    }
+
+    #[test]
+    fn who_joined_and_left_a_huddle_is_never_replayed_to_a_client() {
         assert!(!replays_to_clients("huddle.member_joined"));
         assert!(!replays_to_clients("huddle.member_left"));
+        assert!(replays_to_clients("huddle.started"));
     }
 
     #[test]

@@ -354,3 +354,55 @@ async fn a_log_that_never_existed_hands_out_no_position(pool: PgPool) {
 
     assert_eq!(current_tail(&cm, workspace).await, None);
 }
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_socket_in_a_huddle_is_not_replayed_who_left_and_joined_it(pool: PgPool) {
+    let cm = manager(pool).await;
+    let workspace = Uuid::new_v4();
+    let huddle = Uuid::new_v4();
+    let user = Uuid::new_v4();
+    let other = Uuid::new_v4();
+    clear(&cm, workspace).await;
+    let (conn_id, mut rx) = fake_conn(&cm, user);
+    cm.subscribe_workspace(&conn_id, workspace);
+    cm.join_huddle(&conn_id, huddle);
+
+    let position = append(
+        &cm,
+        workspace,
+        "huddle.member_joined",
+        json!({ "huddle_id": huddle, "user_id": other }),
+    )
+    .await;
+    append(
+        &cm,
+        workspace,
+        "huddle.member_left",
+        json!({ "huddle_id": huddle, "user_id": other }),
+    )
+    .await;
+    let newest = append(
+        &cm,
+        workspace,
+        "huddle.member_joined",
+        json!({ "huddle_id": huddle, "user_id": other }),
+    )
+    .await;
+
+    let replay = replay_workspace(&cm, conn_id, workspace, &position).await;
+
+    assert_eq!(
+        replay,
+        Replay::Caught {
+            events: 0,
+            last_id: Some(newest)
+        },
+        "the position moves past what was not replayed"
+    );
+    assert!(
+        types(&mut rx).is_empty(),
+        "the socket heard both live and gets its list from huddle.members"
+    );
+
+    clear(&cm, workspace).await;
+}
