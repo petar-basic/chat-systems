@@ -40,6 +40,13 @@ instead of building from source (see [Upgrade](docs/RUNBOOK.md#upgrade)).
   still waiting in the outbox get the new links.
 - The desktop app updates itself. Until it is on 5.0.0 its SSO sign-in fails, and from
   5.0.0 on it signs in with SSO only to servers on 5.0.0 or later.
+- Redis no longer deletes keys to make room. The compose files start it with
+  `--maxmemory-policy noeviction` where they had `allkeys-lru`, and `docker compose ... up -d`
+  recreates the `redis` container with it. If you run a Redis of your own, set
+  `maxmemory-policy noeviction` on it: `redis-cli CONFIG GET maxmemory-policy` shows what it
+  runs with, and several managed services default to a policy that deletes keys.
+  [Redis memory](docs/RUNBOOK.md#redis-memory) in the RUNBOOK says what a full Redis looks
+  like and what to do about it.
 
 ### Added
 
@@ -89,6 +96,10 @@ instead of building from source (see [Upgrade](docs/RUNBOOK.md#upgrade)).
 - A message deleted before its notifications or outgoing webhooks go out is no longer sent.
 - After Redis lost its data, a `worker` could stop handling events for every workspace until
   it was restarted. It recovers by itself.
+- A Redis that ran out of memory deleted keys to make room, and could delete a workspace's
+  events before the `worker` had handled them, or the record that ends a suspended person's
+  sessions. It now refuses new writes instead: an event waits in PostgreSQL and arrives late,
+  and nothing Redis holds is dropped.
 - A scheduled message is no longer lost when the `worker` stops or loses the database while
   sending it. It stays due and is tried again. If the server keeps failing for 10 minutes after
   the first try, the message is marked as not sent and its author gets a notification.
