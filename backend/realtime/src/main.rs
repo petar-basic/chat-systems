@@ -116,6 +116,17 @@ async fn main() -> anyhow::Result<()> {
         });
     }
 
+    {
+        let cm = cm.clone();
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(connection_manager::HELD_LEAVE_SWEEP);
+            loop {
+                tick.tick().await;
+                ws_handler::finish_held_leaves(&cm).await;
+            }
+        });
+    }
+
     let consumer_cm = cm.clone();
     let redis_url = config.redis_url.clone();
     let heartbeat = consumer_heartbeat.clone();

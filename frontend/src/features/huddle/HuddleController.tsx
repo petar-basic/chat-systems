@@ -87,7 +87,7 @@ export function HuddleController() {
   }, []);
 
   useEffect(() => {
-    return globalEventBus.on('huddle.ring', (event) => {
+    const offRing = globalEventBus.on('huddle.ring', (event) => {
       const store = useHuddleStore.getState();
       if (store.active?.huddleId === event.huddle_id) return;
       const instanceUrl = useWorkspaceStore.getState().currentWorkspace?.instanceUrl;
@@ -99,6 +99,13 @@ export function HuddleController() {
         instanceUrl,
       });
     });
+    const offEnded = globalEventBus.on('huddle.ended', (event) =>
+      useHuddleStore.getState().removeIncomingCall(event.huddle_id),
+    );
+    return () => {
+      offRing();
+      offEnded();
+    };
   }, []);
 
   useEffect(() => {
@@ -201,6 +208,11 @@ export function HuddleController() {
         if (event.huddle_id !== active.huddleId) return;
         joinedRef.current = false;
         leaveWith(i18n.t('huddle:errors.full', { limit: event.limit }));
+      }),
+      globalEventBus.on('huddle.ended', (event) => {
+        if (event.huddle_id !== active.huddleId) return;
+        joinedRef.current = false;
+        leaveWith(i18n.t('huddle:errors.ended'));
       }),
       globalEventBus.on('huddle.members', (event) => {
         if (event.huddle_id !== active.huddleId) return;

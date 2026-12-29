@@ -1233,12 +1233,21 @@ A huddle that could not be started shows a toast. After a 404 the client reads `
 again first: if that says calls are off, the toast says so and the call buttons go away; a 404
 for anything else, such as a channel that is gone, gets the ordinary toast.
 A reconnect of the gateway socket sends `huddle.join` again and re-announces the local state,
-and does not touch the LiveKit connection. The others get `huddle.member_left` and then
-`huddle.member_joined` for that person: they drop the streams they held and, on the join, ask
-their own LiveKit connection for that person's tracks again (`SfuTransport.announceTracks`),
-because LiveKit, which was never interrupted, sends no new track event. A join for somebody
-who is still in the huddle, such as their second window, asks for nothing, so sound that is
-playing is not restarted. The person's own raised hand stays up through the reconnect.
+and does not touch the LiveKit connection. The gateway keeps the person in the huddle for 15
+seconds after their socket closed, so when they are back in that time the others get only
+`huddle.member_joined`: a join for somebody who is still in the huddle, as for their second
+window, asks LiveKit for nothing, so sound that is playing is not restarted, and each of them
+answers with what they have on. When the person is back later than that, the others got
+`huddle.member_left` first: they dropped the streams they held and, on the join, ask their own
+LiveKit connection for that person's tracks again (`SfuTransport.announceTracks`), because
+LiveKit, which was never interrupted, sends no new track event. The person's own raised hand
+stays up through the reconnect.
+
+`huddle.ended` for the huddle the person is in takes them out with *This huddle has ended.*
+and sends no `huddle.leave`. The gateway sends it in answer to a `huddle.join` for a huddle
+that is over, which is what a person gets who comes back after everybody, themselves
+included, was taken out. `huddle.ended` for a huddle that is ringing removes its ring
+(`IncomingCallRing`), so a call the caller gave up on stops ringing.
 
 A locked phone keeps the huddle. In the Android app `useHuddleInBackground` (in
 `HuddleController`) starts the app's `huddle` plugin while the microphone is open: a foreground

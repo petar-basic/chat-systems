@@ -1644,6 +1644,17 @@ person is not in the huddle. When a connection drops mid-call, LiveKit's client 
 itself; if it cannot restore it, the person is told and is out of the huddle until they join
 again.
 
+A person whose connection to `realtime` closes without them pressing *Leave* stays in the
+huddle for 15 seconds, and is taken out only if they are not back by then. Every connection
+closes when its sign-in token runs out (`ACCESS_TOKEN_EXPIRY`, 15 minutes) and is replaced a
+second later, and the wait is what keeps that from showing as a leave and a join, or from
+ending a huddle with one person in it. Someone who closes the tab or loses the network is
+therefore listed for 15 seconds more, and a huddle they were the last in ends 15 seconds
+later. The wait is kept in Redis (`huddles:leaving`, and `huddle:<id>:leaving` per huddle), and
+every `realtime` replica finishes the ones that are due, so a replica that restarts in those
+15 seconds loses none and nothing needs configuring for more than one replica. While Redis
+refuses writes there is no wait: the person is gone for the others at once, as before.
+
 ### How many people one LiveKit holds
 
 That depends on the host, so there is no number here to copy. What is fixed is the port range:

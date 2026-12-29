@@ -86,6 +86,15 @@ const device = (id: string) => {
 const sfu = { setTrack: vi.fn(), setMuted: vi.fn(), announceTracks: vi.fn(), close: vi.fn() };
 
 const frames = (type: string) => sent.filter((frame) => frame.type === type);
+const ended = (huddleId: string) =>
+  ({
+    type: 'huddle.ended',
+    huddle_id: huddleId,
+    workspace_id: 'ws-1',
+    channel_id: 'ch-1',
+    dm_partner_id: null,
+    initiator_id: 'u-ana',
+  }) as const;
 const livekit = () => network.openSfu.mock.lastCall?.[2] as MediaHandlers;
 const store = () => useHuddleStore.getState();
 
@@ -437,5 +446,56 @@ describe('HuddleController', () => {
     sent.length = 0;
     await startNextCall();
     expect(frames('huddle.hand')).toEqual([{ type: 'huddle.hand', huddle_id: 'h-2', raised: false }]);
+  });
+
+  it('says the huddle has ended and closes the window when joining again is refused for that', async () => {
+    await connected();
+    act(() => network.reconnected());
+    act(() => globalEventBus.emit(ended('h-1')));
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith('This huddle has ended.');
+    expect(store().active).toBeNull();
+    expect(sfu.close).toHaveBeenCalledOnce();
+    expect(microphone.stop).toHaveBeenCalled();
+    expect(frames('huddle.leave')).toEqual([]);
+
+    act(() => globalEventBus.emit(ended('h-1')));
+    expect(toast.error).toHaveBeenCalledOnce();
+  });
+
+  it('never opens LiveKit for a huddle that had ended before the join got there', async () => {
+    const connection = opening();
+    await join();
+    act(() => globalEventBus.emit(ended('h-1')));
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith('This huddle has ended.');
+    expect(store().active).toBeNull();
+
+    await connection.opens();
+    expect(sfu.close).toHaveBeenCalledOnce();
+    expect(store().connected).toBe(false);
+    expect(frames('huddle.leave')).toEqual([]);
+  });
+
+  it('stays in its huddle when another one ends', async () => {
+    await connected();
+    act(() => globalEventBus.emit(ended('h-2')));
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(store().active).toEqual(huddle);
+  });
+
+  it('stops ringing for a huddle that ended and keeps ringing for the others', () => {
+    render(<HuddleController />);
+    const ring = (huddleId: string) => ({
+      huddleId,
+      fromUserId: 'u-ana',
+      workspaceId: 'ws-1',
+      instanceUrl: huddle.instanceUrl,
+    });
+    act(() => store().addIncomingCall(ring('h-7')));
+    act(() => store().addIncomingCall(ring('h-8')));
+
+    act(() => globalEventBus.emit(ended('h-7')));
+    expect(store().incomingCalls).toEqual([ring('h-8')]);
+
+    act(() => store().removeIncomingCall('h-8'));
   });
 });

@@ -259,12 +259,7 @@ pub(crate) async fn cleanup(
         if cm.user_in_huddle_local(user_id, huddle_id) {
             continue;
         }
-        cm.huddle_redis_leave(huddle_id, user_id).await;
-        cm.publish_huddle(
-            "huddle.member_left",
-            serde_json::json!({ "huddle_id": huddle_id, "user_id": user_id }),
-        )
-        .await;
+        hold_huddle_leave(cm, huddle_id, user_id).await;
     }
 
     if let Some((uid, was_last)) = removed {
@@ -274,6 +269,36 @@ pub(crate) async fn cleanup(
                 let _ = cm.presence_settle(uid, Presence::Offline).await;
             }
         }
+    }
+}
+
+async fn hold_huddle_leave(cm: &Arc<ConnectionManager>, huddle_id: Uuid, user_id: Uuid) {
+    if cm.huddle_redis_hold_leave(huddle_id, user_id).await {
+        return;
+    }
+    cm.huddle_redis_leave(huddle_id, user_id).await;
+    cm.publish_huddle(
+        "huddle.member_left",
+        serde_json::json!({ "huddle_id": huddle_id, "user_id": user_id }),
+    )
+    .await;
+}
+
+pub(crate) async fn finish_held_leaves(cm: &Arc<ConnectionManager>) {
+    for held in cm.huddle_redis_due_leaves().await {
+        if !cm.huddle_redis_end_hold(&held).await {
+            continue;
+        }
+        cm.publish_huddle_that_happened(
+            "huddle.member_left",
+            serde_json::json!({ "huddle_id": held.huddle_id, "user_id": held.user_id }),
+            held.held_for,
+        )
+        .await;
+        info!(
+            "User {} did not return to huddle {}",
+            held.user_id, held.huddle_id
+        );
     }
 }
 
@@ -479,14 +504,27 @@ async fn route_client_message(
             let Some(huddle_id) = msg_uuid(msg, "huddle_id") else {
                 return;
             };
-            if !cm.may_join_huddle(huddle_id, user_id).await {
+            let Some(seat) = cm.huddle_seat(huddle_id, user_id).await else {
                 warn!(
                     "Denied huddle.join: user {} not authorized for huddle {}",
                     user_id, huddle_id
                 );
                 return;
+            };
+            if seat.ended {
+                let ended = ServerFrame::HuddleEnded {
+                    huddle_id,
+                    workspace_id: seat.workspace_id,
+                    channel_id: seat.channel_id,
+                    dm_partner_id: seat.dm_partner_id,
+                    initiator_id: Some(seat.initiated_by),
+                };
+                cm.send_to_conn(*conn_id, &frame_text(&ended));
+                info!("User {} told huddle {} has ended", user_id, huddle_id);
+                return;
             }
-            if let HuddleJoin::Full { limit } = cm.huddle_redis_try_join(huddle_id, user_id).await {
+            let join = cm.huddle_redis_try_join(huddle_id, user_id).await;
+            if let HuddleJoin::Full { limit } = join {
                 let full = ServerFrame::HuddleFull { huddle_id, limit };
                 cm.send_to_conn(*conn_id, &frame_text(&full));
                 info!(
@@ -499,11 +537,12 @@ async fn route_client_message(
             if let Some(thread) = cm.huddle_thread(huddle_id).await {
                 cm.hear_huddle_thread(conn_id, huddle_id, thread);
             }
-            cm.publish_huddle(
-                "huddle.member_joined",
-                serde_json::json!({ "huddle_id": huddle_id, "user_id": user_id }),
-            )
-            .await;
+            let joined = serde_json::json!({ "huddle_id": huddle_id, "user_id": user_id });
+            if join == HuddleJoin::Resumed {
+                cm.announce_huddle("huddle.member_joined", joined).await;
+            } else {
+                cm.publish_huddle("huddle.member_joined", joined).await;
+            }
             let members = cm.huddle_redis_members(huddle_id).await;
             let snapshot = ServerFrame::HuddleMembers {
                 huddle_id,

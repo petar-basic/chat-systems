@@ -46,6 +46,16 @@ pub async fn manager_with_huddle_limit(pool: PgPool, limit: usize) -> Arc<Connec
     Arc::new(ConnectionManager::new(pool, redis_conn().await).with_huddle_limit(limit))
 }
 
+pub async fn manager_holding_leaves(
+    pool: PgPool,
+    grace: Duration,
+    held_leaves_key: &str,
+) -> Arc<ConnectionManager> {
+    Arc::new(
+        ConnectionManager::new(pool, redis_conn().await).holding_leaves(grace, held_leaves_key),
+    )
+}
+
 pub fn app(cm: Arc<ConnectionManager>) -> Router {
     build_app(AppState {
         apps: Arc::new(crate::app_socket::AppSockets::new(cm.db().clone())),

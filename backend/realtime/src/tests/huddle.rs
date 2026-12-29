@@ -1064,3 +1064,357 @@ async fn a_leave_is_logged_for_a_join_the_room_never_held(pool: PgPool) {
 
     forget_log(&cm, ws).await;
 }
+
+const GRACE: Duration = Duration::from_millis(400);
+
+fn held_leaves_key() -> String {
+    format!("huddles:leaving:test:{}", Uuid::new_v4())
+}
+
+async fn node(
+    pool: PgPool,
+    grace: Duration,
+    held_leaves_key: &str,
+) -> std::sync::Arc<crate::connection_manager::ConnectionManager> {
+    let cm = manager_holding_leaves(pool, grace, held_leaves_key).await;
+    let sweeping = cm.clone();
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(Duration::from_millis(25)).await;
+            crate::ws_handler::finish_held_leaves(&sweeping).await;
+        }
+    });
+    cm
+}
+
+async fn close_socket(
+    cm: &std::sync::Arc<crate::connection_manager::ConnectionManager>,
+    conn: &Uuid,
+    user: Uuid,
+) {
+    crate::ws_handler::cleanup(cm, conn, user, &[]).await;
+}
+
+async fn join_on_a_new_socket(
+    cm: &std::sync::Arc<crate::connection_manager::ConnectionManager>,
+    huddle: Uuid,
+    user: Uuid,
+) -> (Uuid, Vec<String>) {
+    let (conn, mut rx) = fake_conn(cm, user);
+    send(
+        cm,
+        &conn,
+        user,
+        json!({ "type": "huddle.join", "huddle_id": huddle }),
+    )
+    .await;
+    (conn, frame_types(&mut rx))
+}
+
+fn events_of<'a>(events: &'a [Value], event_type: &str, user: Uuid) -> Vec<&'a Value> {
+    events
+        .iter()
+        .filter(|e| e["event_type"] == json!(event_type) && e["payload"]["user_id"] == json!(user))
+        .collect()
+}
+
+async fn database_time(pool: &PgPool) -> chrono::DateTime<chrono::Utc> {
+    sqlx::query_scalar("SELECT NOW()")
+        .fetch_one(pool)
+        .await
+        .expect("read the database clock")
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_socket_that_closes_and_is_back_within_the_grace_never_left(pool: PgPool) {
+    let cm = node(pool, GRACE, &held_leaves_key()).await;
+    let (user, ws, ch) = seed_member_in_channel(cm.db()).await;
+    let other = channel_member(cm.db(), ws, ch).await;
+    let huddle = seed_huddle(cm.db(), ws, Some(ch), user, None).await;
+    forget_log(&cm, ws).await;
+    let (first, _) = join_on_a_new_socket(&cm, huddle, user).await;
+    let (_other_conn, _) = join_on_a_new_socket(&cm, huddle, other).await;
+
+    let lifecycle = tokio::spawn(collect_on("events:huddle", huddle, GRACE * 3));
+    settle().await;
+    close_socket(&cm, &first, user).await;
+    let (_second, frames) = join_on_a_new_socket(&cm, huddle, user).await;
+    assert!(
+        frames.contains(&"huddle.members".to_string()),
+        "the person is let back in, got: {frames:?}"
+    );
+
+    let events = lifecycle.await.expect("lifecycle task");
+    assert!(
+        events_of(&events, "huddle.member_left", user).is_empty(),
+        "nobody is told the person left, got: {events:?}"
+    );
+    assert_eq!(
+        events_of(&events, "huddle.member_joined", user).len(),
+        1,
+        "the others are asked for their state again, got: {events:?}"
+    );
+    assert_eq!(
+        staged_types(&staged(cm.db(), huddle).await),
+        ["huddle.member_joined", "huddle.member_joined"],
+        "the call record holds the two first joins and nothing since"
+    );
+    assert_eq!(logged(&cm, ws).await.len(), 2);
+    assert!(cm.huddle_redis_members(huddle).await.contains(&user));
+
+    empty(&cm, huddle).await;
+    forget_log(&cm, ws).await;
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_socket_that_comes_back_on_another_node_never_left(pool: PgPool) {
+    let held = held_leaves_key();
+    let closing = node(pool.clone(), GRACE, &held).await;
+    let taking = node(pool, GRACE, &held).await;
+    let (user, ws, ch) = seed_member_in_channel(closing.db()).await;
+    let huddle = seed_huddle(closing.db(), ws, Some(ch), user, None).await;
+    forget_log(&closing, ws).await;
+    let (first, _) = join_on_a_new_socket(&closing, huddle, user).await;
+
+    let lifecycle = tokio::spawn(collect_on("events:huddle", huddle, GRACE * 3));
+    settle().await;
+    close_socket(&closing, &first, user).await;
+    let (_second, frames) = join_on_a_new_socket(&taking, huddle, user).await;
+    assert!(frames.contains(&"huddle.members".to_string()));
+
+    let events = lifecycle.await.expect("lifecycle task");
+    assert!(
+        events_of(&events, "huddle.member_left", user).is_empty(),
+        "the node that lost the socket drops its leave, got: {events:?}"
+    );
+    assert_eq!(
+        staged_types(&staged(closing.db(), huddle).await),
+        ["huddle.member_joined"]
+    );
+    assert!(closing.huddle_redis_members(huddle).await.contains(&user));
+
+    empty(&closing, huddle).await;
+    forget_log(&closing, ws).await;
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_socket_that_never_comes_back_leaves_after_the_grace_dated_by_the_close(pool: PgPool) {
+    let grace = Duration::from_millis(1500);
+    let cm = node(pool, grace, &held_leaves_key()).await;
+    let (user, ws, ch) = seed_member_in_channel(cm.db()).await;
+    let huddle = seed_huddle(cm.db(), ws, Some(ch), user, None).await;
+    forget_log(&cm, ws).await;
+    let (conn, _) = join_on_a_new_socket(&cm, huddle, user).await;
+
+    let during = tokio::spawn(collect_on("events:huddle", huddle, grace / 2));
+    let whole = tokio::spawn(collect_on("events:huddle", huddle, grace * 2));
+    settle().await;
+    let before = database_time(cm.db()).await;
+    close_socket(&cm, &conn, user).await;
+    let after = database_time(cm.db()).await;
+
+    let during = during.await.expect("lifecycle task");
+    assert!(
+        events_of(&during, "huddle.member_left", user).is_empty(),
+        "the leave waits for the grace, got: {during:?}"
+    );
+    assert!(cm.huddle_redis_members(huddle).await.contains(&user));
+
+    let whole = whole.await.expect("lifecycle task");
+    assert_eq!(
+        events_of(&whole, "huddle.member_left", user).len(),
+        1,
+        "the leave goes out once the grace is over, got: {whole:?}"
+    );
+    let rows = staged(cm.db(), huddle).await;
+    assert_eq!(
+        staged_types(&rows),
+        ["huddle.member_joined", "huddle.member_left"]
+    );
+    let left = &rows[1];
+    assert!(left.published, "the stream took the leave");
+    let claimed: bool =
+        sqlx::query_scalar("SELECT claimed_at IS NOT NULL FROM event_outbox WHERE event_id = $1")
+            .bind(left.event_id)
+            .fetch_one(cm.db())
+            .await
+            .expect("read the claim");
+    assert!(
+        claimed,
+        "a row this old is the gateway's for the relay's lease, or the relay would publish it too"
+    );
+    assert!(
+        left.created_at >= before && left.created_at < after + chrono::Duration::milliseconds(750),
+        "the leave is dated by the close ({before} to {after}), not by the end of the grace: {}",
+        left.created_at
+    );
+    assert!(!cm.huddle_redis_members(huddle).await.contains(&user));
+
+    forget_log(&cm, ws).await;
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_leave_held_by_a_node_that_is_gone_is_finished_by_another(pool: PgPool) {
+    let held = held_leaves_key();
+    let gone = manager_holding_leaves(pool.clone(), GRACE, &held).await;
+    let (user, ws, ch) = seed_member_in_channel(gone.db()).await;
+    let huddle = seed_huddle(gone.db(), ws, Some(ch), user, None).await;
+    forget_log(&gone, ws).await;
+    let (conn, _) = join_on_a_new_socket(&gone, huddle, user).await;
+    close_socket(&gone, &conn, user).await;
+    tokio::time::sleep(GRACE * 2).await;
+    assert_eq!(
+        staged_types(&staged(gone.db(), huddle).await),
+        ["huddle.member_joined"],
+        "nothing finishes a held leave on a node that stopped"
+    );
+
+    let lifecycle = tokio::spawn(collect_on("events:huddle", huddle, GRACE));
+    settle().await;
+    let other = node(pool, GRACE, &held).await;
+
+    let events = lifecycle.await.expect("lifecycle task");
+    assert_eq!(
+        events_of(&events, "huddle.member_left", user).len(),
+        1,
+        "got: {events:?}"
+    );
+    assert_eq!(
+        staged_types(&staged(other.db(), huddle).await),
+        ["huddle.member_joined", "huddle.member_left"]
+    );
+    assert!(!other.huddle_redis_members(huddle).await.contains(&user));
+
+    forget_log(&other, ws).await;
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn leaving_while_a_closed_socket_is_held_is_told_at_once_and_only_once(pool: PgPool) {
+    let cm = node(pool, GRACE, &held_leaves_key()).await;
+    let (user, ws, ch) = seed_member_in_channel(cm.db()).await;
+    let huddle = seed_huddle(cm.db(), ws, Some(ch), user, None).await;
+    forget_log(&cm, ws).await;
+    let (first, _) = join_on_a_new_socket(&cm, huddle, user).await;
+    close_socket(&cm, &first, user).await;
+
+    let at_once = tokio::spawn(collect_on("events:huddle", huddle, GRACE / 2));
+    let whole = tokio::spawn(collect_on("events:huddle", huddle, GRACE * 3));
+    settle().await;
+    let (second, _rx) = fake_conn(&cm, user);
+    send(
+        &cm,
+        &second,
+        user,
+        json!({ "type": "huddle.leave", "huddle_id": huddle }),
+    )
+    .await;
+
+    let at_once = at_once.await.expect("lifecycle task");
+    assert_eq!(
+        events_of(&at_once, "huddle.member_left", user).len(),
+        1,
+        "a leave the person asked for does not wait, got: {at_once:?}"
+    );
+    let whole = whole.await.expect("lifecycle task");
+    assert_eq!(
+        events_of(&whole, "huddle.member_left", user).len(),
+        1,
+        "the held leave is dropped, got: {whole:?}"
+    );
+    assert_eq!(
+        staged_types(&staged(cm.db(), huddle).await),
+        ["huddle.member_joined", "huddle.member_left"]
+    );
+
+    forget_log(&cm, ws).await;
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn the_only_person_in_a_huddle_keeps_it_when_their_socket_closes_and_comes_back(
+    pool: PgPool,
+) {
+    let cm = node(pool, GRACE, &held_leaves_key()).await;
+    let (user, ws, ch) = seed_member_in_channel(cm.db()).await;
+    let huddle = seed_huddle(cm.db(), ws, Some(ch), user, None).await;
+    forget_log(&cm, ws).await;
+    let (first, _) = join_on_a_new_socket(&cm, huddle, user).await;
+
+    close_socket(&cm, &first, user).await;
+    let (_second, frames) = join_on_a_new_socket(&cm, huddle, user).await;
+    assert!(frames.contains(&"huddle.members".to_string()));
+    tokio::time::sleep(GRACE * 2).await;
+
+    let rows = staged(cm.db(), huddle).await;
+    assert_eq!(
+        staged_types(&rows),
+        ["huddle.member_joined"],
+        "the worker is never told the huddle emptied, so it does not end it"
+    );
+    let events = logged(&cm, ws).await;
+    assert_eq!(events.len(), 1, "got: {events:?}");
+    assert_eq!(events[0]["event_type"], "huddle.member_joined");
+    assert_eq!(cm.huddle_redis_members(huddle).await, vec![user]);
+
+    empty(&cm, huddle).await;
+    forget_log(&cm, ws).await;
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_join_refused_because_the_huddle_ended_says_so_to_someone_it_would_have_let_in(
+    pool: PgPool,
+) {
+    let cm = manager(pool).await;
+    let (owner, ws, ch) = seed_member_in_channel(cm.db()).await;
+    let stranger = seed_user(cm.db()).await;
+    add_ws_member(cm.db(), ws, stranger).await;
+    let huddle = seed_huddle(cm.db(), ws, Some(ch), owner, None).await;
+    sqlx::query("UPDATE huddle_sessions SET ended_at = NOW() WHERE id = $1")
+        .bind(huddle)
+        .execute(cm.db())
+        .await
+        .expect("end huddle");
+
+    let frames = join_frames(&cm, huddle, owner).await;
+    assert_eq!(frames.len(), 1, "got: {frames:?}");
+    assert_eq!(frames[0]["type"], "huddle.ended");
+    assert_eq!(frames[0]["huddle_id"], json!(huddle));
+    assert_eq!(frames[0]["workspace_id"], json!(ws));
+    assert_eq!(frames[0]["channel_id"], json!(ch));
+
+    assert!(
+        join_frames(&cm, huddle, stranger).await.is_empty(),
+        "someone the huddle would never have let in is told nothing"
+    );
+    assert!(staged(cm.db(), huddle).await.is_empty());
+    assert!(cm.huddle_redis_members(huddle).await.is_empty());
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_huddle_ending_reaches_whoever_was_invited_to_it(pool: PgPool) {
+    let cm = manager(pool).await;
+    let (owner, ws, ch) = seed_member_in_channel(cm.db()).await;
+    let invited = seed_user(cm.db()).await;
+    add_ws_member(cm.db(), ws, invited).await;
+    let bystander = seed_user(cm.db()).await;
+    add_ws_member(cm.db(), ws, bystander).await;
+    let huddle = seed_huddle(cm.db(), ws, Some(ch), owner, None).await;
+    invite_to_huddle(cm.db(), huddle, invited, owner).await;
+    let (_invited_conn, mut invited_rx) = fake_conn(&cm, invited);
+    let (_bystander_conn, mut bystander_rx) = fake_conn(&cm, bystander);
+
+    let ended = json!({
+        "huddle_id": huddle,
+        "workspace_id": ws,
+        "channel_id": ch,
+        "dm_partner_id": null,
+        "initiator_id": owner,
+    });
+    crate::event_consumer::handle_event("huddle.ended", &ended, &cm).await;
+
+    assert_eq!(
+        frame_types(&mut invited_rx),
+        ["huddle.ended"],
+        "their ring has a call to stop for"
+    );
+    assert!(frame_types(&mut bystander_rx).is_empty());
+}
