@@ -19,7 +19,10 @@ pub fn workspace_stream(workspace_id: Uuid) -> String {
 /// A ring is in the log so the worker can be handed it at least once; a client
 /// reconnecting minutes later must not be rung for a call that is over.
 pub fn replays_to_clients(event_type: &str) -> bool {
-    event_type != "huddle.ring"
+    !matches!(
+        event_type,
+        "huddle.ring" | "huddle.member_joined" | "huddle.member_left"
+    )
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -181,7 +184,8 @@ mod tests {
     fn a_ring_is_never_replayed_to_a_client() {
         assert!(!replays_to_clients("huddle.ring"));
         assert!(replays_to_clients("message.created"));
-        assert!(replays_to_clients("huddle.member_joined"));
+        assert!(!replays_to_clients("huddle.member_joined"));
+        assert!(!replays_to_clients("huddle.member_left"));
     }
 
     #[test]
