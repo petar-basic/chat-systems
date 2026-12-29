@@ -63,6 +63,7 @@ export const QUERY_KEYS = {
   apps: (workspaceId: string) => ['apps', workspaceId] as const,
   calendars: (workspaceId: string) => ['apps', workspaceId, 'calendars'] as const,
   appDirectory: (workspaceId: string) => ['apps', workspaceId, 'directory'] as const,
+  botAppsAll: () => ['bot-apps'] as const,
   botApps: (workspaceId: string) => ['bot-apps', workspaceId] as const,
   activeApps: (workspaceId: string) => ['bot-apps', workspaceId, 'active'] as const,
   botAppShortcuts: (appId: string) => ['bot-app-shortcuts', appId] as const,
@@ -72,7 +73,10 @@ export const QUERY_KEYS = {
   appHome: (appId: string) => ['app-home', appId] as const,
 
   scheduledMessages: (workspaceId: string) => ['scheduled-messages', workspaceId] as const,
+  sentMessagesAll: () => ['sent-messages'] as const,
   sentMessages: (workspaceId: string) => ['sent-messages', workspaceId] as const,
+  customEmojiAll: () => ['custom-emoji'] as const,
+  customEmoji: (workspaceId: string) => ['custom-emoji', workspaceId] as const,
   recentSearches: (workspaceId: string) => ['recent-searches', workspaceId] as const,
   gifSettingsAll: () => ['gif-settings'] as const,
   gifSettings: (workspaceId: string) => ['gif-settings', workspaceId] as const,
@@ -118,6 +122,7 @@ export const QUERY_KEYS = {
   pollVote: (pollId: string) => ['polls', pollId, 'vote'] as const,
   pollVoters: (pollId: string, tally: string) => ['polls', pollId, 'voters', tally] as const,
 
+  listsAll: () => ['lists'] as const,
   channelLists: (workspaceId: string, channelId: string) => ['lists', 'of', workspaceId, channelId] as const,
   listsOf: (workspaceId: string) => ['lists', 'of', workspaceId] as const,
   list: (listId: string) => ['lists', listId, 'detail'] as const,

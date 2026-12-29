@@ -73,6 +73,9 @@ instead of building from source (see [Upgrade](docs/RUNBOOK.md#upgrade)).
 
 - Desktop notifications from the browser show the app's icon.
 - The spinner shown while a workspace loads is in the middle of the page.
+- A message or a change that reached the app out of order, or while it was catching up after a
+  lost connection, no longer stays missing until the next refresh. After a long time offline,
+  lists, the channel list, members and custom emoji refresh too.
 
 ## [4.9.0] — 2026-12-28
 

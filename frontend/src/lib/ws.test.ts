@@ -22,35 +22,3 @@ describe('isNewerStreamId', () => {
     expect(isNewerStreamId('100-1', 'nonsense')).toBe(true);
   });
 });
-
-describe('duplicate suppression', () => {
-  /** The dispatch guard, expressed on its own: apply only what is strictly newer. */
-  function applied(ids: string[]): string[] {
-    let seen: string | undefined;
-    const out: string[] = [];
-    for (const id of ids) {
-      if (seen && !isNewerStreamId(id, seen)) continue;
-      seen = id;
-      out.push(id);
-    }
-    return out;
-  }
-
-  it('drops an event that arrives again in a replay', () => {
-    expect(applied(['100-0', '100-1', '100-1', '100-2'])).toEqual(['100-0', '100-1', '100-2']);
-  });
-
-  it('drops a whole overlapping window, not just exact repeats', () => {
-    // Replay hands back 100-1..100-3 after they were already seen live.
-    expect(applied(['100-1', '100-2', '100-3', '100-1', '100-2', '100-3', '100-4'])).toEqual([
-      '100-1',
-      '100-2',
-      '100-3',
-      '100-4',
-    ]);
-  });
-
-  it('keeps everything when nothing repeats', () => {
-    expect(applied(['9-0', '10-0', '100-0'])).toEqual(['9-0', '10-0', '100-0']);
-  });
-});

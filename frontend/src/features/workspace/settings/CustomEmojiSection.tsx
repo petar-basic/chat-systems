@@ -5,7 +5,8 @@ import { Button } from '@/shared/components/Button/Button';
 import { getApiForInstance } from '@/shared/hooks/useCurrentApi';
 import { useQueryClient } from '@tanstack/react-query';
 import { Trash2, Upload } from 'lucide-react';
-import { useCustomEmoji, customEmojiKey } from '@/features/workspace/hooks/useCustomEmoji';
+import { useCustomEmoji } from '@/features/workspace/hooks/useCustomEmoji';
+import { QUERY_KEYS } from '@/shared/constants';
 import { useMediaLinks } from '@/shared/hooks/useMediaUrl';
 import { toUserMessage } from '@/lib/errors';
 import { toast } from '@/shared/components/Toast';
@@ -28,7 +29,7 @@ export function CustomEmojiSection({ workspaceId, instanceUrl }: Props) {
 
   const client = getApiForInstance(instanceUrl);
   const mediaLink = useMediaLinks();
-  const refresh = () => queryClient.invalidateQueries({ queryKey: customEmojiKey(workspaceId) });
+  const refresh = () => queryClient.invalidateQueries({ queryKey: QUERY_KEYS.customEmoji(workspaceId) });
 
   const handleUpload = async (e: FormEvent) => {
     e.preventDefault();
