@@ -2,7 +2,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::common::*;
-use crate::messaging::stream_group::{Delivery, StreamGroup};
+use crate::messaging::stream_group::{Delivery, StreamGroup, STREAM_INDEX_KEY};
 
 async fn stream_len(state: &crate::state::AppState, workspace_id: Uuid) -> i64 {
     let mut conn = state.redis.clone();
@@ -380,6 +380,157 @@ async fn a_group_lost_on_a_live_stream_is_recreated(pool: PgPool) {
     assert!(
         read_without_ack(&mut replica, ch).await.is_some(),
         "the same replica joins the stream again without a restart"
+    );
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_key_that_is_not_a_stream_does_not_stop_the_other_streams(pool: PgPool) {
+    let (app, state) = app_and_state(pool).await;
+    let (owner_id, _, token) = seed_and_login(&app, &state, "stream-owner", false).await;
+    let ws = seed_workspace(&state, owner_id, "Stream WS").await;
+    let ch = seed_channel(&state, ws, owner_id, "main", false).await;
+    let group_name = format!("test-not-a-stream-{}", Uuid::new_v4());
+    let stream = crate::messaging::publisher::workspace_stream(ws);
+    let not_a_stream = crate::messaging::publisher::workspace_stream(Uuid::new_v4());
+
+    say(&app, &token, ch, "warm up").await;
+    let mut conn = state.redis.clone();
+    let _: () = redis::cmd("SET")
+        .arg(&not_a_stream)
+        .arg("not a stream")
+        .arg("EX")
+        .arg(120)
+        .query_async(&mut conn)
+        .await
+        .expect("a key that is not a stream");
+    let _: () = redis::cmd("SADD")
+        .arg(STREAM_INDEX_KEY)
+        .arg(&not_a_stream)
+        .query_async(&mut conn)
+        .await
+        .expect("the key joins the index");
+
+    let mut replica = StreamGroup::connect(&state.config.redis_url, &group_name)
+        .await
+        .expect("replica");
+    drain(&mut replica).await;
+    let read_together: redis::RedisResult<redis::Value> = redis::cmd("XREADGROUP")
+        .arg("GROUP")
+        .arg(&group_name)
+        .arg("reads-both")
+        .arg("STREAMS")
+        .arg(&stream)
+        .arg(&not_a_stream)
+        .arg(">")
+        .arg(">")
+        .query_async(&mut conn)
+        .await;
+    say(&app, &token, ch, "work").await;
+    let received = read_without_ack(&mut replica, ch).await.is_some();
+
+    let _: () = redis::cmd("SREM")
+        .arg(STREAM_INDEX_KEY)
+        .arg(&not_a_stream)
+        .query_async(&mut conn)
+        .await
+        .expect("the key leaves the index");
+    let _: () = redis::cmd("DEL")
+        .arg(&not_a_stream)
+        .query_async(&mut conn)
+        .await
+        .expect("the key is deleted");
+
+    assert!(
+        read_together.is_err(),
+        "Redis refuses a read of several streams when one of the keys cannot be read"
+    );
+    assert!(
+        received,
+        "the replica reads the streams it could join and leaves the other key out"
+    );
+}
+
+async fn redis_url_for_a_user_denied(
+    state: &crate::state::AppState,
+    user: &str,
+    command: &str,
+) -> String {
+    let password = Uuid::new_v4().to_string();
+    let mut conn = state.redis.clone();
+    let _: () = redis::cmd("ACL")
+        .arg("SETUSER")
+        .arg(user)
+        .arg("on")
+        .arg(format!(">{password}"))
+        .arg("allkeys")
+        .arg("allchannels")
+        .arg("allcommands")
+        .arg(format!("-{command}"))
+        .query_async(&mut conn)
+        .await
+        .expect("a Redis user with one command denied");
+
+    let (scheme, rest) = state
+        .config
+        .redis_url
+        .split_once("://")
+        .expect("a Redis URL");
+    let host = rest.rsplit_once('@').map_or(rest, |(_, host)| host);
+    format!("{scheme}://{user}:{password}@{host}")
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_replica_refused_group_creation_still_reads_the_groups_that_exist(pool: PgPool) {
+    let (app, state) = app_and_state(pool).await;
+    let (owner_id, _, token) = seed_and_login(&app, &state, "stream-owner", false).await;
+    let ws = seed_workspace(&state, owner_id, "Stream WS").await;
+    let ch = seed_channel(&state, ws, owner_id, "main", false).await;
+    let group_name = format!("test-refused-{}", Uuid::new_v4());
+    let stream = crate::messaging::publisher::workspace_stream(ws);
+
+    say(&app, &token, ch, "warm up").await;
+    let mut before = StreamGroup::connect(&state.config.redis_url, &group_name)
+        .await
+        .expect("the replica before the restart");
+    drain(&mut before).await;
+    drop(before);
+
+    let user = format!("test-no-group-creation-{}", Uuid::new_v4());
+    let url = redis_url_for_a_user_denied(&state, &user, "xgroup|create").await;
+    let mut conn = state.redis.clone();
+    let creation: String = redis::cmd("ACL")
+        .arg("DRYRUN")
+        .arg(&user)
+        .arg("XGROUP")
+        .arg("CREATE")
+        .arg(&stream)
+        .arg(&group_name)
+        .arg("0")
+        .query_async(&mut conn)
+        .await
+        .expect("what Redis answers the user");
+
+    let mut restarted = StreamGroup::connect(&url, &group_name)
+        .await
+        .expect("the replica after the restart");
+    say(&app, &token, ch, "work").await;
+    let received = read_without_ack(&mut restarted, ch).await.is_some();
+    drop(restarted);
+
+    let _: () = redis::cmd("ACL")
+        .arg("DELUSER")
+        .arg(&user)
+        .query_async(&mut conn)
+        .await
+        .expect("the user is removed");
+
+    assert_ne!(
+        creation, "OK",
+        "the user is refused XGROUP CREATE, as everyone is while Redis is full"
+    );
+    assert!(
+        received,
+        "a group that exists is read without creating it again"
     );
 }
 

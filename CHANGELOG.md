@@ -120,6 +120,10 @@ instead of building from source (see [Upgrade](docs/RUNBOOK.md#upgrade)).
   events before the `worker` had handled them, or the record that ends a suspended person's
   sessions. It now refuses new writes instead: an event waits in PostgreSQL and arrives late,
   and nothing Redis holds is dropped.
+- When the `worker` could not start reading one workspace's events, it stopped handling
+  events for every workspace until it could. A full Redis causes that for a workspace that
+  has only just become active. The `worker` now handles the others and tries that one again
+  every 30 seconds.
 - A person who joined or left a huddle while Redis was full or unreachable could be missing
   from the call's record, or stay in it as still there. A call whose last leave was lost
   never ended: its message never said how long it lasted, and somebody invited from outside

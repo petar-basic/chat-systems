@@ -132,34 +132,47 @@ impl StreamGroup {
             }
         };
 
-        let fresh: Vec<String> = keys
-            .iter()
-            .filter(|key| !self.streams.contains(key))
-            .cloned()
-            .collect();
-        self.create_groups(&fresh).await;
-
-        self.streams = keys;
+        let mut joined = Vec::with_capacity(keys.len());
+        for key in keys {
+            if self.streams.contains(&key) || self.join(&key).await {
+                joined.push(key);
+            }
+        }
+        self.streams = joined;
     }
 
-    async fn create_groups(&mut self, keys: &[String]) {
-        for key in keys {
-            // From the beginning of the stream, not from its tail. A group is
-            // only created the first time it meets a stream, and creating it at
-            // the tail would silently skip everything published between the
-            // stream appearing and the worker noticing it.
-            let created: redis::RedisResult<String> = redis::cmd("XGROUP")
-                .arg("CREATE")
-                .arg(key)
-                .arg(&self.group)
-                .arg("0")
-                .arg("MKSTREAM")
-                .query_async(&mut self.conn)
-                .await;
-            if let Err(e) = created {
-                if !e.to_string().contains("BUSYGROUP") {
-                    warn!("{}: failed to create group on {}: {}", self.group, key, e);
-                }
+    async fn join(&mut self, key: &str) -> bool {
+        self.has_group(key).await || self.create_group(key).await
+    }
+
+    async fn has_group(&mut self, key: &str) -> bool {
+        let pending: redis::RedisResult<redis::Value> = redis::cmd("XPENDING")
+            .arg(key)
+            .arg(&self.group)
+            .query_async(&mut self.conn)
+            .await;
+        pending.is_ok()
+    }
+
+    async fn create_group(&mut self, key: &str) -> bool {
+        // From the beginning of the stream, not from its tail. A group is
+        // only created the first time it meets a stream, and creating it at
+        // the tail would silently skip everything published between the
+        // stream appearing and the worker noticing it.
+        let created: redis::RedisResult<String> = redis::cmd("XGROUP")
+            .arg("CREATE")
+            .arg(key)
+            .arg(&self.group)
+            .arg("0")
+            .arg("MKSTREAM")
+            .query_async(&mut self.conn)
+            .await;
+        match created {
+            Ok(_) => true,
+            Err(e) if e.to_string().contains("BUSYGROUP") => true,
+            Err(e) => {
+                warn!("{}: failed to create group on {}: {}", self.group, key, e);
+                false
             }
         }
     }
