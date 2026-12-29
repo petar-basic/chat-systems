@@ -117,7 +117,11 @@ pub(crate) async fn dispatch_delivery(
             }
         }
         let (payload, (status, body)) = if message.is_some() {
-            (delivered.clone(), call(http, &hook, &delivered).await)
+            let allow_private = state.config.webhook_allow_private_targets;
+            (
+                delivered.clone(),
+                call(http, &hook, &delivered, allow_private).await,
+            )
         } else {
             info!(hook_id = %hook.id, "Hook skipped: {MESSAGE_DELETED}");
             (
@@ -213,14 +217,18 @@ struct Outbound {
     signature: String,
 }
 
-async fn prepare(hook: &Hook, event_payload: &serde_json::Value) -> Result<Outbound, String> {
+async fn prepare(
+    hook: &Hook,
+    event_payload: &serde_json::Value,
+    allow_private: bool,
+) -> Result<Outbound, String> {
     let url_str = hook
         .config
         .get("url")
         .and_then(|v| v.as_str())
         .ok_or("config.url missing or not a string")?;
 
-    let url = ssrf::validate_outbound_url(url_str)
+    let url = ssrf::validate_outbound_url_with(url_str, allow_private)
         .await
         .map_err(|e| format!("url failed SSRF validation: {e}"))?;
 
@@ -291,8 +299,9 @@ async fn call(
     http: &reqwest::Client,
     hook: &Hook,
     event_payload: &serde_json::Value,
+    allow_private: bool,
 ) -> (Option<i32>, Option<String>) {
-    match prepare(hook, event_payload).await {
+    match prepare(hook, event_payload, allow_private).await {
         Ok(request) => post(http, &request).await,
         Err(why) => {
             warn!(hook_id = %hook.id, "Hook skipped: {why}");

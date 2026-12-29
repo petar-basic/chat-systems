@@ -699,9 +699,12 @@ command that needs longer should acknowledge and post back through an incoming w
 Outbound targets are still refused if they resolve to a private, loopback or link-local
 address. If your CI is on the same private network and you accept that anyone who can create
 a hook then has the server's network position, set
-`WEBHOOK_ALLOW_PRIVATE_TARGETS=true` on both `chat-api` and `chat-worker`: the api checks a
-URL when it is saved, and the worker checks it again on every delivery of an outgoing
-webhook or an app event.
+`WEBHOOK_ALLOW_PRIVATE_TARGETS=true` on both `chat-api` and `chat-worker`, because both call
+out: the api checks an app's request URL when it is saved and before each slash command or
+interaction it sends, and the worker checks the address on every delivery of an outgoing
+webhook or an app event, and on a command's retry. An outgoing webhook's or a slash command's
+URL only has to be http(s) to be saved, so one that points at an address the instance refuses
+is saved and then never called.
 
 **Nothing to migrate by hand.** Migrations 27 to 35 are additive apart from dropping the old
 `content_search` column, which is a catalog change rather than a rewrite.

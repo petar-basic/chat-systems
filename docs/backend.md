@@ -161,6 +161,9 @@ owns it, only `openapi.rs` and `lib.rs` name a route file, to wire the routers, 
   generated from the backend; CI fails when either is stale.
 - **Webhooks.** Outbound delivery is SSRF-hardened (scheme allow-list, DNS resolution with
   private/loopback/link-local/metadata-IP blocking, redirects disabled) and HMAC-signed.
+  `WEBHOOK_ALLOW_PRIVATE_TARGETS` lets an operator lift the address check for outgoing
+  webhooks, slash commands and apps' request URLs; link previews and Slack import files stay
+  strict.
 
 ### Testing
 
@@ -860,8 +863,11 @@ admin session, with one exception: a channel admin creates, reveals, rotates and
 webhooks and slash commands send what people type to a third-party URL, so they stay with
 workspace admins, and attaching any hook to a private channel needs its membership. Secrets in `config` (`token`, `secret`, …) are redacted on read — `reveal`
 is the only way back to the plaintext value, and it leaves an audit trail. Creating an
-`outgoing_webhook` requires an http(s) `config.url` and mints `config.secret` when omitted
-(the delivery path still runs the full SSRF check per request).
+`outgoing_webhook` requires an http(s) `config.url` and mints `config.secret` when omitted.
+The address is checked on each delivery, not when the hook is saved: a private, loopback or
+link-local target is refused unless the operator set `WEBHOOK_ALLOW_PRIVATE_TARGETS`, as for a
+slash command or an app's request URL, and the refusal is recorded in `hook_executions` with
+its reason. Redirects are never followed.
 
 **A hook acts for the person who made it.** Every time an outgoing webhook would fire and every
 time an incoming webhook is called, `authz::hook_still_acting` asks whether its creator's
