@@ -1655,6 +1655,31 @@ every `realtime` replica finishes the ones that are due, so a replica that resta
 15 seconds loses none and nothing needs configuring for more than one replica. While Redis
 refuses writes there is no wait: the person is gone for the others at once, as before.
 
+Redis also records through which connections a person is in a huddle (`huddle:<id>:sockets`),
+and a person leaves when the last of them is gone. Several `realtime` replicas therefore need
+no sticky routing for huddles: a person whose connection moved to another replica, or who has
+the app open twice through two replicas, is not taken out when the other replica closes the
+connection it had.
+
+Stopping a `realtime` replica (`docker compose stop`, `restart`, `up -d` after an upgrade, a
+rolling update) does not take anybody out of a huddle by itself:
+
+- On SIGTERM the replica starts the 15-second wait for every connection it has in a huddle,
+  which takes a moment, and then exits. It logs
+  `held the leave of N huddle sockets`. Leave it the default 10 seconds between SIGTERM and
+  SIGKILL, or more.
+- People reconnect by themselves, to another replica or to this one when it is back, and
+  nobody sees them leave. Whoever does not reconnect is taken out and recorded as having left
+  at the moment the replica stopped.
+- A replica takes nobody out in its first 35 seconds. With one replica, a restart that lasts
+  longer than 15 seconds would otherwise take everybody out the moment it is back, before
+  their apps have tried again, and end the huddles. So after a restart of the only replica, a
+  person who left during it stays listed for up to 35 seconds after it is back.
+- A replica that is killed (SIGKILL, out of memory, a host that dies) starts no wait. People
+  reconnect as above; somebody who closed the app at that moment and never comes back stays
+  in the huddle's list, and a huddle they were the last in does not end. The connections the
+  dead replica had stop counting within 90 seconds, so they keep nobody else in.
+
 ### How many people one LiveKit holds
 
 That depends on the host, so there is no number here to copy. What is fixed is the port range:

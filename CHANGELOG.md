@@ -108,6 +108,23 @@ instead of building from source (see [Upgrade](docs/RUNBOOK.md#upgrade)).
 - A huddle with one person in it no longer ends when that person's connection is renewed.
   Before, the channel showed it as over and nobody could join it, while the person was still
   in the call.
+- With several `realtime` replicas, a person in a huddle is no longer taken out of it by a
+  replica they are not connected to any more. It happened after their connection moved to
+  another replica (a network change, a renewed sign-in) when the first replica noticed the
+  old connection late, and when they had the app open twice and closed or left the huddle in
+  one window. The others saw them leave while they were in the call, and a huddle they were
+  the only one in ended with *This huddle has ended*. Redis now records through which
+  connections a person is in a huddle, and they leave when the last one is gone. Nothing to
+  configure, and no sticky routing is needed.
+- Stopping or restarting `realtime` no longer leaves people in a huddle who are not there.
+  Before, whoever did not reconnect after a restart stayed in the huddle's list, and a huddle
+  they were the last in never ended. A replica that is told to stop now starts the 15-second
+  wait for everybody it had in a huddle: whoever reconnects never left, and whoever does not
+  is taken out and recorded as having left when the replica stopped. A replica takes nobody
+  out in its first 35 seconds, so a restart of the only replica that lasts longer than 15
+  seconds does not end every huddle before people's apps have reconnected. A replica that is
+  killed instead of stopped still leaves such people listed; see
+  [Huddle SFU (LiveKit)](docs/RUNBOOK.md#huddle-sfu-livekit) in the RUNBOOK.
 - Joining a huddle that has ended says that it has ended and closes the window. Before, the
   app said it could not connect, or, after a lost connection, left the window open with
   nobody in it.
