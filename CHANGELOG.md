@@ -149,6 +149,18 @@ instead of building from source (see [Upgrade](docs/RUNBOOK.md#upgrade)).
   huddle after the 15 seconds unless their app is back by then, and is shown offline when it
   was their only connection. An app that was only slow reconnects by itself and catches up.
   Nothing to configure.
+- A person who leaves a huddle while their app has no connection to `realtime` is no longer
+  listed in it for up to two minutes more. It happened when the network dropped or changed and
+  the person pressed *Leave*, or the call gave up, before the app was connected again: the app
+  had nothing to send the leave over and dropped it, and the connection it had lost stayed open
+  on `realtime` and kept them in the huddle. The others saw them in the call, and a huddle they
+  were the last in ended that much later. The app now checks its connection when a person
+  leaves, and a leave it cannot tell arrived goes out again over its next connection, together
+  with the connection that one replaces; `realtime` then takes the person out at once. An app
+  that is closed before it is connected again is still listed until `realtime` closes the old
+  connection, and so is an app or a browser tab on the version before. Nothing to configure.
+  For WebSocket clients: `huddle.leave` takes the optional `replaces_connection_id` that
+  `huddle.join` takes.
 - An app that `realtime` disconnected for falling behind is now told so. `realtime` closes such
   a connection with code 4003 (*too far behind*), but until now that code never left the
   server, because it was put behind the 256 messages the app had not read yet. The app saw

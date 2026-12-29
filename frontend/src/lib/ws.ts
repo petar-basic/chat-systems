@@ -38,6 +38,7 @@ export class WebSocketClient {
   private lastGapAt = -Infinity;
   private connectionId: string | null = null;
   private previousConnectionId: string | null = null;
+  private leavesInDoubt = new Map<string, number>();
 
   private reconnectListeners = new Set<() => void>();
 
@@ -62,6 +63,7 @@ export class WebSocketClient {
   private static readonly GAP_SPREAD_MS = 4000;
   private static readonly GAP_SPACING_MS = 30000;
   private static readonly REPLAY_WAIT_MS = 10000;
+  private static readonly DEAD_SOCKET_HOLDS_PERSON_MS = 135000;
 
   onStatusChange: ((status: WsConnectionStatus) => void) | null = null;
   onSessionRevoked: ((reason: string) => void) | null = null;
@@ -120,7 +122,8 @@ export class WebSocketClient {
       token = null;
     }
     if (seq !== this.connectSeq) return;
-    this.ws = token ? new WebSocket(url, ['bearer', token]) : new WebSocket(url);
+    const socket = token ? new WebSocket(url, ['bearer', token]) : new WebSocket(url);
+    this.ws = socket;
 
     this.ws.onopen = () => {
       const isReconnect = this.hasConnectedOnce;
@@ -154,11 +157,14 @@ export class WebSocketClient {
 
       if (this.active) this.send({ type: 'activity', active: true });
 
+      this.repeatLeavesInDoubt();
+
       if (isReconnect) this.reconnectListeners.forEach((listener) => listener());
     };
 
     this.ws.onmessage = (evt) => {
       this.lastFrameAt = Date.now();
+      if (this.ws === socket) this.leavesInDoubt.clear();
       try {
         const event = JSON.parse(evt.data) as ServerEvent;
         this.dispatch(event);
@@ -199,6 +205,7 @@ export class WebSocketClient {
     this.stopGapTimer();
     this.missedFrames = false;
     this.replays.clear();
+    this.leavesInDoubt.clear();
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
@@ -358,6 +365,34 @@ export class WebSocketClient {
   leaveChannel(channel_id: string) {
     this.joinedChannels.delete(channel_id);
     this.send({ type: 'channel.leave', channel_id });
+  }
+
+  joinHuddle(huddle_id: string) {
+    this.leavesInDoubt.delete(huddle_id);
+    this.send({ type: 'huddle.join', huddle_id, ...this.replacing() });
+  }
+
+  leaveHuddle(huddle_id: string) {
+    this.leavesInDoubt.set(huddle_id, Date.now());
+    this.sendHuddleLeave(huddle_id);
+    if (this.ws?.readyState === WebSocket.OPEN) this.probe();
+  }
+
+  private sendHuddleLeave(huddle_id: string) {
+    this.send({ type: 'huddle.leave', huddle_id, ...this.replacing() });
+  }
+
+  private replacing() {
+    const replaced = this.replacedConnectionId();
+    return replaced ? { replaces_connection_id: replaced } : {};
+  }
+
+  private repeatLeavesInDoubt() {
+    const heldSince = Date.now() - WebSocketClient.DEAD_SOCKET_HOLDS_PERSON_MS;
+    for (const [huddleId, leftAt] of this.leavesInDoubt) {
+      if (leftAt < heldSince) this.leavesInDoubt.delete(huddleId);
+      else this.sendHuddleLeave(huddleId);
+    }
   }
 
   on(type: string, handler: EventHandler) {

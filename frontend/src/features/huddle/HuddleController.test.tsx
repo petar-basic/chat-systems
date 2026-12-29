@@ -19,7 +19,6 @@ const network = vi.hoisted(() => ({
   openSfu: vi.fn(),
   cancel: vi.fn(),
   reconnected: () => {},
-  replaced: null as string | null,
 }));
 let controls: HuddleControls;
 
@@ -29,23 +28,27 @@ vi.mock('@/shared/hooks/useCurrentApi', () => ({
     typed: (request: (client: unknown) => unknown) => request({ GET: network.ice, POST: network.cancel }),
   }),
 }));
-vi.mock('@/lib/instances', () => ({
-  instanceManager: {
-    get: () => ({
-      ws: {
-        send: (frame: { type: string }) => {
-          steps.push(frame.type);
-          sent.push(frame);
+vi.mock('@/lib/instances', () => {
+  const send = (frame: { type: string; huddle_id?: string }) => {
+    steps.push(frame.type);
+    sent.push(frame);
+  };
+  return {
+    instanceManager: {
+      get: () => ({
+        ws: {
+          send,
+          joinHuddle: (huddle_id: string) => send({ type: 'huddle.join', huddle_id }),
+          leaveHuddle: (huddle_id: string) => send({ type: 'huddle.leave', huddle_id }),
+          addReconnectListener: (listener: () => void) => {
+            network.reconnected = listener;
+            return () => {};
+          },
         },
-        addReconnectListener: (listener: () => void) => {
-          network.reconnected = listener;
-          return () => {};
-        },
-        replacedConnectionId: () => network.replaced,
-      },
-    }),
-  },
-}));
+      }),
+    },
+  };
+});
 vi.mock('@/lib/media', async (original) => ({
   ...(await original<typeof import('@/lib/media')>()),
   acquireLocalAudio: network.mic,
@@ -170,7 +173,6 @@ describe('HuddleController', () => {
     vi.clearAllMocks();
     steps.length = 0;
     sent.length = 0;
-    network.replaced = null;
     network.ice.mockImplementation(async () => {
       steps.push('ice');
       return { ice_servers: [{ urls: ['turn:turn.example.com'], username: 'u', credential: 'c' }] };
@@ -513,19 +515,6 @@ describe('HuddleController', () => {
     expect(sfu.announceTracks).toHaveBeenCalledExactlyOnceWith();
     expect(sfu.close).not.toHaveBeenCalled();
     expect(network.openSfu).toHaveBeenCalledOnce();
-  });
-
-  it('names the socket it had before when it joins again, so the gateway stops counting that one', async () => {
-    await connected();
-    expect(frames('huddle.join')).toEqual([{ type: 'huddle.join', huddle_id: 'h-1' }]);
-    sent.length = 0;
-
-    network.replaced = 'conn-1';
-    act(() => network.reconnected());
-
-    expect(frames('huddle.join')).toEqual([
-      { type: 'huddle.join', huddle_id: 'h-1', replaces_connection_id: 'conn-1' },
-    ]);
   });
 
   it('keeps a raised hand up when the gateway comes back, and starts the next call with it down', async () => {
