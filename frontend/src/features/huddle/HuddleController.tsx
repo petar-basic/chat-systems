@@ -36,7 +36,14 @@ const wsFor = (active: ActiveHuddle) => instanceManager.get(active.instanceUrl).
 
 const isOver = (call: ActiveHuddle) => useHuddleStore.getState().active !== call;
 
-const joinMessage = (active: ActiveHuddle) => ({ type: 'huddle.join', huddle_id: active.huddleId });
+const joinMessage = (active: ActiveHuddle) => {
+  const replaced = wsFor(active).replacedConnectionId();
+  return {
+    type: 'huddle.join',
+    huddle_id: active.huddleId,
+    ...(replaced ? { replaces_connection_id: replaced } : {}),
+  };
+};
 
 export function HuddleController() {
   const active = useHuddleStore((s) => s.active);

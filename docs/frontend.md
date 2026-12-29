@@ -1233,7 +1233,12 @@ A huddle that could not be started shows a toast. After a 404 the client reads `
 again first: if that says calls are off, the toast says so and the call buttons go away; a 404
 for anything else, such as a channel that is gone, gets the ordinary toast.
 A reconnect of the gateway socket sends `huddle.join` again and re-announces the local state,
-and does not touch the LiveKit connection. The gateway keeps the person in the huddle for 15
+and does not touch the LiveKit connection. `WebSocketClient` keeps the `connection_id` from
+each socket's `hello`, and every `huddle.join` carries the one of the socket before the current
+one as `replaces_connection_id` (`replacedConnectionId()`). The old socket may have died without
+the gateway noticing, after a network change for example, and the gateway would count it for up
+to two minutes; named like this it stops counting at once, so leaving right after a reconnect
+takes the person out. The gateway keeps the person in the huddle for 15
 seconds after their socket closed, so when they are back in that time the others get only
 `huddle.member_joined`: a join for somebody who is still in the huddle, as for their second
 window, asks LiveKit for nothing, so sound that is playing is not restarted, and each of them

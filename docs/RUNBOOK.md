@@ -1661,6 +1661,13 @@ no sticky routing for huddles: a person whose connection moved to another replic
 the app open twice through two replicas, is not taken out when the other replica closes the
 connection it had.
 
+When the app opens a new connection it tells `realtime` which one it replaces, and Redis
+keeps that for 5 minutes (`huddle:<id>:replaced`). A connection that died without its replica
+noticing, after a network change for example, stays open on that replica for up to two
+minutes; it no longer keeps the person in the huddle once they leave or close the app. An app
+or a browser tab still on a version before this says nothing of the kind, and for it the
+dead connection counts until the replica closes it.
+
 Stopping a `realtime` replica (`docker compose stop`, `restart`, `up -d` after an upgrade, a
 rolling update) does not take anybody out of a huddle by itself:
 
