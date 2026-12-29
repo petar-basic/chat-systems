@@ -389,6 +389,12 @@ pub(crate) async fn handle_event_for(
                     cm.send_to_user(audience, partner, &msg).await;
                 }
             }
+            if let (ServerFrame::HuddleEnded { .. }, Some(huddle_id)) = (&frame, field("huddle_id"))
+            {
+                for invitee in cm.huddle_invitees(huddle_id).await {
+                    cm.send_to_user(audience, invitee, &msg).await;
+                }
+            }
         }
         "channel.read_state" => {
             let (Some(uid), Some(channel_id)) = (field("user_id"), field("channel_id")) else {

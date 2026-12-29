@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO event_outbox (event_id, event_type, workspace_id, payload)\n             VALUES ($1, $2, $3, $4)\n             RETURNING id, created_at",
+  "query": "INSERT INTO event_outbox\n                    (event_id, event_type, workspace_id, payload, created_at, claimed_at)\n             VALUES ($1, $2, $3, $4, NOW() - make_interval(secs => $5),\n                     CASE WHEN $5::float8 > 0 THEN NOW() END)\n             RETURNING id, created_at",
   "describe": {
     "columns": [
       {
@@ -31,7 +31,8 @@
         "Uuid",
         "Text",
         "Uuid",
-        "Jsonb"
+        "Jsonb",
+        "Float8"
       ]
     },
     "nullable": [
@@ -39,5 +40,5 @@
       false
     ]
   },
-  "hash": "a506cc26783ab9c06bc20892eeac0c6f7eb81a92549d39e88d2d1fab203ffd73"
+  "hash": "58d4f0fd7d480b6088c9276a7cf3d80a17577d7742b6d09c1117dc963fb2ca2f"
 }

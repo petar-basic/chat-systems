@@ -8,6 +8,7 @@ use tokio::sync::mpsc;
 use tracing::warn;
 use uuid::Uuid;
 
+use shared_common::huddle_access::HuddleSeat;
 use shared_events::frames::Presence;
 
 pub const WRITER_CHANNEL_CAP: usize = 256;
@@ -37,6 +38,11 @@ pub const BACKPRESSURE_CLOSE_CODE: u16 = 4003;
 
 pub const HUDDLE_TTL_SECS: i64 = 120;
 
+pub const HUDDLE_LEAVE_GRACE: std::time::Duration = std::time::Duration::from_secs(15);
+pub const HELD_LEAVE_SWEEP: std::time::Duration = std::time::Duration::from_secs(1);
+const HELD_LEAVES_KEY: &str = "huddles:leaving";
+const HELD_LEAVE_BATCH: usize = 100;
+
 pub const DEFAULT_HUDDLE_LIMIT: usize = 100;
 
 pub const DRAW_PER_SEC: f32 = 30.0;
@@ -49,6 +55,33 @@ const SCREEN_DRAWING_OFF: &str = "off";
 pub enum HuddleJoin {
     Full { limit: usize },
     Joined,
+    Resumed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HeldLeave {
+    pub huddle_id: Uuid,
+    pub user_id: Uuid,
+    pub held_for: std::time::Duration,
+    hold: String,
+    entry: String,
+}
+
+impl HeldLeave {
+    fn from_entry(entry: &str, closed_at_ms: i64) -> Option<Self> {
+        let mut parts = entry.splitn(3, ':');
+        let huddle_id = parts.next()?.parse().ok()?;
+        let user_id = parts.next()?.parse().ok()?;
+        let hold = parts.next()?.to_string();
+        let held_ms = chrono::Utc::now().timestamp_millis() - closed_at_ms;
+        Some(Self {
+            huddle_id,
+            user_id,
+            held_for: std::time::Duration::from_millis(held_ms.max(0) as u64),
+            hold,
+            entry: entry.to_string(),
+        })
+    }
 }
 
 pub const SESSION_REVOKED_CLOSE_CODE: u16 = 4001;
@@ -113,6 +146,8 @@ pub struct ConnectionManager {
     db: PgPool,
     redis: redis::aio::ConnectionManager,
     huddle_limit: usize,
+    huddle_leave_grace: std::time::Duration,
+    held_leaves_key: String,
     draw_budget: DashMap<Uuid, (f32, std::time::Instant)>,
 }
 
@@ -133,12 +168,21 @@ impl ConnectionManager {
             db,
             redis,
             huddle_limit: DEFAULT_HUDDLE_LIMIT,
+            huddle_leave_grace: HUDDLE_LEAVE_GRACE,
+            held_leaves_key: HELD_LEAVES_KEY.to_string(),
             draw_budget: DashMap::new(),
         }
     }
 
     pub fn with_huddle_limit(mut self, limit: usize) -> Self {
         self.huddle_limit = limit;
+        self
+    }
+
+    #[cfg(test)]
+    pub fn holding_leaves(mut self, grace: std::time::Duration, key: &str) -> Self {
+        self.huddle_leave_grace = grace;
+        self.held_leaves_key = key.to_string();
         self
     }
 
@@ -171,15 +215,31 @@ impl ConnectionManager {
         }
     }
 
-    pub async fn may_join_huddle(&self, huddle_id: Uuid, user_id: Uuid) -> bool {
-        match shared_common::huddle_access::may_join_huddle(&self.db, huddle_id, user_id).await {
-            Ok(allowed) => allowed,
+    pub async fn huddle_seat(&self, huddle_id: Uuid, user_id: Uuid) -> Option<HuddleSeat> {
+        match shared_common::huddle_access::huddle_seat(&self.db, huddle_id, user_id).await {
+            Ok(seat) => seat,
             Err(e) => {
                 warn!(
-                    "may_join_huddle DB error (denying) huddle={} user={}: {}",
+                    "huddle_seat DB error (denying) huddle={} user={}: {}",
                     huddle_id, user_id, e
                 );
-                false
+                None
+            }
+        }
+    }
+
+    pub async fn huddle_invitees(&self, huddle_id: Uuid) -> Vec<Uuid> {
+        let result = sqlx::query_scalar!(
+            "SELECT user_id FROM huddle_invites WHERE huddle_id = $1",
+            huddle_id
+        )
+        .fetch_all(&self.db)
+        .await;
+        match result {
+            Ok(ids) => ids,
+            Err(e) => {
+                warn!("huddle_invitees DB error huddle={}: {}", huddle_id, e);
+                Vec::new()
             }
         }
     }
@@ -846,18 +906,37 @@ impl ConnectionManager {
         .await;
     }
 
-    pub async fn publish_huddle(&self, event_type: &str, payload: serde_json::Value) {
-        let channel = match event_type {
+    fn huddle_channel(event_type: &str) -> &'static str {
+        match event_type {
             "huddle.member_joined" | "huddle.member_left" => "events:huddle",
             _ => "events:huddle-signal",
-        };
+        }
+    }
+
+    pub async fn publish_huddle(&self, event_type: &str, payload: serde_json::Value) {
+        self.publish_huddle_that_happened(event_type, payload, std::time::Duration::ZERO)
+            .await;
+    }
+
+    pub async fn publish_huddle_that_happened(
+        &self,
+        event_type: &str,
+        payload: serde_json::Value,
+        ago: std::time::Duration,
+    ) {
+        let channel = Self::huddle_channel(event_type);
         if channel == "events:huddle" {
             if let Some(workspace_id) = self.huddle_workspace_id(&payload).await {
-                self.log_membership(workspace_id, event_type, &payload)
+                self.log_membership(workspace_id, event_type, &payload, ago)
                     .await;
             }
         }
         self.publish_event(channel, event_type, payload).await;
+    }
+
+    pub async fn announce_huddle(&self, event_type: &str, payload: serde_json::Value) {
+        self.publish_event(Self::huddle_channel(event_type), event_type, payload)
+            .await;
     }
 
     async fn log_membership(
@@ -865,16 +944,20 @@ impl ConnectionManager {
         workspace_id: Uuid,
         event_type: &str,
         payload: &serde_json::Value,
+        ago: std::time::Duration,
     ) {
         let mut event = shared_events::Event::new(event_type, payload.clone());
         let staged = sqlx::query!(
-            "INSERT INTO event_outbox (event_id, event_type, workspace_id, payload)
-             VALUES ($1, $2, $3, $4)
+            "INSERT INTO event_outbox
+                    (event_id, event_type, workspace_id, payload, created_at, claimed_at)
+             VALUES ($1, $2, $3, $4, NOW() - make_interval(secs => $5),
+                     CASE WHEN $5::float8 > 0 THEN NOW() END)
              RETURNING id, created_at",
             event.id,
             event_type,
             workspace_id,
-            payload
+            payload,
+            ago.as_secs_f64()
         )
         .fetch_one(&self.db)
         .await;
@@ -965,6 +1048,10 @@ impl ConnectionManager {
 
     fn huddle_screens_key(huddle_id: &Uuid) -> String {
         format!("huddle:{huddle_id}:screens")
+    }
+
+    fn huddle_leaving_key(huddle_id: &Uuid) -> String {
+        format!("huddle:{huddle_id}:leaving")
     }
 
     pub fn allow_draw(&self, user_id: Uuid) -> bool {
@@ -1061,12 +1148,14 @@ impl ConnectionManager {
             end
             redis.call('SADD', KEYS[1], ARGV[1])
             redis.call('EXPIRE', KEYS[1], tonumber(ARGV[3]))
-            return 1
+            return 1 + redis.call('HDEL', KEYS[2], ARGV[1])
             ",
         );
+        let leaving = Self::huddle_leaving_key(&huddle_id);
         let mut conn = self.redis.clone();
         let joined: redis::RedisResult<i64> = script
             .key(Self::huddle_members_key(&huddle_id))
+            .key(&leaving)
             .arg(user_id.to_string())
             .arg(self.huddle_limit)
             .arg(HUDDLE_TTL_SECS)
@@ -1076,10 +1165,110 @@ impl ConnectionManager {
             Ok(code) if code < 0 => HuddleJoin::Full {
                 limit: code.unsigned_abs() as usize,
             },
+            Ok(2) => HuddleJoin::Resumed,
             Ok(_) => HuddleJoin::Joined,
             Err(e) => {
                 warn!("huddle_redis_try_join redis error huddle={huddle_id}: {e}");
+                let _: redis::RedisResult<()> = conn.hdel(&leaving, user_id.to_string()).await;
                 HuddleJoin::Joined
+            }
+        }
+    }
+
+    pub async fn huddle_redis_hold_leave(&self, huddle_id: Uuid, user_id: Uuid) -> bool {
+        let hold = Uuid::new_v4().to_string();
+        let mut conn = self.redis.clone();
+        let held: redis::RedisResult<()> = redis::pipe()
+            .atomic()
+            .hset(
+                Self::huddle_leaving_key(&huddle_id),
+                user_id.to_string(),
+                &hold,
+            )
+            .ignore()
+            .zadd(
+                &self.held_leaves_key,
+                format!("{huddle_id}:{user_id}:{hold}"),
+                chrono::Utc::now().timestamp_millis(),
+            )
+            .ignore()
+            .query_async(&mut conn)
+            .await;
+        match held {
+            Ok(()) => true,
+            Err(e) => {
+                warn!("huddle_redis_hold_leave redis error huddle={huddle_id}: {e}");
+                false
+            }
+        }
+    }
+
+    pub async fn huddle_redis_due_leaves(&self) -> Vec<HeldLeave> {
+        let due_before =
+            chrono::Utc::now().timestamp_millis() - self.huddle_leave_grace.as_millis() as i64;
+        let mut conn = self.redis.clone();
+        let entries: redis::RedisResult<Vec<(String, f64)>> = redis::cmd("ZRANGEBYSCORE")
+            .arg(&self.held_leaves_key)
+            .arg("-inf")
+            .arg(due_before)
+            .arg("WITHSCORES")
+            .arg("LIMIT")
+            .arg(0)
+            .arg(HELD_LEAVE_BATCH)
+            .query_async(&mut conn)
+            .await;
+        let entries = match entries {
+            Ok(entries) => entries,
+            Err(e) => {
+                warn!("huddle_redis_due_leaves redis error: {e}");
+                return Vec::new();
+            }
+        };
+        let mut due = Vec::with_capacity(entries.len());
+        for (entry, closed_at_ms) in entries {
+            match HeldLeave::from_entry(&entry, closed_at_ms as i64) {
+                Some(held) => due.push(held),
+                None => {
+                    let _: redis::RedisResult<()> = conn.zrem(&self.held_leaves_key, &entry).await;
+                }
+            }
+        }
+        due
+    }
+
+    pub async fn huddle_redis_end_hold(&self, held: &HeldLeave) -> bool {
+        let script = redis::Script::new(
+            r"
+            redis.call('ZREM', KEYS[1], ARGV[1])
+            if redis.call('HGET', KEYS[2], ARGV[2]) ~= ARGV[3] then return 0 end
+            redis.call('HDEL', KEYS[2], ARGV[2])
+            if ARGV[4] == '1' then return 0 end
+            redis.call('SREM', KEYS[3], ARGV[2])
+            redis.call('HDEL', KEYS[4], ARGV[2])
+            return 1
+            ",
+        );
+        let here = self.user_in_huddle_local(held.user_id, held.huddle_id);
+        let mut conn = self.redis.clone();
+        let ended: redis::RedisResult<i64> = script
+            .key(&self.held_leaves_key)
+            .key(Self::huddle_leaving_key(&held.huddle_id))
+            .key(Self::huddle_members_key(&held.huddle_id))
+            .key(Self::huddle_screens_key(&held.huddle_id))
+            .arg(&held.entry)
+            .arg(held.user_id.to_string())
+            .arg(&held.hold)
+            .arg(if here { "1" } else { "0" })
+            .invoke_async(&mut conn)
+            .await;
+        match ended {
+            Ok(left) => left == 1,
+            Err(e) => {
+                warn!(
+                    "huddle_redis_end_hold redis error huddle={}: {e}",
+                    held.huddle_id
+                );
+                false
             }
         }
     }
@@ -1090,6 +1279,9 @@ impl ConnectionManager {
         let removed: redis::RedisResult<i64> = conn.srem(&key, user_id.to_string()).await;
         let _: redis::RedisResult<()> = conn
             .hdel(Self::huddle_screens_key(&huddle_id), user_id.to_string())
+            .await;
+        let _: redis::RedisResult<()> = conn
+            .hdel(Self::huddle_leaving_key(&huddle_id), user_id.to_string())
             .await;
         match removed {
             Ok(removed) => removed > 0,

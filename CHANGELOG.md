@@ -98,6 +98,24 @@ instead of building from source (see [Upgrade](docs/RUNBOOK.md#upgrade)).
 - Joining a huddle you are already in from another window or device ends it in the first one,
   and says why there.
 - A huddle that could not be started says so, instead of nothing happening.
+- A person in a huddle no longer leaves it and joins it again on everyone's screen every 15
+  minutes, when their sign-in token runs out and the app opens a new connection. A connection
+  that closes without the person pressing *Leave* now keeps them in the huddle for 15 seconds,
+  and they are taken out only if they are not back by then. Someone who closes the tab or
+  loses the network is listed for those 15 seconds, and a huddle they were the last in ends
+  15 seconds later. With several `realtime` replicas any of them finishes the wait, so one
+  that restarts in that time loses nothing.
+- A huddle with one person in it no longer ends when that person's connection is renewed.
+  Before, the channel showed it as over and nobody could join it, while the person was still
+  in the call.
+- Joining a huddle that has ended says that it has ended and closes the window. Before, the
+  app said it could not connect, or, after a lost connection, left the window open with
+  nobody in it.
+- An incoming call stops ringing when its huddle ends, for example when the caller hangs up
+  or could not connect, also for someone invited from outside the channel. Before, it rang
+  until it was answered or declined.
+- Coming back to a workspace while in one of its huddles no longer plays back who left and
+  joined it in the meantime, which made people in the call disappear and come back.
 - Desktop notifications from the browser show the app's icon.
 - The spinner shown while a workspace loads is in the middle of the page.
 - A message or a change that reached the app out of order, or while it was catching up after a

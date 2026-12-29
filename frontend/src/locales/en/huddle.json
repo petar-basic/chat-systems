@@ -84,6 +84,7 @@
     "micFailed": "Couldn't open the microphone.",
     "setupFailed": "Couldn't set up the call. Try again in a moment.",
     "full": "This huddle is full. It holds up to {{limit}} people.",
+    "ended": "This huddle has ended.",
     "connectFailed": "Couldn't connect to the call, so you're not in it. Try again in a moment.",
     "connectionLost": "The connection to the call was lost, so you've left it.",
     "openedElsewhere": "You joined this call in another window, so it ended here.",
