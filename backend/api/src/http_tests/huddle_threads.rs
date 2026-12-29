@@ -1,5 +1,6 @@
 use axum::http::StatusCode;
 use serde_json::{json, Value};
+use shared_events::Event;
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -65,24 +66,44 @@ async fn start(app: &axum::Router, token: &str, ws: Uuid, body: Value) -> (Uuid,
     (id("huddle_id"), id("message_id"))
 }
 
-async fn joins(state: &AppState, huddle: Uuid, user: Uuid) {
-    consumer::handle(
-        state,
-        "huddle.member_joined",
-        &json!({ "huddle_id": huddle, "user_id": user }),
-    )
-    .await
-    .expect("join");
+fn membership(event_type: &str, huddle: Uuid, user: Uuid) -> Event {
+    Event::new(event_type, json!({ "huddle_id": huddle, "user_id": user }))
 }
 
-async fn leaves(state: &AppState, huddle: Uuid, user: Uuid) {
-    consumer::handle(
-        state,
-        "huddle.member_left",
-        &json!({ "huddle_id": huddle, "user_id": user }),
+fn a_moment_ago(mut event: Event) -> Event {
+    event.timestamp -= chrono::Duration::milliseconds(1);
+    event
+}
+
+async fn joins(state: &AppState, huddle: Uuid, user: Uuid) -> Event {
+    let event = membership("huddle.member_joined", huddle, user);
+    consumer::handle(state, &event).await.expect("join");
+    event
+}
+
+async fn leaves(state: &AppState, huddle: Uuid, user: Uuid) -> Event {
+    let event = membership("huddle.member_left", huddle, user);
+    consumer::handle(state, &event).await.expect("leave");
+    event
+}
+
+async fn present(state: &AppState, huddle: Uuid, user: Uuid) -> Option<bool> {
+    sqlx::query_scalar(
+        "SELECT left_at IS NULL FROM huddle_participants WHERE huddle_id = $1 AND user_id = $2",
     )
+    .bind(huddle)
+    .bind(user)
+    .fetch_optional(&state.pool)
     .await
-    .expect("leave");
+    .expect("participant")
+}
+
+async fn ended(state: &AppState, huddle: Uuid) -> bool {
+    sqlx::query_scalar("SELECT ended_at IS NOT NULL FROM huddle_sessions WHERE id = $1")
+        .bind(huddle)
+        .fetch_one(&state.pool)
+        .await
+        .expect("session")
 }
 
 async fn post(
@@ -454,4 +475,144 @@ async fn joins_again_after_writing(app: &axum::Router, state: &AppState, r: &Roo
     joins(state, huddle, r.mia_id).await;
     leaves(state, huddle, r.mia_id).await;
     assert_eq!(following(state, r.mia_id, root).await, Some(true));
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_join_delivered_after_its_leave_does_not_bring_the_person_back(pool: PgPool) {
+    let (app, state) = app_and_state(pool).await;
+    let r = room(&app, &state).await;
+    let (huddle, root) = start(&app, &r.owner, r.ws, json!({ "channel_id": r.channel })).await;
+    joins(&state, huddle, r.owner_id).await;
+
+    let late_join = a_moment_ago(membership("huddle.member_joined", huddle, r.mia_id));
+    leaves(&state, huddle, r.mia_id).await;
+    assert_eq!(present(&state, huddle, r.mia_id).await, Some(false));
+
+    consumer::handle(&state, &late_join).await.expect("join");
+    assert_eq!(
+        present(&state, huddle, r.mia_id).await,
+        Some(false),
+        "the leave is the newer of the two"
+    );
+    assert_eq!(
+        following(&state, r.mia_id, root).await,
+        None,
+        "a join that changed nothing follows nothing"
+    );
+
+    leaves(&state, huddle, r.owner_id).await;
+    assert!(
+        ended(&state, huddle).await,
+        "nobody is left, so the call closes"
+    );
+    let metadata: Value = sqlx::query_scalar("SELECT metadata FROM messages WHERE id = $1")
+        .bind(root)
+        .fetch_one(&state.pool)
+        .await
+        .expect("root");
+    assert_eq!(
+        metadata["participant_ids"],
+        json!([r.owner_id, r.mia_id]),
+        "someone whose join came late was still in the call"
+    );
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_leave_delivered_after_the_person_came_back_leaves_them_in(pool: PgPool) {
+    let (app, state) = app_and_state(pool).await;
+    let r = room(&app, &state).await;
+    let (huddle, root) = start(&app, &r.owner, r.ws, json!({ "channel_id": r.channel })).await;
+    joins(&state, huddle, r.mia_id).await;
+
+    let late_leave = a_moment_ago(membership("huddle.member_left", huddle, r.mia_id));
+    joins(&state, huddle, r.mia_id).await;
+
+    consumer::handle(&state, &late_leave).await.expect("leave");
+    assert_eq!(present(&state, huddle, r.mia_id).await, Some(true));
+    assert_eq!(following(&state, r.mia_id, root).await, Some(true));
+    assert!(
+        !ended(&state, huddle).await,
+        "a call with someone in it stays open"
+    );
+
+    leaves(&state, huddle, r.mia_id).await;
+    assert_eq!(present(&state, huddle, r.mia_id).await, Some(false));
+    assert!(ended(&state, huddle).await);
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_join_delivered_twice_does_not_undo_the_leave_between(pool: PgPool) {
+    let (app, state) = app_and_state(pool).await;
+    let r = room(&app, &state).await;
+    let (huddle, _) = start(&app, &r.owner, r.ws, json!({ "channel_id": r.channel })).await;
+    joins(&state, huddle, r.owner_id).await;
+
+    let join = joins(&state, huddle, r.mia_id).await;
+    let leave = leaves(&state, huddle, r.mia_id).await;
+    consumer::handle(&state, &join).await.expect("join again");
+    assert_eq!(present(&state, huddle, r.mia_id).await, Some(false));
+
+    consumer::handle(&state, &leave).await.expect("leave again");
+    assert_eq!(present(&state, huddle, r.mia_id).await, Some(false));
+    assert!(!ended(&state, huddle).await, "the owner is still there");
+}
+
+async fn in_the_outbox(state: &AppState, workspace: Uuid, event: &Event) {
+    sqlx::query(
+        "INSERT INTO event_outbox (event_id, event_type, workspace_id, payload, created_at) \
+         VALUES ($1, $2, $3, $4, $5)",
+    )
+    .bind(event.id)
+    .bind(&event.event_type)
+    .bind(workspace)
+    .bind(&event.payload)
+    .bind(event.timestamp)
+    .execute(&state.pool)
+    .await
+    .expect("stage the event");
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_call_stays_open_while_a_join_is_still_in_the_outbox(pool: PgPool) {
+    let (app, state) = app_and_state(pool).await;
+    let r = room(&app, &state).await;
+    let (huddle, root) = start(&app, &r.owner, r.ws, json!({ "channel_id": r.channel })).await;
+    joins(&state, huddle, r.owner_id).await;
+
+    let waiting = membership("huddle.member_joined", huddle, r.mia_id);
+    in_the_outbox(&state, r.ws, &waiting).await;
+    leaves(&state, huddle, r.owner_id).await;
+    assert!(
+        !ended(&state, huddle).await,
+        "the person whose join has not arrived yet is in the call"
+    );
+
+    consumer::handle(&state, &waiting).await.expect("join");
+    assert_eq!(present(&state, huddle, r.mia_id).await, Some(true));
+    leaves(&state, huddle, r.mia_id).await;
+    assert!(ended(&state, huddle).await);
+    let metadata: Value = sqlx::query_scalar("SELECT metadata FROM messages WHERE id = $1")
+        .bind(root)
+        .fetch_one(&state.pool)
+        .await
+        .expect("root");
+    assert_eq!(metadata["participant_ids"], json!([r.owner_id, r.mia_id]));
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_leave_that_overtook_its_own_join_still_closes_the_call(pool: PgPool) {
+    let (app, state) = app_and_state(pool).await;
+    let r = room(&app, &state).await;
+    let (huddle, _) = start(&app, &r.owner, r.ws, json!({ "channel_id": r.channel })).await;
+
+    let waiting = membership("huddle.member_joined", huddle, r.owner_id);
+    in_the_outbox(&state, r.ws, &waiting).await;
+    leaves(&state, huddle, r.owner_id).await;
+    assert!(
+        ended(&state, huddle).await,
+        "the join still waiting is older than the leave, so nobody is in the call"
+    );
+
+    consumer::handle(&state, &waiting).await.expect("join");
+    assert_eq!(present(&state, huddle, r.owner_id).await, Some(false));
 }

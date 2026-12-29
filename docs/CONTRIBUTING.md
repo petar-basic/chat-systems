@@ -158,7 +158,10 @@ docs/         this folder
   for one that does not. `publish_scoped` on a durable type still works from anywhere and
   goes through the outbox in a transaction of its own, so it is at-least-once but not atomic
   with anything; use it only where there is no row to be atomic with. The worker's relay
-  publishes whatever the fast path missed.
+  publishes whatever the fast path missed. The gateway has no `EventPublisher`: for the
+  huddle join and leave it originates it does the same three steps itself
+  (`ConnectionManager::log_membership`), and the relay only appends those two, because the
+  room has already heard them.
 - **Every WebSocket frame is a `ServerFrame` variant.** The gateway builds frames from
   `shared_events::frames::ServerFrame` (tagged by `type`), never from ad-hoc JSON, and
   `cargo run --bin chat-ts-events > ../frontend/src/api/serverFrames.ts` generates the

@@ -10,6 +10,9 @@ use axum::Router;
 use chrono::Utc;
 use serde_json::{json, Value};
 use sqlx::PgPool;
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::net::tcp::OwnedReadHalf;
+use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc;
 use tower::ServiceExt;
 use uuid::Uuid;
@@ -262,4 +265,56 @@ pub async fn ws_upgrade_status_with_origin(
 
 pub async fn settle() {
     tokio::time::sleep(Duration::from_millis(20)).await;
+}
+
+pub async fn refusing_redis() -> redis::aio::ConnectionManager {
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind a refusing redis");
+    let port = listener.local_addr().expect("local address").port();
+    tokio::spawn(async move {
+        while let Ok((socket, _)) = listener.accept().await {
+            tokio::spawn(refuse_every_command(socket));
+        }
+    });
+    let client = redis::Client::open(format!("redis://127.0.0.1:{port}")).expect("redis client");
+    redis::aio::ConnectionManager::new(client)
+        .await
+        .expect("connect to the refusing redis")
+}
+
+async fn refuse_every_command(socket: TcpStream) {
+    let (read, mut write) = socket.into_split();
+    let mut read = BufReader::new(read);
+    while let Some(command) = next_command(&mut read).await {
+        let reply: &[u8] = if command.eq_ignore_ascii_case("CLIENT") {
+            b"+OK\r\n"
+        } else {
+            b"-OOM command not allowed when used memory > 'maxmemory'.\r\n"
+        };
+        if write.write_all(reply).await.is_err() {
+            return;
+        }
+    }
+}
+
+async fn next_command(read: &mut BufReader<OwnedReadHalf>) -> Option<String> {
+    let parts = resp_length(read, '*').await?;
+    let mut name = None;
+    for _ in 0..parts {
+        let length = resp_length(read, '$').await?;
+        let mut part = vec![0u8; length + 2];
+        read.read_exact(&mut part).await.ok()?;
+        part.truncate(length);
+        name.get_or_insert_with(|| String::from_utf8_lossy(&part).into_owned());
+    }
+    name
+}
+
+async fn resp_length(read: &mut BufReader<OwnedReadHalf>, marker: char) -> Option<usize> {
+    let mut line = String::new();
+    if read.read_line(&mut line).await.ok()? == 0 {
+        return None;
+    }
+    line.trim_end().strip_prefix(marker)?.parse().ok()
 }

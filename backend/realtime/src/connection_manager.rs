@@ -319,11 +319,12 @@ impl ConnectionManager {
         }
     }
 
-    pub fn leave_huddle(&self, conn_id: &Uuid, huddle_id: Uuid) {
-        if let Some(mut conn) = self.connections.get_mut(conn_id) {
-            conn.subscribed_huddles.remove(&huddle_id);
-            conn.huddle_threads.remove(&huddle_id);
-        }
+    pub fn leave_huddle(&self, conn_id: &Uuid, huddle_id: Uuid) -> bool {
+        let Some(mut conn) = self.connections.get_mut(conn_id) else {
+            return false;
+        };
+        conn.huddle_threads.remove(&huddle_id);
+        conn.subscribed_huddles.remove(&huddle_id)
     }
 
     pub fn hear_huddle_thread(&self, conn_id: &Uuid, huddle_id: Uuid, thread: HuddleThread) {
@@ -863,11 +864,60 @@ impl ConnectionManager {
         };
         if channel == "events:huddle" {
             if let Some(workspace_id) = self.huddle_workspace_id(&payload).await {
-                self.append_to_stream(workspace_id, event_type, &payload)
+                self.log_membership(workspace_id, event_type, &payload)
                     .await;
             }
         }
         self.publish_event(channel, event_type, payload).await;
+    }
+
+    async fn log_membership(
+        &self,
+        workspace_id: Uuid,
+        event_type: &str,
+        payload: &serde_json::Value,
+    ) {
+        let mut event = shared_events::Event::new(event_type, payload.clone());
+        let staged = sqlx::query!(
+            "INSERT INTO event_outbox (event_id, event_type, workspace_id, payload)
+             VALUES ($1, $2, $3, $4)
+             RETURNING id, created_at",
+            event.id,
+            event_type,
+            workspace_id,
+            payload
+        )
+        .fetch_one(&self.db)
+        .await;
+        let row_id = match staged {
+            Ok(row) => {
+                event.timestamp = row.created_at;
+                Some(row.id)
+            }
+            Err(e) => {
+                warn!(
+                    "{} (id={}) is not in the outbox, the stream is its only copy: {}",
+                    event_type, event.id, e
+                );
+                None
+            }
+        };
+
+        if !self.append_to_stream(workspace_id, &event).await {
+            return;
+        }
+        let Some(row_id) = row_id else {
+            return;
+        };
+        let marked = sqlx::query!(
+            "UPDATE event_outbox SET published_at = NOW() WHERE id = $1",
+            row_id
+        )
+        .execute(&self.db)
+        .await;
+        if let Err(e) = marked {
+            warn!("could not mark outbox row {} as published: {}", row_id, e);
+        }
     }
 
     async fn huddle_workspace_id(&self, payload: &serde_json::Value) -> Option<Uuid> {
@@ -887,15 +937,9 @@ impl ConnectionManager {
         }
     }
 
-    async fn append_to_stream(
-        &self,
-        workspace_id: Uuid,
-        event_type: &str,
-        payload: &serde_json::Value,
-    ) {
-        let event = shared_events::Event::new(event_type, payload.clone());
-        let Ok(body) = serde_json::to_string(&event) else {
-            return;
+    async fn append_to_stream(&self, workspace_id: Uuid, event: &shared_events::Event) -> bool {
+        let Ok(body) = serde_json::to_string(event) else {
+            return false;
         };
         let key = shared_events::workspace_stream(workspace_id);
         let mut conn = self.redis.clone();
@@ -914,8 +958,15 @@ impl ConnectionManager {
             .arg(&body)
             .query_async(&mut conn)
             .await;
-        if let Err(e) = appended {
-            warn!("XADD to {} failed for {}: {}", key, event_type, e);
+        match appended {
+            Ok(_) => true,
+            Err(e) => {
+                warn!(
+                    "XADD to {} failed for {} (id={}): {}",
+                    key, event.event_type, event.id, e
+                );
+                false
+            }
         }
     }
 
