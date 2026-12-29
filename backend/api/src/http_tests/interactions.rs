@@ -253,6 +253,57 @@ impl Setup {
         .expect("message")
     }
 
+    async fn owner_does(&self, method: &str, path: &str, body: Option<Value>) {
+        let (status, body) = send(&self.app, method, path, Some(&self.owner_token), body).await;
+        assert_eq!(status, StatusCode::OK, "{body:?}");
+    }
+
+    async fn pressed_by(&self, fake: &FakeApp, token: &str, msg_id: Uuid) -> String {
+        let (status, body) = send(
+            &self.app,
+            "POST",
+            &format!("/api/v1/messages/{msg_id}/actions"),
+            Some(token),
+            Some(json!({ "block_id": "deploy", "action_id": "approve" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body:?}");
+        fake.last()["response_url"]
+            .as_str()
+            .expect("url")
+            .to_string()
+    }
+
+    async fn answer_in_channel(&self, response_url: &str, text: &str) -> (StatusCode, Value) {
+        self.respond(
+            response_url,
+            json!({ "response_type": "in_channel", "text": text }),
+        )
+        .await
+    }
+
+    async fn posted(&self) -> Vec<(Uuid, Option<Uuid>, String)> {
+        sqlx::query_as(
+            "SELECT user_id, thread_parent_id, content FROM messages WHERE channel_id = $1 ORDER BY created_at",
+        )
+        .bind(self.ch_id)
+        .fetch_all(&self.state.pool)
+        .await
+        .expect("messages")
+    }
+
+    async fn followers(&self, root: Uuid) -> Vec<Uuid> {
+        let mut followers: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT user_id FROM thread_follows WHERE root_message_id = $1 AND following",
+        )
+        .bind(root)
+        .fetch_all(&self.state.pool)
+        .await
+        .expect("followers");
+        followers.sort();
+        followers
+    }
+
     async fn open_view(&self, fake: &FakeApp, title: &str) -> Value {
         let msg_id = self.post_deploy().await;
         let (status, body) = self.press(msg_id, "approve", None).await;
@@ -444,6 +495,157 @@ async fn a_response_url_answers_five_times_within_thirty_minutes(pool: PgPool) {
     let (status, body) = s.respond(&third, json!({ "delete_original": true })).await;
     assert_eq!(status, StatusCode::OK, "{body:?}");
     assert!(s.message(msg_id).await.is_none(), "deleted");
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn an_answer_in_an_announcement_channel_needs_a_press_by_its_moderator(pool: PgPool) {
+    let s = setup(pool).await;
+    let fake = fake_app().await;
+    s.connect(&fake).await;
+    let msg_id = s.post_deploy().await;
+    s.owner_does(
+        "PATCH",
+        &format!("/api/v1/channels/{}", s.ch_id),
+        Some(json!({ "post_policy": "moderators" })),
+    )
+    .await;
+
+    let from_owner = s.pressed_by(&fake, &s.owner_token, msg_id).await;
+    let (status, body) = s.answer_in_channel(&from_owner, "Shipped").await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["status"], "posted");
+    assert_eq!(
+        s.posted().await.last(),
+        Some(&(s.bot_user_id, None, "Shipped".to_string()))
+    );
+
+    sqlx::query(
+        "UPDATE channel_members SET role = 'admin'::channel_role WHERE channel_id = $1 AND user_id = $2",
+    )
+    .bind(s.ch_id)
+    .bind(s.bot_user_id)
+    .execute(&s.state.pool)
+    .await
+    .expect("moderator");
+    let before = s.posted().await;
+    let from_member = s.pressed_by(&fake, &s.member_token, msg_id).await;
+    let (status, body) = s.answer_in_channel(&from_member, "Shipped again").await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body:?}");
+    assert_eq!(body["error"], "Only moderators can post in this channel");
+    assert_eq!(s.posted().await, before);
+
+    let (status, body) = s
+        .respond(&from_member, json!({ "text": "Only you see this" }))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["status"], "shown");
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn nothing_is_posted_for_somebody_who_lost_the_channel(pool: PgPool) {
+    let s = setup(pool).await;
+    let fake = fake_app().await;
+    s.connect(&fake).await;
+    s.owner_does(
+        "PUT",
+        &format!("/api/v1/channels/{}/privacy", s.ch_id),
+        Some(json!({ "private": true })),
+    )
+    .await;
+    let msg_id = s.post_deploy().await;
+    let response_url = s.pressed_by(&fake, &s.member_token, msg_id).await;
+    s.owner_does(
+        "DELETE",
+        &format!("/api/v1/channels/{}/members/{}", s.ch_id, s.member_id),
+        None,
+    )
+    .await;
+    let before = s.posted().await;
+
+    let (status, body) = s.answer_in_channel(&response_url, "Shipped").await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body:?}");
+    assert_eq!(body["error"], "Not a member of this channel");
+    assert_eq!(s.posted().await, before);
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn an_archived_channel_takes_no_answer(pool: PgPool) {
+    let s = setup(pool).await;
+    let fake = fake_app().await;
+    s.connect(&fake).await;
+    let msg_id = s.post_deploy().await;
+    let response_url = s.pressed_by(&fake, &s.member_token, msg_id).await;
+    sqlx::query("UPDATE channels SET is_archived = TRUE WHERE id = $1")
+        .bind(s.ch_id)
+        .execute(&s.state.pool)
+        .await
+        .expect("archived");
+    let before = s.posted().await;
+
+    let (status, body) = s.answer_in_channel(&response_url, "Shipped").await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body:?}");
+    assert_eq!(body["error"], "This channel is archived");
+    assert_eq!(s.posted().await, before);
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn an_app_outside_the_channel_answers_whoever_may_post_there(pool: PgPool) {
+    let s = setup(pool).await;
+    let fake = fake_app().await;
+    s.connect(&fake).await;
+    let msg_id = s.post_deploy().await;
+    s.owner_does(
+        "DELETE",
+        &format!("/api/v1/channels/{}/members/{}", s.ch_id, s.bot_user_id),
+        None,
+    )
+    .await;
+    let response_url = s.pressed_by(&fake, &s.member_token, msg_id).await;
+
+    let (status, body) = s.answer_in_channel(&response_url, "Shipped").await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["status"], "posted");
+    assert_eq!(
+        s.posted().await.last(),
+        Some(&(s.bot_user_id, None, "Shipped".to_string()))
+    );
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn an_apps_answer_in_a_thread_follows_it(pool: PgPool) {
+    let s = setup(pool).await;
+    let fake = fake_app().await;
+    s.connect(&fake).await;
+    let messages = format!("/api/v1/channels/{}/messages", s.ch_id);
+    let (status, root) = s
+        .as_member(&messages, json!({ "content": "Can we ship v2?" }))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{root:?}");
+    let root: Uuid = root["id"].as_str().expect("id").parse().expect("uuid");
+    let (status, asked) = s
+        .as_bot(
+            &messages,
+            json!({ "blocks": deploy_blocks(), "thread_parent_id": root }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{asked:?}");
+    let asked: Uuid = asked["id"].as_str().expect("id").parse().expect("uuid");
+    let response_url = s.pressed_by(&fake, &s.member_token, asked).await;
+    sqlx::query("DELETE FROM thread_follows WHERE root_message_id = $1")
+        .bind(root)
+        .execute(&s.state.pool)
+        .await
+        .expect("nobody follows");
+
+    let (status, body) = s.answer_in_channel(&response_url, "Shipped").await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(
+        s.posted().await.last(),
+        Some(&(s.bot_user_id, Some(root), "Shipped".to_string()))
+    );
+    let mut both = vec![s.member_id, s.bot_user_id];
+    both.sort();
+    assert_eq!(s.followers(root).await, both);
 }
 
 #[test_macros::db_test(migrations = "../migrations")]

@@ -76,6 +76,12 @@ instead of building from source (see [Upgrade](docs/RUNBOOK.md#upgrade)).
 - A message or a change that reached the app out of order, or while it was catching up after a
   lost connection, no longer stays missing until the next refresh. After a long time offline,
   lists, the channel list, members and custom emoji refresh too.
+- A workflow's reply in a thread puts the thread in front of the person who started it and
+  anyone it mentions, as a person's reply does.
+- An app's message in the channel, in answer to a button or a message shortcut, is posted only if
+  the person who used it could post there: not in an announcement channel they do not moderate,
+  nor in a channel they have lost access to. In a thread, the answer now puts the thread in front
+  of the person who started it, as any reply does.
 
 ## [4.9.0] — 2026-12-28
 

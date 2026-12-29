@@ -736,6 +736,153 @@ async fn a_reaction_gets_a_reaction_and_a_thread_reply_from_the_owner(pool: PgPo
     );
 }
 
+async fn following(state: &AppState, user: Uuid, root: Uuid) -> Option<bool> {
+    sqlx::query_scalar(
+        "SELECT following FROM thread_follows WHERE user_id = $1 AND root_message_id = $2",
+    )
+    .bind(user)
+    .bind(root)
+    .fetch_optional(&state.pool)
+    .await
+    .unwrap()
+}
+
+async fn unread_threads(app: &axum::Router, token: &str, ws: Uuid) -> Value {
+    let (status, body) = send(
+        app,
+        "GET",
+        &format!("/api/v1/workspaces/{ws}/threads/unread"),
+        Some(token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    body["count"].clone()
+}
+
+async fn asks_for_help(app: &axum::Router, token: &str, channel: Uuid) -> Uuid {
+    let (status, message) = send(
+        app,
+        "POST",
+        &format!("/api/v1/channels/{channel}/messages"),
+        Some(token),
+        Some(json!({ "content": "the printer is on fire" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{message:?}");
+    message["id"].as_str().unwrap().parse().unwrap()
+}
+
+async fn triaged(app: &axum::Router, state: &AppState, token: &str, message: Uuid) {
+    let (status, body) = send(
+        app,
+        "POST",
+        &format!("/api/v1/messages/{message}/reactions"),
+        Some(token),
+        Some(json!({ "emoji": "\u{1F6A8}" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    deliver(state).await;
+    runner::run_pending(state).await.unwrap();
+}
+
+async fn replies_to(state: &AppState, root: Uuid) -> Vec<(Uuid, String)> {
+    sqlx::query_as("SELECT user_id, content FROM messages WHERE thread_parent_id = $1")
+        .bind(root)
+        .fetch_all(&state.pool)
+        .await
+        .unwrap()
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_workflows_thread_reply_follows_the_thread_for_its_author_and_the_mentioned(
+    pool: PgPool,
+) {
+    let (app, state) = app_and_state(pool).await;
+    let (ws, owner_id, _, member_id, member) =
+        workspace_with_member(&app, &state, "wf-follow").await;
+    let (bob_id, _, bob) = seed_and_login(&app, &state, "wf-follow-bob", false).await;
+    let (carol_id, _, carol) = seed_and_login(&app, &state, "wf-follow-carol", false).await;
+    add_ws_member(&state, ws, bob_id, "member").await;
+    add_ws_member(&state, ws, carol_id, "member").await;
+    let help = seed_channel(&state, ws, owner_id, "help", false).await;
+    join(&state, help, &[member_id, bob_id, carol_id]).await;
+    let text =
+        format!("On it, @[Carol]({carol_id}) is looking and @[Test User]({member_id}) is told");
+    built(
+        &app,
+        &member,
+        ws,
+        on_reaction(
+            "Triage",
+            help,
+            "\u{1F6A8}",
+            vec![json!({ "type": "reply_in_thread", "text": text })],
+        ),
+    )
+    .await;
+
+    let root = asks_for_help(&app, &bob, help).await;
+    triaged(&app, &state, &bob, root).await;
+
+    assert_eq!(replies_to(&state, root).await, [(member_id, text)]);
+    assert_eq!(following(&state, bob_id, root).await, Some(true));
+    assert_eq!(following(&state, carol_id, root).await, Some(true));
+    assert_eq!(following(&state, member_id, root).await, None);
+    assert_eq!(unread_threads(&app, &bob, ws).await, 1);
+    assert_eq!(unread_threads(&app, &carol, ws).await, 1);
+    assert_eq!(unread_threads(&app, &member, ws).await, 0);
+
+    let own = asks_for_help(&app, &member, help).await;
+    triaged(&app, &state, &bob, own).await;
+
+    assert_eq!(replies_to(&state, own).await.len(), 1);
+    assert_eq!(following(&state, carol_id, own).await, Some(true));
+    assert_eq!(following(&state, member_id, own).await, None);
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_workflows_thread_reply_leaves_an_author_who_unfollowed_alone(pool: PgPool) {
+    let (app, state) = app_and_state(pool).await;
+    let (ws, owner_id, _, member_id, member) =
+        workspace_with_member(&app, &state, "wf-unfollow").await;
+    let (bob_id, _, bob) = seed_and_login(&app, &state, "wf-unfollow-bob", false).await;
+    add_ws_member(&state, ws, bob_id, "member").await;
+    let help = seed_channel(&state, ws, owner_id, "help", false).await;
+    join(&state, help, &[member_id, bob_id]).await;
+    built(
+        &app,
+        &member,
+        ws,
+        on_reaction(
+            "Triage",
+            help,
+            "\u{1F6A8}",
+            vec![json!({ "type": "reply_in_thread", "text": "On it" })],
+        ),
+    )
+    .await;
+
+    let root = asks_for_help(&app, &bob, help).await;
+    let (status, body) = send(
+        &app,
+        "DELETE",
+        &format!("/api/v1/threads/{root}/follow"),
+        Some(&bob),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    triaged(&app, &state, &bob, root).await;
+
+    assert_eq!(
+        replies_to(&state, root).await,
+        [(member_id, "On it".to_string())]
+    );
+    assert_eq!(following(&state, bob_id, root).await, Some(false));
+}
+
 #[test_macros::db_test(migrations = "../migrations")]
 async fn channel_steps_are_held_to_what_the_owner_may_do_when_they_run(pool: PgPool) {
     let (app, state) = app_and_state(pool).await;

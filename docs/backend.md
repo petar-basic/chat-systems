@@ -1246,6 +1246,8 @@ The threads a person follows, as Slack's *Threads* view lists them. `thread_foll
 row per person and thread root: whether they follow it and how far they have read. Replying
 follows the thread and reads it up to the reply; the first reply follows it for the root's
 author, read up to just before it; a mention in a reply follows it for the person mentioned.
+A workflow's reply follows it for the author and the people mentioned the same way, but not for
+the workflow's creator, who did not write it.
 *Unfollow* is a row with `following = false`, so a later reply does not bring it back — only a
 reply of their own or a mention does. A reply from someone else after `last_read_at` is
 unread. A thread drops out of every count and list once its follower can no longer read the
@@ -1732,7 +1734,7 @@ are in, when its `bot_apps.interactivity` is on and it has a request URL or sock
 | POST | `/views/:view_id/submit` | `{ values }` | `{ outcome: closed\|updated\|pushed\|cleared\|errors, errors }` — the top view only (409 otherwise) |
 | POST | `/views/:view_id/close` | `{ all? }` | `{ status: "closed" }` — back one view, or all of them |
 | POST | `/views/open`, `/views/push`, `/views/update` | bot token; `{ trigger_id, view }` or `{ view_id\|external_id, hash?, view }` | `AppView` — 422 for a used or expired trigger or a fourth view, 409 for a stale `hash` |
-| POST | `/interactions/responses/:token` | no session; `{ text?, blocks?, attachments?, response_type?, replace_original?, delete_original? }` | `{ status: deleted\|replaced\|posted\|shown }` — five uses in 30 minutes; 403 for `replace_original` or `delete_original` on a message the app does not own |
+| POST | `/interactions/responses/:token` | no session; `{ text?, blocks?, attachments?, response_type?, replace_original?, delete_original? }` | `{ status: deleted\|replaced\|posted\|shown }` — five uses in 30 minutes; 403 for `replace_original` or `delete_original` on a message the app does not own, and for `in_channel` when the person who used the element could not post in the channel (archived, an announcement channel they do not moderate, no access to it any more) |
 | GET | `/channels/:ch_id/message-shortcuts` | — | `{ data: AppShortcut[] }` — reader; the message shortcuts of the interactive apps whose bot is a member, none for a guest; also in the channel context as `message_shortcuts` |
 | POST | `/app-shortcuts/:shortcut_id/run` | `{ channel_id?, message_id? }` | `{ status: "ok" }` — member, not a guest (403); a message shortcut needs `message_id` (422) in a channel the bot is in (403); 409 while the app's interactivity is off, 503 *The app did not respond* |
 | GET | `/apps/:app_id/home` | — | `HomeTab { app_id, home: AppHome\|null }` — member, the caller's own Home; 404 while the app's Home tab is off or the app is off |

@@ -19,6 +19,7 @@ use crate::bots::models::AppEvent;
 use crate::messaging::models::{Message, MessageField};
 use crate::profile_fields::models::ProfileFieldKind;
 use crate::state::AppState;
+use crate::threads::repo::ReplyFollows;
 use crate::workspace::details::{self, Details};
 use crate::workspace::membership::{self, stand_down};
 use crate::workspace::models::{Channel, ChannelRole, ChannelType, WorkspaceMember, WorkspaceRole};
@@ -656,7 +657,7 @@ async fn run_step(
                 creator,
                 position,
                 message.channel_id,
-                Some(root.id),
+                Some(&root),
                 step,
             )
             .await?;
@@ -1179,7 +1180,7 @@ async fn post(
     creator: &WorkspaceMember,
     position: usize,
     channel_id: Uuid,
-    thread: Option<Uuid>,
+    root: Option<&Message>,
     step: &Step,
 ) -> Result<Uuid, String> {
     let text = step.text().unwrap_or_default();
@@ -1208,7 +1209,7 @@ async fn post(
         .create_bot_reply_in(
             &mut tx,
             channel_id,
-            thread,
+            root.map(|root| root.id),
             creator.user_id,
             &content,
             &metadata,
@@ -1216,6 +1217,23 @@ async fn post(
         )
         .await
         .map_err(internal)?;
+    if let Some(root) = root {
+        state
+            .thread_repo
+            .follow_on_reply_for_others_in(
+                &mut tx,
+                ReplyFollows {
+                    root_message_id: root.id,
+                    workspace_id,
+                    replier_id: creator.user_id,
+                    root_author_id: root.user_id,
+                    mentioned: &mentioned,
+                    replied_at: message.created_at,
+                },
+            )
+            .await
+            .map_err(internal)?;
+    }
     state
         .workflow_repo
         .record_step_in(
@@ -1233,8 +1251,8 @@ async fn post(
         .map_err(internal)?;
     tx.commit().await.map_err(internal)?;
     state.publisher.dispatch(staged).await;
-    if let Some(root) = thread {
-        crate::threads::routes::announce_reply(state, root, workspace_id).await;
+    if let Some(root) = root {
+        crate::threads::routes::announce_reply(state, root.id, workspace_id).await;
     }
     Ok(message.id)
 }

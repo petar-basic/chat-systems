@@ -32,9 +32,10 @@ use crate::bots::{models::BotApp, Caller};
 use crate::commands::delivery;
 use crate::dto::{DataList, StatusResponse};
 use crate::messaging::models::Message;
-use crate::messaging::routes::remove_message;
+use crate::messaging::routes::{remove_message, thread_root};
 use crate::middleware::AuthUser;
 use crate::state::AppState;
+use crate::threads::repo::ReplyFollows;
 use crate::threads::routes::announce_reply;
 use crate::workspace::models::WorkspaceRole;
 
@@ -637,6 +638,10 @@ async fn post_as_app(
     workspace_id: Uuid,
     composed: &Composed,
 ) -> AppResult<()> {
+    let root = match message.thread_parent_id {
+        Some(parent) => Some(thread_root(state, message.channel_id, parent).await?),
+        None => None,
+    };
     let metadata = composed.merged_into(json!({}));
     let mut tx = state.pool.begin().await?;
     let posted = state
@@ -644,21 +649,37 @@ async fn post_as_app(
         .create_bot_reply_in(
             &mut tx,
             message.channel_id,
-            message.thread_parent_id,
+            root.as_ref().map(|root| root.id),
             app.bot_user_id,
             &composed.content,
             &metadata,
             &[],
         )
         .await?;
+    if let Some(root) = &root {
+        state
+            .thread_repo
+            .follow_on_reply_in(
+                &mut tx,
+                ReplyFollows {
+                    root_message_id: root.id,
+                    workspace_id,
+                    replier_id: app.bot_user_id,
+                    root_author_id: root.user_id,
+                    mentioned: &[],
+                    replied_at: posted.created_at,
+                },
+            )
+            .await?;
+    }
     let staged = state
         .publisher
         .stage_message_created(&mut tx, &posted, workspace_id, &[])
         .await?;
     tx.commit().await?;
     state.publisher.dispatch(staged).await;
-    if let Some(root) = message.thread_parent_id {
-        announce_reply(state, root, workspace_id).await;
+    if let Some(root) = &root {
+        announce_reply(state, root.id, workspace_id).await;
     }
     Ok(())
 }
@@ -738,7 +759,7 @@ async fn answer_interaction(
         return Ok(Json(StatusResponse::new("replaced")));
     }
     if req.response_type.as_deref() == Some("in_channel") {
-        authz::require_not_archived(&channel)?;
+        authz::require_channel_post(&state, channel.id, used.user_id).await?;
         post_as_app(&state, &app, &message, channel.workspace_id, &composed).await?;
         return Ok(Json(StatusResponse::new("posted")));
     }
