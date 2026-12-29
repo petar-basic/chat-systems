@@ -52,7 +52,7 @@ export class WebSocketClient {
   }
 
   private static readonly SESSION_REVOKED_CLOSE_CODE = 4001;
-  /** The gateway dropped us for being too far behind; reconnect straight away. */
+  /** The gateway dropped us for being too far behind; reconnect a second later, as after any close. */
   private static readonly BACKPRESSURE_CLOSE_CODE = 4003;
   private static readonly RECONNECT_BASE_MS = 1000;
   private static readonly RECONNECT_FACTOR = 2;
@@ -186,8 +186,9 @@ export class WebSocketClient {
       }
       if (evt.code === WebSocketClient.BACKPRESSURE_CLOSE_CODE) {
         // Being told is the point: the old behaviour dropped the socket in
-        // silence and waited for a heartbeat to notice. Reconnect now and
-        // replay from the last processed position.
+        // silence and waited for a heartbeat to notice. Reconnect a second
+        // later, as after any close, and replay from the last processed
+        // position.
         logger.warn('WebSocketClient', 'dropped for backpressure', evt.reason);
         this.reconnectAttempts = 0;
       }
