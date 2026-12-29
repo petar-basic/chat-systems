@@ -10,7 +10,7 @@ use tracing::{info, warn};
 
 use shared_events::frames::{Presence, PresenceEntry, ServerFrame};
 
-use crate::connection_manager::{Audience, HuddleJoin};
+use crate::connection_manager::{Audience, HuddleHold, HuddleJoin, HuddleLeave};
 use uuid::Uuid;
 
 use crate::connection_manager::{ConnectionManager, DRAW_MAX_POINTS, WRITER_CHANNEL_CAP};
@@ -27,6 +27,7 @@ const TYPING_COALESCE: Duration = Duration::from_secs(3);
 const INBOUND_FLOOD_CLOSE_CODE: u16 = 4002;
 /// A cap on one frame, so the batch cannot become the flood it replaced.
 const MAX_JOINS_PER_FRAME: usize = 1_000;
+const SHUTDOWN_HOLDS_AT_ONCE: usize = 16;
 
 pub(crate) struct InboundState {
     tokens: f32,
@@ -256,10 +257,7 @@ pub(crate) async fn cleanup(
     cm.activity_set(user_id, *conn_id, false).await;
 
     for huddle_id in huddles {
-        if cm.user_in_huddle_local(user_id, huddle_id) {
-            continue;
-        }
-        hold_huddle_leave(cm, huddle_id, user_id).await;
+        hold_huddle_leave(cm, huddle_id, user_id, *conn_id).await;
     }
 
     if let Some((uid, was_last)) = removed {
@@ -272,16 +270,50 @@ pub(crate) async fn cleanup(
     }
 }
 
-async fn hold_huddle_leave(cm: &Arc<ConnectionManager>, huddle_id: Uuid, user_id: Uuid) {
-    if cm.huddle_redis_hold_leave(huddle_id, user_id).await {
+async fn hold_huddle_leave(
+    cm: &Arc<ConnectionManager>,
+    huddle_id: Uuid,
+    user_id: Uuid,
+    conn_id: Uuid,
+) {
+    let here = cm.user_in_huddle_local(user_id, huddle_id);
+    let hold = cm
+        .huddle_redis_hold_leave(huddle_id, user_id, conn_id, here)
+        .await;
+    if hold != HuddleHold::Refused || here {
         return;
     }
-    cm.huddle_redis_leave(huddle_id, user_id).await;
+    cm.huddle_redis_leave(huddle_id, user_id, conn_id, false)
+        .await;
     cm.publish_huddle(
         "huddle.member_left",
         serde_json::json!({ "huddle_id": huddle_id, "user_id": user_id }),
     )
     .await;
+}
+
+pub(crate) async fn hold_huddles_for_shutdown(cm: &Arc<ConnectionManager>) -> usize {
+    let sockets = cm.stop_admitting_to_huddles();
+    let held = sockets.len();
+    futures_util::stream::iter(sockets)
+        .for_each_concurrent(SHUTDOWN_HOLDS_AT_ONCE, |socket| async move {
+            hold_huddle_leave(cm, socket.huddle_id, socket.user_id, socket.conn_id).await;
+        })
+        .await;
+    held
+}
+
+pub(crate) async fn keep_finishing_held_leaves(
+    cm: Arc<ConnectionManager>,
+    startup_wait: Duration,
+    every: Duration,
+) {
+    tokio::time::sleep(startup_wait).await;
+    let mut tick = interval(every);
+    loop {
+        tick.tick().await;
+        finish_held_leaves(&cm).await;
+    }
 }
 
 pub(crate) async fn finish_held_leaves(cm: &Arc<ConnectionManager>) {
@@ -523,7 +555,10 @@ async fn route_client_message(
                 info!("User {} told huddle {} has ended", user_id, huddle_id);
                 return;
             }
-            let join = cm.huddle_redis_try_join(huddle_id, user_id).await;
+            if cm.is_closing() {
+                return;
+            }
+            let join = cm.huddle_redis_try_join(huddle_id, user_id, *conn_id).await;
             if let HuddleJoin::Full { limit } = join {
                 let full = ServerFrame::HuddleFull { huddle_id, limit };
                 cm.send_to_conn(*conn_id, &frame_text(&full));
@@ -557,8 +592,11 @@ async fn route_client_message(
                 return;
             };
             let was_let_in = cm.leave_huddle(conn_id, huddle_id);
-            if !cm.user_in_huddle_local(user_id, huddle_id) {
-                let was_held = cm.huddle_redis_leave(huddle_id, user_id).await;
+            let here = cm.user_in_huddle_local(user_id, huddle_id);
+            let leave = cm
+                .huddle_redis_leave(huddle_id, user_id, *conn_id, here)
+                .await;
+            if let HuddleLeave::Left { was_held } = leave {
                 if was_let_in || was_held {
                     cm.publish_huddle(
                         "huddle.member_left",

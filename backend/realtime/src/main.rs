@@ -42,6 +42,7 @@ struct AppState {
 }
 
 const CONSUMER_STALE_SECS: i64 = 60;
+const SHUTDOWN_HOLD_DEADLINE: Duration = Duration::from_secs(5);
 
 fn now_unix() -> i64 {
     std::time::SystemTime::now()
@@ -116,16 +117,11 @@ async fn main() -> anyhow::Result<()> {
         });
     }
 
-    {
-        let cm = cm.clone();
-        tokio::spawn(async move {
-            let mut tick = tokio::time::interval(connection_manager::HELD_LEAVE_SWEEP);
-            loop {
-                tick.tick().await;
-                ws_handler::finish_held_leaves(&cm).await;
-            }
-        });
-    }
+    tokio::spawn(ws_handler::keep_finishing_held_leaves(
+        cm.clone(),
+        connection_manager::HELD_LEAVE_STARTUP_WAIT,
+        connection_manager::HELD_LEAVE_SWEEP,
+    ));
 
     let consumer_cm = cm.clone();
     let redis_url = config.redis_url.clone();
@@ -145,6 +141,7 @@ async fn main() -> anyhow::Result<()> {
         }
     });
 
+    let stopping = cm.clone();
     let state = AppState {
         cm,
         apps,
@@ -168,7 +165,10 @@ async fn main() -> anyhow::Result<()> {
 
     let listener = tokio::net::TcpListener::bind(addr).await?;
     axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown_signal())
+        .with_graceful_shutdown(async move {
+            shutdown_signal().await;
+            hold_huddles(&stopping).await;
+        })
         .await?;
 
     Ok(())
@@ -384,5 +384,15 @@ async fn shutdown_signal() {
         _ = terminate => {},
     }
 
-    info!("shutdown signal received, draining connections");
+    info!("shutdown signal received");
+}
+
+async fn hold_huddles(cm: &Arc<ConnectionManager>) {
+    let holding = ws_handler::hold_huddles_for_shutdown(cm);
+    match tokio::time::timeout(SHUTDOWN_HOLD_DEADLINE, holding).await {
+        Ok(sockets) => info!("held the leave of {} huddle sockets", sockets),
+        Err(_) => warn!(
+            "ran out of time holding the leaves of huddle sockets, whoever does not reconnect stays listed"
+        ),
+    }
 }
