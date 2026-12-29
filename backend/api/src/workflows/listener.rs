@@ -19,17 +19,17 @@ pub async fn start_listener(state: Arc<AppState>) {
 
     loop {
         for delivery in group.next_batch().await {
-            async {
-                if let Err(e) = handle(&state, &delivery.event).await {
+            let handled = match handle(&state, &delivery.event).await {
+                Ok(_) => true,
+                Err(e) => {
                     warn!(
                         event_id = %delivery.event.id,
                         "could not start the workflows an event triggers: {}", e
                     );
+                    false
                 }
-            }
-            .await;
-
-            group.ack(&delivery.key, &delivery.id).await;
+            };
+            group.settle(&delivery, handled).await;
         }
     }
 }

@@ -278,3 +278,35 @@ pub fn urlencode(value: &str) -> String {
         })
         .collect()
 }
+
+pub async fn seed_message(state: &AppState, channel: Uuid, author: Uuid, content: &str) -> Uuid {
+    sqlx::query_scalar(
+        "INSERT INTO messages (channel_id, user_id, content) VALUES ($1, $2, $3) RETURNING id",
+    )
+    .bind(channel)
+    .bind(author)
+    .bind(content)
+    .fetch_one(&state.pool)
+    .await
+    .expect("seed message")
+}
+
+pub async fn without_table<T>(
+    state: &AppState,
+    table: &str,
+    work: impl std::future::Future<Output = T>,
+) -> T {
+    let rename = |from: String, to: String| async move {
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "ALTER TABLE {from} RENAME TO {to}"
+        )))
+        .execute(&state.pool)
+        .await
+        .expect("rename a table");
+    };
+    let away = format!("{table}_away");
+    rename(table.to_string(), away.clone()).await;
+    let outcome = work.await;
+    rename(away, table.to_string()).await;
+    outcome
+}

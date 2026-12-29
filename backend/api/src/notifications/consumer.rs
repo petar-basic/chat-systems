@@ -29,34 +29,30 @@ pub async fn start_consumer(
 
     loop {
         for delivery in group.next_batch().await {
-            // An async block rather than a bare match so that skipping an event
-            // cannot skip its acknowledgement: `continue` will not compile here,
-            // which is the point.
-            async {
-                match delivery.event.event_type.as_str() {
-                    "message.created" => {
-                        notify_message(
-                            &app_state,
-                            &repo,
-                            &push,
-                            &mut pub_conn,
-                            &delivery.event.payload,
-                        )
-                        .await;
-                    }
-                    "huddle.ring" => {
-                        notify_ring(&app_state, &repo, &push, &mut pub_conn, &delivery.event).await;
-                    }
-                    "list.comment_upserted" | "list.assigned" => {
-                        notify_list(&app_state, &repo, &push, &mut pub_conn, &delivery.event).await;
-                    }
-                    _ => {}
-                }
-            }
-            .await;
-
-            group.ack(&delivery.key, &delivery.id).await;
+            let handled = handle(&app_state, &repo, &push, &mut pub_conn, &delivery.event).await;
+            group.settle(&delivery, handled).await;
         }
+    }
+}
+
+#[must_use]
+pub async fn handle(
+    state: &crate::state::AppState,
+    repo: &NotificationRepo,
+    push: &PushSender,
+    pub_conn: &mut redis::aio::ConnectionManager,
+    event: &Event,
+) -> bool {
+    match event.event_type.as_str() {
+        "message.created" => notify_message(state, repo, push, pub_conn, &event.payload).await,
+        "huddle.ring" => {
+            notify_ring(state, repo, push, pub_conn, event).await;
+            true
+        }
+        "list.comment_upserted" | "list.assigned" => {
+            notify_list(state, repo, push, pub_conn, event).await
+        }
+        _ => true,
     }
 }
 
@@ -247,14 +243,15 @@ pub async fn notify_message(
     push: &PushSender,
     pub_conn: &mut redis::aio::ConnectionManager,
     event_payload: &serde_json::Value,
-) {
+) -> bool {
     let content = preview_text(event_payload);
     let origin = Origin::of(event_payload, &content);
-    let (Some(channel_id), Some(sender)) = (
+    let (Some(channel_id), Some(sender), Some(message_id)) = (
         origin.channel_uuid,
         origin.sender_id.and_then(|v| v.parse::<uuid::Uuid>().ok()),
+        origin.message_id.and_then(|v| v.parse::<uuid::Uuid>().ok()),
     ) else {
-        return;
+        return true;
     };
 
     let bot = event_payload.pointer("/metadata/bot");
@@ -270,7 +267,7 @@ pub async fn notify_message(
         Ok(recipients) => recipients,
         Err(e) => {
             warn!(channel_id = %channel_id, "Notification consumer: failed to read recipients: {e}");
-            return;
+            return false;
         }
     };
 
@@ -282,7 +279,7 @@ pub async fn notify_message(
             Ok(followers) => followers.into_iter().collect(),
             Err(e) => {
                 warn!(root_message_id = %root, "Notification consumer: failed to read thread followers: {e}");
-                HashSet::new()
+                return false;
             }
         },
         None => HashSet::new(),
@@ -301,7 +298,13 @@ pub async fn notify_message(
     );
 
     let mentioned: HashSet<uuid::Uuid> = mentioned_ids(event_payload).into_iter().collect();
-    let keywords = keyword_matches(repo, channel_id, author, event_payload).await;
+    let keywords = match keyword_matches(repo, channel_id, author, event_payload).await {
+        Ok(keywords) => keywords,
+        Err(e) => {
+            warn!(channel_id = %channel_id, "Notification consumer: failed to match keywords: {e}");
+            return false;
+        }
+    };
     let reasons: Vec<(uuid::Uuid, Reason)> = recipients
         .iter()
         .filter_map(|r| {
@@ -315,7 +318,7 @@ pub async fn notify_message(
         })
         .collect();
     if reasons.is_empty() {
-        return;
+        return true;
     }
 
     let mut names = Names::of(state, &origin).await;
@@ -326,6 +329,14 @@ pub async fn notify_message(
         message_id: origin.thread_parent_id,
         ..origin
     };
+    match state.message_repo.find_by_id(message_id).await {
+        Ok(Some(_)) => {}
+        Ok(None) => return true,
+        Err(e) => {
+            warn!(message_id = %message_id, "Notification consumer: failed to check the message is still there: {e}");
+            return false;
+        }
+    }
     let via = Via { state, repo, push };
     for (uid, reason) in reasons {
         let at = if reason == Reason::Reply {
@@ -344,6 +355,7 @@ pub async fn notify_message(
         said.email &= !reminder;
         deliver(&via, pub_conn, uid, at, &said, &data).await;
     }
+    true
 }
 
 async fn keyword_matches(
@@ -351,7 +363,7 @@ async fn keyword_matches(
     channel_id: uuid::Uuid,
     author: Option<uuid::Uuid>,
     payload: &serde_json::Value,
-) -> HashMap<uuid::Uuid, String> {
+) -> sqlx::Result<HashMap<uuid::Uuid, String>> {
     let content = crate::messaging::routes::addressed_text(
         payload
             .get("content")
@@ -360,18 +372,13 @@ async fn keyword_matches(
         payload.pointer("/metadata/forwarded_from").is_some(),
     );
     if content.trim().is_empty() {
-        return HashMap::new();
+        return Ok(HashMap::new());
     }
-    match repo.keyword_matches(channel_id, author, &content).await {
-        Ok(matches) => matches
-            .into_iter()
-            .map(|m| (m.user_id, m.keyword))
-            .collect(),
-        Err(e) => {
-            warn!(channel_id = %channel_id, "Notification consumer: failed to match keywords: {e}");
-            HashMap::new()
-        }
-    }
+    let matches = repo.keyword_matches(channel_id, author, &content).await?;
+    Ok(matches
+        .into_iter()
+        .map(|m| (m.user_id, m.keyword))
+        .collect())
 }
 
 struct Via<'a> {
@@ -574,12 +581,12 @@ pub async fn notify_list(
     push: &PushSender,
     pub_conn: &mut redis::aio::ConnectionManager,
     event: &Event,
-) {
+) -> bool {
     let payload = &event.payload;
     let text = |name: &str| payload.get(name).and_then(|v| v.as_str());
     let uuid = |name: &str| text(name).and_then(|v| v.parse::<uuid::Uuid>().ok());
     let (Some(list_id), Some(item_id)) = (uuid("list_id"), uuid("item_id")) else {
-        return;
+        return true;
     };
     let item_title = text("item_title")
         .filter(|title| !title.trim().is_empty())
@@ -609,7 +616,7 @@ pub async fn notify_list(
         )
     };
     let Some(actor_id) = actor.and_then(|v| v.parse::<uuid::Uuid>().ok()) else {
-        return;
+        return true;
     };
     let mut candidates: Vec<uuid::Uuid> = candidates
         .into_iter()
@@ -618,7 +625,7 @@ pub async fn notify_list(
     candidates.sort();
     candidates.dedup();
     if candidates.is_empty() {
-        return;
+        return true;
     }
 
     let readers = match uuid("channel_id") {
@@ -631,7 +638,7 @@ pub async fn notify_list(
                 Ok(readers) => readers,
                 Err(e) => {
                     warn!(list_id = %list_id, "Notification consumer: failed to read list readers: {e}");
-                    return;
+                    return false;
                 }
             }
         }
@@ -641,7 +648,7 @@ pub async fn notify_list(
             .collect(),
     };
     if readers.is_empty() {
-        return;
+        return true;
     }
 
     let origin = Origin {
@@ -670,6 +677,7 @@ pub async fn notify_list(
     for uid in readers {
         deliver(&via, pub_conn, uid, &origin, &notice, &data).await;
     }
+    true
 }
 
 fn preview_text(payload: &serde_json::Value) -> String {

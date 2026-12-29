@@ -166,8 +166,9 @@ docs/         this folder
   seeing an event twice: replay overlaps the live tail on purpose, and consumer groups
   redeliver what was not acknowledged. Handlers upsert by id; anything with an outward side
   effect (a webhook call, an email) claims a row first. Acknowledge in a way that cannot be
-  skipped — the worker consumers put the per-event work in an async block precisely so that
-  `continue` does not compile.
+  skipped: the per-event work is a function that returns whether the event was handled, and
+  the loop passes that to `StreamGroup::settle`, so a `continue` cannot skip it. Return
+  `false` only where trying again repeats nothing outward.
 - **Replay must reuse the live path's routing.** New event types go through
   `handle_event_for`, which takes an `Audience`; never add a second delivery path for
   replayed events. That is where a backlog starts carrying channels the client cannot see.

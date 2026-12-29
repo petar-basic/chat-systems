@@ -23,13 +23,14 @@ pub async fn start_consumer(redis_url: &str, repo: Arc<AnalyticsRepo>) {
 
     loop {
         for delivery in group.next_batch().await {
-            match count(&repo, &delivery.event).await {
-                Ok(()) => group.ack(&delivery.key, &delivery.id).await,
-                Err(e) => warn!(
+            let counted = count(&repo, &delivery.event).await;
+            if let Err(e) = &counted {
+                warn!(
                     "Analytics consumer: {} (id={}) not counted yet: {}",
                     delivery.event.event_type, delivery.event.id, e
-                ),
+                );
             }
+            group.settle(&delivery, counted.is_ok()).await;
         }
 
         if forgot_at.is_none_or(|at| at.elapsed() >= FORGET_EVERY) {

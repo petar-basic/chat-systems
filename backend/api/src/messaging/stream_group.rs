@@ -203,6 +203,11 @@ impl StreamGroup {
                             "{}: dropping {} {} after {} deliveries",
                             self.group, key, entry.id, times
                         );
+                        metrics::counter!(
+                            "worker_events_dropped_total",
+                            "group" => self.group.clone()
+                        )
+                        .increment(1);
                         self.ack(&key, &entry.id).await;
                         continue;
                     }
@@ -279,6 +284,7 @@ impl StreamGroup {
                 // A stream can be trimmed out of existence between the index
                 // refresh and the read; drop the cache and try again next tick.
                 warn!("{}: XREADGROUP failed: {}", self.group, e);
+                self.streams.clear();
                 self.refreshed_at = None;
                 tokio::time::sleep(Duration::from_millis(500)).await;
                 return Vec::new();
@@ -299,7 +305,16 @@ impl StreamGroup {
         out
     }
 
-    pub async fn ack(&mut self, key: &str, id: &str) {
+    pub async fn settle(&mut self, delivery: &Delivery, handled: bool) {
+        if handled {
+            self.ack(&delivery.key, &delivery.id).await;
+        } else {
+            metrics::counter!("worker_events_unhandled_total", "group" => self.group.clone())
+                .increment(1);
+        }
+    }
+
+    async fn ack(&mut self, key: &str, id: &str) {
         let acked: redis::RedisResult<i64> = redis::cmd("XACK")
             .arg(key)
             .arg(&self.group)

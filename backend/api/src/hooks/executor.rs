@@ -6,7 +6,6 @@ use sha2::Sha256;
 use tracing::{info, warn};
 
 use super::models::Hook;
-use super::repo::HookRepo;
 use super::ssrf;
 use crate::authz;
 use crate::messaging::stream_group::StreamGroup;
@@ -20,6 +19,7 @@ const HOOK_MAX_ATTEMPTS: u32 = 3;
 const HOOK_BACKOFF_BASE: Duration = Duration::from_millis(500);
 const HOOK_BACKOFF_CAP: Duration = Duration::from_secs(5);
 const HOOK_BODY_MAX_BYTES: usize = 4096;
+const MESSAGE_DELETED: &str = "not sent: the message was deleted first";
 pub(crate) const SIGNATURE_HEADER: &str = "X-ChatSystems-Signature";
 
 pub async fn start_hook_consumer(redis_url: &str, state: Arc<AppState>) {
@@ -43,30 +43,31 @@ pub async fn start_hook_consumer(redis_url: &str, state: Arc<AppState>) {
 
     loop {
         for delivery in group.next_batch().await {
-            dispatch_delivery(&http, &state, &delivery).await;
-            group.ack(&delivery.key, &delivery.id).await;
+            let handled = dispatch_delivery(&http, &state, &delivery.event).await;
+            group.settle(&delivery, handled).await;
         }
     }
 }
 
-async fn dispatch_delivery(
+#[must_use]
+pub(crate) async fn dispatch_delivery(
     http: &reqwest::Client,
     state: &AppState,
-    delivery: &crate::messaging::stream_group::Delivery,
-) {
+    event: &shared_events::Event,
+) -> bool {
     let hook_repo = &state.hook_repo;
-    let event_type = delivery.event.event_type.as_str();
+    let event_type = event.event_type.as_str();
     if event_type != "message.created" {
-        return;
+        return true;
     }
-    let event_payload = &delivery.event.payload;
+    let event_payload = &event.payload;
 
     let Some(ws_id) = event_payload
         .get("workspace_id")
         .and_then(|v| v.as_str())
         .and_then(|v| v.parse::<uuid::Uuid>().ok())
     else {
-        return;
+        return true;
     };
 
     let Some(channel_id) = event_payload
@@ -74,23 +75,36 @@ async fn dispatch_delivery(
         .and_then(|v| v.as_str())
         .and_then(|v| v.parse::<uuid::Uuid>().ok())
     else {
-        return;
+        return true;
     };
 
-    let hooks = hooks_to_fire(state, ws_id, channel_id).await;
-    if hooks.is_empty() {
-        return;
-    }
+    let Some(message_id) = event_payload
+        .get("id")
+        .and_then(|v| v.as_str())
+        .and_then(|v| v.parse::<uuid::Uuid>().ok())
+    else {
+        return true;
+    };
 
+    let firing = hooks_to_fire(state, ws_id, channel_id).await;
+    let mut handled = firing.complete;
     let delivered = outbound_payload(event_payload);
 
-    for hook in hooks {
+    for hook in firing.hooks {
+        let message = match state.message_repo.find_by_id(message_id).await {
+            Ok(message) => message,
+            Err(e) => {
+                warn!(hook_id = %hook.id, "Hook consumer: failed to check the message is still there: {}", e);
+                handled = false;
+                continue;
+            }
+        };
         // Consumer groups redeliver anything that was not acknowledged, so the
         // same event can arrive twice after a worker dies mid-dispatch. Claiming
         // the pair first means the second arrival calls nobody: a webhook is an
         // outward side effect and firing it twice is not a retry, it is a bug in
         // somebody else's system.
-        match hook_repo.claim_execution(hook.id, delivery.event.id).await {
+        match hook_repo.claim_execution(hook.id, event.id).await {
             Ok(true) => {}
             Ok(false) => {
                 info!(hook_id = %hook.id, "Hook consumer: already dispatched, skipping redelivery");
@@ -98,22 +112,42 @@ async fn dispatch_delivery(
             }
             Err(e) => {
                 warn!(hook_id = %hook.id, "Hook consumer: failed to claim execution: {}", e);
+                handled = false;
                 continue;
             }
         }
-        dispatch_hook(
-            http,
-            hook_repo,
-            &hook,
-            event_type,
-            &delivered,
-            delivery.event.id,
-        )
-        .await;
+        let (payload, (status, body)) = if message.is_some() {
+            (delivered.clone(), call(http, &hook, &delivered).await)
+        } else {
+            info!(hook_id = %hook.id, "Hook skipped: {MESSAGE_DELETED}");
+            (
+                serde_json::json!({ "id": message_id }),
+                (None, Some(MESSAGE_DELETED.to_string())),
+            )
+        };
+        if let Err(e) = hook_repo
+            .record_execution_result(
+                hook.id,
+                event.id,
+                event_type,
+                &payload,
+                status,
+                body.as_deref(),
+            )
+            .await
+        {
+            warn!(hook_id = %hook.id, "Hook consumer: failed to log execution: {}", e);
+        }
     }
+    handled
 }
 
-pub(crate) async fn hooks_to_fire(state: &AppState, ws_id: Uuid, channel_id: Uuid) -> Vec<Hook> {
+pub(crate) struct Firing {
+    pub hooks: Vec<Hook>,
+    pub complete: bool,
+}
+
+pub(crate) async fn hooks_to_fire(state: &AppState, ws_id: Uuid, channel_id: Uuid) -> Firing {
     let hooks = match state
         .hook_repo
         .list_active_outgoing_hooks_for_channel(ws_id, channel_id)
@@ -122,15 +156,21 @@ pub(crate) async fn hooks_to_fire(state: &AppState, ws_id: Uuid, channel_id: Uui
         Ok(h) => h,
         Err(e) => {
             warn!(workspace_id = %ws_id, "Hook consumer: failed to list hooks: {}", e);
-            return Vec::new();
+            return Firing {
+                hooks: Vec::new(),
+                complete: false,
+            };
         }
     };
-    let mut firing = Vec::with_capacity(hooks.len());
+    let mut firing = Firing {
+        hooks: Vec::with_capacity(hooks.len()),
+        complete: true,
+    };
     for hook in hooks {
         match authz::hook_still_acting(state, &hook.hook_type, ws_id, hook.created_by, channel_id)
             .await
         {
-            Ok(None) => firing.push(hook),
+            Ok(None) => firing.hooks.push(hook),
             Ok(Some(why)) => {
                 info!(hook_id = %hook.id, "Hook disabled: {}", why.reason());
                 if let Err(e) = state.hook_repo.disable(hook.id, why.reason()).await {
@@ -139,6 +179,7 @@ pub(crate) async fn hooks_to_fire(state: &AppState, ws_id: Uuid, channel_id: Uui
             }
             Err(e) => {
                 warn!(hook_id = %hook.id, "Hook consumer: failed to check its creator: {}", e);
+                firing.complete = false;
             }
         }
     }
@@ -166,26 +207,22 @@ fn outbound_payload(event_payload: &serde_json::Value) -> serde_json::Value {
     serde_json::Value::Object(out)
 }
 
-async fn dispatch_hook(
-    http: &reqwest::Client,
-    hook_repo: &HookRepo,
-    hook: &Hook,
-    event_type: &str,
-    event_payload: &serde_json::Value,
-    event_id: uuid::Uuid,
-) {
-    let Some(url_str) = hook.config.get("url").and_then(|v| v.as_str()) else {
-        warn!(hook_id = %hook.id, "Hook skipped: config.url missing or not a string");
-        return;
-    };
+struct Outbound {
+    url: reqwest::Url,
+    body: Vec<u8>,
+    signature: String,
+}
 
-    let url = match ssrf::validate_outbound_url(url_str).await {
-        Ok(u) => u,
-        Err(e) => {
-            warn!(hook_id = %hook.id, "Hook skipped: url failed SSRF validation: {}", e);
-            return;
-        }
-    };
+async fn prepare(hook: &Hook, event_payload: &serde_json::Value) -> Result<Outbound, String> {
+    let url_str = hook
+        .config
+        .get("url")
+        .and_then(|v| v.as_str())
+        .ok_or("config.url missing or not a string")?;
+
+    let url = ssrf::validate_outbound_url(url_str)
+        .await
+        .map_err(|e| format!("url failed SSRF validation: {e}"))?;
 
     let secret = hook
         .config
@@ -193,25 +230,27 @@ async fn dispatch_hook(
         .and_then(|v| v.as_str())
         .unwrap_or("");
 
-    let body = match serde_json::to_vec(event_payload) {
-        Ok(b) => b,
-        Err(e) => {
-            warn!(hook_id = %hook.id, "Hook skipped: failed to serialize payload: {}", e);
-            return;
-        }
-    };
+    let body = serde_json::to_vec(event_payload)
+        .map_err(|e| format!("failed to serialize payload: {e}"))?;
     let signature = sign_body(secret, &body);
+    Ok(Outbound {
+        url,
+        body,
+        signature,
+    })
+}
 
+async fn post(http: &reqwest::Client, request: &Outbound) -> (Option<i32>, Option<String>) {
     let mut last_status: Option<i32> = None;
     let mut last_body: Option<String> = None;
 
     for attempt in 1..=HOOK_MAX_ATTEMPTS {
         let resp = http
-            .post(url.clone())
+            .post(request.url.clone())
             .header("Content-Type", "application/json")
-            .header(SIGNATURE_HEADER, &signature)
+            .header(SIGNATURE_HEADER, &request.signature)
             .timeout(HOOK_REQUEST_TIMEOUT)
-            .body(body.clone())
+            .body(request.body.clone())
             .send()
             .await;
 
@@ -245,18 +284,20 @@ async fn dispatch_hook(
         }
     }
 
-    if let Err(e) = hook_repo
-        .record_execution_result(
-            hook.id,
-            event_id,
-            event_type,
-            event_payload,
-            last_status,
-            last_body.as_deref(),
-        )
-        .await
-    {
-        warn!(hook_id = %hook.id, "Hook consumer: failed to log execution: {}", e);
+    (last_status, last_body)
+}
+
+async fn call(
+    http: &reqwest::Client,
+    hook: &Hook,
+    event_payload: &serde_json::Value,
+) -> (Option<i32>, Option<String>) {
+    match prepare(hook, event_payload).await {
+        Ok(request) => post(http, &request).await,
+        Err(why) => {
+            warn!(hook_id = %hook.id, "Hook skipped: {why}");
+            (None, Some(truncate_body(&why)))
+        }
     }
 }
 

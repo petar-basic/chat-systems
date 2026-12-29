@@ -82,6 +82,13 @@ instead of building from source (see [Upgrade](docs/RUNBOOK.md#upgrade)).
   the person who used it could post there: not in an announcement channel they do not moderate,
   nor in a channel they have lost access to. In a thread, the answer now puts the thread in front
   of the person who started it, as any reply does.
+- When the database fails before the `worker` has started on an event, it tries the event again
+  for about five minutes, instead of losing its notifications, outgoing webhooks, workflow runs
+  or custom response. Notifications that fail once some have gone out are still not repeated, so
+  nobody is told twice.
+- A message deleted before its notifications or outgoing webhooks go out is no longer sent.
+- After Redis lost its data, a `worker` could stop handling events for every workspace until
+  it was restarted. It recovers by itself.
 
 ## [4.9.0] — 2026-12-28
 

@@ -370,6 +370,53 @@ async fn the_bot_answers_once_in_the_channel_or_the_thread(pool: PgPool) {
 }
 
 #[test_macros::db_test(migrations = "../migrations")]
+async fn an_answer_that_failed_is_given_once_on_a_later_try(pool: PgPool) {
+    let (app, state) = app_and_state(pool).await;
+    let t = team(&app, &state).await;
+    created(&app, &t.admin, t.ws, wifi()).await;
+    let event = created_event(say(&app, &t.ana, t.help, "wifi password?").await);
+
+    let failed = without_table(
+        &state,
+        "custom_response_replies",
+        consumer::handle(&state, &event),
+    )
+    .await;
+    assert!(failed.is_err());
+    assert!(bot_says(&state, t.help).await.is_empty());
+
+    assert!(consumer::handle(&state, &event)
+        .await
+        .expect("handle")
+        .is_some());
+    assert!(consumer::handle(&state, &event)
+        .await
+        .expect("handle")
+        .is_none());
+    assert_eq!(bot_says(&state, t.help).await.len(), 1);
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_reply_whose_thread_is_gone_is_not_answered_or_tried_again(pool: PgPool) {
+    let (app, state) = app_and_state(pool).await;
+    let t = team(&app, &state).await;
+    created(&app, &t.admin, t.ws, wifi()).await;
+    let root = say(&app, &t.ana, t.help, "IT questions").await;
+    let reply = say_in(&app, &t.ana, t.help, Some(root), "wifi password?").await;
+    sqlx::query("UPDATE messages SET deleted_at = NOW(), reply_count = 0 WHERE id = $1")
+        .bind(root)
+        .execute(&state.pool)
+        .await
+        .expect("remove the root");
+
+    assert!(consumer::handle(&state, &created_event(reply))
+        .await
+        .expect("a thread that is gone is not a failure")
+        .is_none());
+    assert!(bot_says(&state, t.help).await.is_empty());
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
 async fn a_response_answers_once_a_minute_in_a_channel(pool: PgPool) {
     let (app, state) = app_and_state(pool).await;
     let t = team(&app, &state).await;

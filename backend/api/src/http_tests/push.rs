@@ -300,7 +300,7 @@ async fn a_mention_reaches_every_registered_device(pool: PgPool) {
             "user_id": author.to_string(),
             "workspace_id": ws_id.to_string(),
             "channel_id": ch_id.to_string(),
-            "id": Uuid::new_v4().to_string(),
+            "id": seed_message(&state, ch_id, author, "look at this @target").await,
             "content": "look at this @target",
             "mentioned_user_ids": [target.to_string()],
         }),
@@ -346,7 +346,7 @@ async fn nothing_is_pushed_under_dnd_a_mute_or_an_active_session(pool: PgPool) {
         "user_id": author.to_string(),
         "workspace_id": ws_id.to_string(),
         "channel_id": ch_id.to_string(),
-        "id": Uuid::new_v4().to_string(),
+        "id": seed_message(&state, ch_id, author, "quiet please @target").await,
         "content": "quiet please @target",
         "mentioned_user_ids": [target.to_string()],
     });
@@ -557,7 +557,7 @@ async fn a_mention_that_reached_nobody_is_queued_for_email(pool: PgPool) {
         "user_id": author.to_string(),
         "workspace_id": ws_id.to_string(),
         "channel_id": ch_id.to_string(),
-        "id": Uuid::new_v4().to_string(),
+        "id": seed_message(&state, ch_id, author, "are you there @target").await,
         "content": "are you there @target",
         "mentioned_user_ids": [target.to_string()],
     });
@@ -599,7 +599,7 @@ async fn a_push_does_not_cancel_the_email_and_a_redelivery_queues_it_once(pool: 
     let service = fake_push_service(StatusCode::CREATED).await;
     subscribe(&state, target, &format!("{}/push/laptop", service.address)).await;
 
-    let message_id = Uuid::new_v4();
+    let message_id = seed_message(&state, ch_id, author, "ping @target").await;
     let event = json!({
         "user_id": author.to_string(),
         "workspace_id": ws_id.to_string(),
@@ -684,7 +684,7 @@ async fn mention_emails_are_off_until_somebody_turns_them_on(pool: PgPool) {
             "user_id": author.to_string(),
             "workspace_id": ws_id.to_string(),
             "channel_id": ch_id.to_string(),
-            "id": Uuid::new_v4().to_string(),
+            "id": seed_message(&state, ch_id, author, "hello @target").await,
             "content": "hello @target",
             "mentioned_user_ids": [target.to_string()],
         }),
@@ -855,7 +855,7 @@ impl Scene {
                 "user_id": self.author.to_string(),
                 "workspace_id": self.ws_id.to_string(),
                 "channel_id": channel_id.to_string(),
-                "id": Uuid::new_v4().to_string(),
+                "id": seed_message(&self.state, channel_id, self.author, content).await,
                 "thread_parent_id": thread.map(|t| t.to_string()),
                 "content": content,
                 "mentioned_user_ids": mentioned,
@@ -877,7 +877,7 @@ impl Scene {
                 "user_id": self.author.to_string(),
                 "workspace_id": self.ws_id.to_string(),
                 "channel_id": self.ch_id.to_string(),
-                "id": Uuid::new_v4().to_string(),
+                "id": seed_message(&self.state, self.ch_id, self.author, "shipping it").await,
                 "thread_parent_id": root.to_string(),
                 "content": "shipping it",
                 "metadata": { "also_in_channel": true },
@@ -938,7 +938,7 @@ async fn a_calendar_reminder_is_pushed_but_never_emailed(pool: PgPool) {
         ("Standup starts in 1 minute", "reminder"),
         ("You have 3 events today", "agenda"),
     ] {
-        let id = Uuid::new_v4();
+        let id = seed_message(&s.state, dm, s.author, content).await;
         sent.push(id);
         notify_message(
             &s.state,
@@ -971,6 +971,124 @@ async fn a_calendar_reminder_is_pushed_but_never_emailed(pool: PgPool) {
         vec![sent[1]],
         "a reminder is over by the time an email would arrive; the agenda is not"
     );
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_failed_lookup_notifies_nobody_until_the_event_is_tried_again(pool: PgPool) {
+    use crate::notifications::consumer::handle;
+
+    let s = scene(pool).await;
+    let reply = shared_events::Event::new(
+        "message.created",
+        json!({
+            "user_id": s.author,
+            "workspace_id": s.ws_id,
+            "channel_id": s.ch_id,
+            "id": seed_message(&s.state, s.ch_id, s.author, "deploy").await,
+            "thread_parent_id": Uuid::new_v4(),
+            "content": "deploy",
+            "mentioned_user_ids": [s.target],
+        }),
+    );
+    let mut mention = reply.clone();
+    mention.payload["thread_parent_id"] = json!(null);
+    let assigned = shared_events::Event::new(
+        "list.assigned",
+        json!({
+            "workspace_id": s.ws_id,
+            "channel_id": s.ch_id,
+            "list_id": Uuid::new_v4(),
+            "item_id": Uuid::new_v4(),
+            "actor_id": s.author,
+            "assignee_ids": [s.target],
+        }),
+    );
+    let push = sender_for(&s.state);
+    let mut conn = s.state.redis.clone();
+
+    for (table, event) in [
+        ("channel_members", &reply),
+        ("thread_follows", &reply),
+        ("notification_keywords", &reply),
+        ("messages", &mention),
+        ("channel_members", &assigned),
+    ] {
+        let handled = without_table(
+            &s.state,
+            table,
+            handle(
+                &s.state,
+                &s.state.notification_repo,
+                &push,
+                &mut conn,
+                event,
+            ),
+        )
+        .await;
+        assert!(!handled, "{}: {table}", event.event_type);
+    }
+    assert_eq!(s.service.hits.load(Ordering::SeqCst), 0);
+    assert!(s.activity().await.is_empty());
+
+    for event in [&reply, &assigned] {
+        assert!(
+            handle(
+                &s.state,
+                &s.state.notification_repo,
+                &push,
+                &mut conn,
+                event
+            )
+            .await,
+            "{}",
+            event.event_type
+        );
+    }
+    assert_eq!(s.service.hits.load(Ordering::SeqCst), 2);
+    assert_eq!(s.activity().await, ["mention", "list"]);
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_message_deleted_before_the_retry_notifies_nobody(pool: PgPool) {
+    use crate::notifications::consumer::handle;
+
+    let s = scene(pool).await;
+    let id = seed_message(&s.state, s.ch_id, s.author, "oops").await;
+    let event = shared_events::Event::new(
+        "message.created",
+        json!({
+            "user_id": s.author,
+            "workspace_id": s.ws_id,
+            "channel_id": s.ch_id,
+            "id": id,
+            "content": "oops",
+            "mentioned_user_ids": [s.target],
+        }),
+    );
+    let push = sender_for(&s.state);
+    let mut conn = s.state.redis.clone();
+    let repo = &s.state.notification_repo;
+
+    let handled = without_table(
+        &s.state,
+        "channel_members",
+        handle(&s.state, repo, &push, &mut conn, &event),
+    )
+    .await;
+    assert!(!handled);
+    s.state
+        .message_repo
+        .soft_delete_message(id)
+        .await
+        .expect("delete");
+
+    assert!(
+        handle(&s.state, repo, &push, &mut conn, &event).await,
+        "there is nothing left to tell anybody about"
+    );
+    assert_eq!(s.service.hits.load(Ordering::SeqCst), 0);
+    assert!(s.activity().await.is_empty());
+    assert_eq!(pending_for(&s.state, s.target).await, 0);
 }
 
 #[test_macros::db_test(migrations = "../migrations")]
@@ -1564,7 +1682,7 @@ async fn a_hook_message_notifies_its_creator_under_the_bot_name(pool: PgPool) {
             "user_id": s.target.to_string(),
             "workspace_id": s.ws_id.to_string(),
             "channel_id": s.ch_id.to_string(),
-            "id": Uuid::new_v4().to_string(),
+            "id": seed_message(&s.state, s.ch_id, s.target, "build failed, @target").await,
             "content": "build failed, @target",
             "mentioned_user_ids": [s.target.to_string()],
             "metadata": { "bot": { "hook_id": Uuid::new_v4(), "name": "Deploybot" } },
@@ -1690,12 +1808,14 @@ async fn a_keyword_inside_a_forwarded_quote_alerts_nobody(pool: PgPool) {
         .expect("count")
     };
     let mut conn = state.redis.clone();
-    let event = |content: &str, forwarded: bool| {
+    let quoting = seed_message(&state, ch_id, author, "quoting").await;
+    let adding = seed_message(&state, ch_id, author, "adding").await;
+    let event = |id: Uuid, content: &str, forwarded: bool| {
         let mut event = json!({
             "user_id": author.to_string(),
             "workspace_id": ws_id.to_string(),
             "channel_id": ch_id.to_string(),
-            "id": Uuid::new_v4().to_string(),
+            "id": id,
             "content": content,
         });
         if forwarded {
@@ -1709,7 +1829,7 @@ async fn a_keyword_inside_a_forwarded_quote_alerts_nobody(pool: PgPool) {
         &state.notification_repo,
         &sender_for(&state),
         &mut conn,
-        &event("> the deploy is done\n\nfyi", true),
+        &event(quoting, "> the deploy is done\n\nfyi", true),
     )
     .await;
     assert_eq!(
@@ -1723,7 +1843,7 @@ async fn a_keyword_inside_a_forwarded_quote_alerts_nobody(pool: PgPool) {
         &state.notification_repo,
         &sender_for(&state),
         &mut conn,
-        &event("fyi, deploy at noon\n\n> earlier words", true),
+        &event(adding, "fyi, deploy at noon\n\n> earlier words", true),
     )
     .await;
     assert_eq!(

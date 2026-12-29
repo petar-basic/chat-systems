@@ -29,7 +29,10 @@ consumer now reads through a Redis Streams consumer group — each event reaches
 one replica — or claims its row with `FOR UPDATE SKIP LOCKED` first. Delivery is
 at-least-once, so the side effects are idempotent on their own: partial unique indexes
 make a duplicate mention or call notification impossible, and outgoing webhooks claim
-`(hook_id, event_id)` before they POST.
+`(hook_id, event_id)` before they POST. A consumer whose database call fails before it has
+done anything leaves the event unacknowledged, and it is tried up to five times over about
+four to six minutes. The huddle and link preview consumers acknowledge regardless. A message
+deleted in the meantime is neither notified nor sent to a webhook.
 
 ## Architecture & Rationale
 
@@ -2017,7 +2020,7 @@ a node holding one of the person's sockets. `presence.batch` carries each member
 `presence.changed` reaches the person's own connections too, so their other devices follow.
 
 **Replay is bounded twice.** Each workspace stream keeps 10 000 entries and an hour
-(`STREAM_MAXLEN`, the API's stream trimmer); an entry is about 0.8 KB, so a busy workspace
+(`STREAM_MAXLEN`, the worker's stream trimmer); an entry is about 0.8 KB, so a busy workspace
 holds about 8 MB, which is the headroom the worker's consumer group needs when it falls
 behind. A reconnecting client is replayed at most 1 000 events (`REPLAY_MAX_EVENTS`, under a
 megabyte through its socket). A longer gap, or a position the stream has already trimmed,

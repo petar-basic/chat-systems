@@ -221,7 +221,9 @@ async fn an_outgoing_webhook_turned_back_on_signs_with_a_new_secret(pool: PgPool
     assert_eq!(revived["secrets"]["config"]["secret"], new.as_str());
     assert_eq!(revived["hook"]["config"]["secret"], "***");
 
-    let fired = crate::hooks::executor::hooks_to_fire(&state, ws, ch).await;
+    let fired = crate::hooks::executor::hooks_to_fire(&state, ws, ch)
+        .await
+        .hooks;
     assert_eq!(fired.len(), 1);
     assert_eq!(
         fired[0].config["secret"],
