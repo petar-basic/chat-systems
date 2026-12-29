@@ -26,8 +26,9 @@ production compose runs two. If every replica is down, messages still send and r
 and what sits in Postgres waits: reminders, scheduled messages, queued email and queued
 workflow runs. Webhooks, notifications, link previews and workflows started by an event are
 read from the Redis streams once a replica returns, and that backlog has limits: about 10,000
-events per workspace, whatever Redis keeps within its memory limit, and about fifteen minutes
-after the restart before events older than an hour are trimmed. A call is not rung after a
+events per workspace, and about fifteen minutes after the restart before events older than an
+hour are trimmed. A full Redis does not shorten it: it keeps what it holds and refuses new
+events, which wait in Postgres (see [Redis memory](#redis-memory)). A call is not rung after a
 minute, and a custom response is not given after fifteen. Its `/readyz` is wired to the
 autoheal sidecar like the others.
 
@@ -751,7 +752,8 @@ membership, rings) is written to `event_outbox` inside the transaction that writ
 it describes, published to Redis right after the commit, and marked `published_at`. If the
 API crashed or Redis was down at that moment, the worker's relay publishes it within a few
 seconds and the client sees it late rather than never. Rows are pruned a day after
-publishing. A growing count here means Redis is unreachable from the API:
+publishing. A growing count here means Redis is unreachable from the API, or full
+(see [Redis memory](#redis-memory)):
 
 ```sql
 SELECT event_type, COUNT(*) FROM event_outbox WHERE published_at IS NULL GROUP BY 1;
@@ -1138,6 +1140,79 @@ Then set `shared_preload_libraries = 'pg_bigm'` (keeping whatever is already lis
 Postgres. `SHOW shared_preload_libraries;` should list it, and
 `SELECT * FROM pg_available_extensions WHERE name = 'pg_bigm';` should return a row. A managed
 database works only where its provider offers pg_bigm.
+
+## Redis memory
+
+Redis runs with a memory limit and `maxmemory-policy noeviction`: 256 MB in
+`docker-compose.yml`, 128 MB in `docker-compose.coolify.yml`. When it is full it refuses new
+writes and keeps everything it holds. Any other policy makes room by deleting keys, and this
+server keeps things in Redis that must not be deleted: a workspace's events that the `worker`
+has not handled yet, and the record that ends a suspended person's sessions. That record
+expires by itself and nobody reads it until the person comes back, so both `allkeys-lru` (what
+the compose files set until now) and the `volatile-*` policies may take it.
+
+What a running Redis uses:
+
+```bash
+docker compose ... exec redis redis-cli CONFIG GET maxmemory-policy
+docker compose ... exec redis redis-cli INFO memory | grep -E '^(used_memory_human|maxmemory_human|maxmemory_policy)'
+```
+
+The first should answer `noeviction`. **A Redis of your own needs the same setting**, in its
+configuration file or its provider's parameter group, because several managed services
+default to a policy that deletes keys. Where the provider turns `CONFIG` off, `INFO memory`
+still shows `maxmemory_policy`.
+
+**What the memory goes to.** Nearly all of it is the workspace streams. Each holds at most
+10,000 events and one hour, at about 0.8 KB an event: about 8 MB for a workspace at its cap,
+a few MB for a busy one. 256 MB is about thirty workspaces at their cap at the same moment,
+128 MB about fifteen. Events a consumer has been handed and has not acknowledged take some
+more while the `worker` is behind. The rest is small and expires by itself: presence,
+rate-limit counters, sign-in state, huddle membership, session revocations and a day of link
+previews. An idle instance uses about 13 MB.
+
+**When Redis is full**, the `api`, `worker` and `realtime` logs carry
+`OOM command not allowed when used memory > 'maxmemory'`. Nothing that is stored is lost, and
+messages are still saved and read, but until there is room again:
+
+- A new message, reaction or membership change reaches other people only when they reload.
+  Its event stays in `event_outbox` in Postgres and the worker's relay tries it again about
+  once a minute, so it arrives late, and its notifications, outgoing webhooks and workflow
+  runs with it. The query under *Realtime events go through an outbox too* counts what is
+  waiting.
+- Signing in by password, emailed code or passkey answers `503`, and so does a password reset
+  request. Starting an SSO sign-in or connecting an app answers `500`. People who are signed
+  in stay signed in.
+- Suspending or deprovisioning someone still deletes their refresh tokens and closes their
+  sockets, but an access token they hold works until it expires (`ACCESS_TOKEN_EXPIRY`, 15
+  minutes by default).
+- The write rate limits let everything through
+  (`rate_limit_backend_failures_total{policy="open"}` rises).
+- People show as offline or away, and `@here` reaches nobody.
+- Nobody can join a huddle. One that is running carries on, but a person who leaves it in
+  that time may stay in its call record as still there.
+- Each link is fetched again for every message it is in, instead of once a day.
+
+Typing, drafts, *Later* and whatever else is not kept for replay still arrive live. This list
+was worked out from the code and from which commands Redis 7 refuses when it is full. It was
+not tested against a full Redis.
+
+It ends by itself as events pass the one-hour mark: the worker trims the streams every
+fifteen minutes whether Redis is full or not, Redis takes writes again and the relay
+delivers what waited. To end it sooner, raise the limit on the running server:
+
+```bash
+docker compose ... exec redis redis-cli CONFIG SET maxmemory 320mb
+```
+
+That takes effect at once and lasts until the container restarts. `docker-compose.prod.yml`
+and the Coolify file also limit the container (384 MB and 192 MB, one and a half times
+`maxmemory`, which leaves room for the copy Redis makes while it saves to disk), so stay
+under that limit or the kernel stops Redis instead. To keep a larger limit, change
+`--maxmemory` in the compose file and that container limit with it, then
+`docker compose ... up -d redis`. An instance that fills Redis again and again has more busy
+workspaces than its limit holds: count 8 MB for each workspace that can be at its cap in the
+same hour.
 
 ## Audit log
 
@@ -1879,6 +1954,7 @@ on `:3004`). At minimum, alert on:
 | Service unhealthy | `/readyz` returns 5xx for > 2 min | DB/Redis down, or (realtime) the event consumer stalled — no real-time delivery |
 | Stale backup | newest `chatsystems-*.sql.gz` older than `26h` | the backup timer has silently stopped |
 | Disk pressure | backup/data volume > 85 % full | dumps will start failing |
+| Redis near its limit | `used_memory` above 80 % of `maxmemory` (`redis-cli INFO memory`) | at the limit Redis refuses writes: events arrive late and nobody can sign in (see [Redis memory](#redis-memory)) |
 
 Useful series exposed today: `http_requests_total`,
 `http_request_duration_seconds` (api); `realtime_ws_connections`,
