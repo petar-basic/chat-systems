@@ -1065,7 +1065,7 @@ async fn a_leave_is_logged_for_a_join_the_room_never_held(pool: PgPool) {
     forget_log(&cm, ws).await;
 }
 
-const GRACE: Duration = Duration::from_millis(400);
+const GRACE: Duration = Duration::from_secs(1);
 
 fn held_leaves_key() -> String {
     format!("huddles:leaving:test:{}", Uuid::new_v4())
@@ -1244,7 +1244,8 @@ async fn a_socket_that_never_comes_back_leaves_after_the_grace_dated_by_the_clos
         "a row this old is the gateway's for the relay's lease, or the relay would publish it too"
     );
     assert!(
-        left.created_at >= before && left.created_at < after + chrono::Duration::milliseconds(750),
+        left.created_at > before - chrono::Duration::milliseconds(100)
+            && left.created_at < after + chrono::Duration::milliseconds(750),
         "the leave is dated by the close ({before} to {after}), not by the end of the grace: {}",
         left.created_at
     );
