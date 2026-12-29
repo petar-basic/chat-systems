@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 use axum::extract::ws::{CloseFrame, Message, WebSocket};
 use futures_util::stream::{SplitSink, StreamExt};
 use futures_util::SinkExt;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 use tokio::time::interval;
 use tracing::{info, warn};
 
@@ -13,7 +13,9 @@ use shared_events::frames::{Presence, PresenceEntry, ServerFrame};
 use crate::connection_manager::{Audience, HuddleHold, HuddleJoin, HuddleLeave};
 use uuid::Uuid;
 
-use crate::connection_manager::{ConnectionManager, DRAW_MAX_POINTS, WRITER_CHANNEL_CAP};
+use crate::connection_manager::{
+    ConnectionManager, BACKPRESSURE_CLOSE_CODE, DRAW_MAX_POINTS, WRITER_CHANNEL_CAP,
+};
 
 const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(30);
 const PONG_TIMEOUT: Duration = Duration::from_secs(90);
@@ -28,6 +30,7 @@ const INBOUND_FLOOD_CLOSE_CODE: u16 = 4002;
 /// A cap on one frame, so the batch cannot become the flood it replaced.
 const MAX_JOINS_PER_FRAME: usize = 1_000;
 const SHUTDOWN_HOLDS_AT_ONCE: usize = 16;
+pub(crate) const WRITER_CLOSE_WAIT: Duration = Duration::from_secs(2);
 
 pub(crate) struct InboundState {
     tokens: f32,
@@ -89,19 +92,29 @@ impl Default for InboundState {
 pub(crate) fn spawn_writer(
     mut sink: SplitSink<WebSocket, Message>,
     mut rx: mpsc::Receiver<Message>,
-) -> tokio::task::JoinHandle<()> {
-    tokio::spawn(async move {
-        while let Some(msg) = rx.recv().await {
-            let is_close = matches!(msg, Message::Close(_));
-            if sink.send(msg).await.is_err() {
-                break;
-            }
-            if is_close {
-                break;
-            }
+) -> (tokio::task::JoinHandle<()>, oneshot::Sender<CloseFrame>) {
+    let (close_now, closing) = oneshot::channel();
+    let writer = tokio::spawn(async move {
+        let close = tokio::select! {
+            biased;
+            Ok(close) = closing => Some(close),
+            () = write_queued(&mut sink, &mut rx) => None,
+        };
+        if let Some(close) = close {
+            let _ = sink.send(Message::Close(Some(close))).await;
         }
         let _ = sink.close().await;
-    })
+    });
+    (writer, close_now)
+}
+
+async fn write_queued(sink: &mut SplitSink<WebSocket, Message>, rx: &mut mpsc::Receiver<Message>) {
+    while let Some(msg) = rx.recv().await {
+        let is_close = matches!(msg, Message::Close(_));
+        if sink.send(msg).await.is_err() || is_close {
+            break;
+        }
+    }
 }
 
 struct ConnGuard {
@@ -126,7 +139,7 @@ pub async fn handle_ws(socket: WebSocket, claims: crate::Claims, cm: Arc<Connect
     let (sink, mut receiver) = socket.split();
 
     let (tx, rx) = mpsc::channel::<Message>(WRITER_CHANNEL_CAP);
-    let writer = spawn_writer(sink, rx);
+    let (mut writer, close_now) = spawn_writer(sink, rx);
 
     let mut dropped = cm.add_connection(conn_id, user_id, claims.jti, tx.clone());
 
@@ -224,6 +237,10 @@ pub async fn handle_ws(socket: WebSocket, claims: crate::Claims, cm: Arc<Connect
                     "WS dropped by the node, closing connection user={} conn={}",
                     user_id, conn_id
                 );
+                let _ = close_now.send(CloseFrame {
+                    code: BACKPRESSURE_CLOSE_CODE,
+                    reason: "too far behind".into(),
+                });
                 break;
             }
         }
@@ -232,7 +249,12 @@ pub async fn handle_ws(socket: WebSocket, claims: crate::Claims, cm: Arc<Connect
     cleanup(&cm, &conn_id, user_id, &inbound.presence_workspaces).await;
     guard.cleaned = true;
     drop(tx);
-    writer.abort();
+    if tokio::time::timeout(WRITER_CLOSE_WAIT, &mut writer)
+        .await
+        .is_err()
+    {
+        writer.abort();
+    }
 
     info!("WS disconnected: user={}, conn={}", user_id, conn_id);
 }
