@@ -1312,6 +1312,31 @@ async fn a_busy_event_trigger_is_rate_limited(pool: PgPool) {
     );
 }
 
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_run_that_could_not_be_queued_is_queued_once_on_a_later_try(pool: PgPool) {
+    let (app, state) = app_and_state(pool).await;
+    let (ws, owner_id, _, _, member) = workspace_with_member(&app, &state, "wf-retry").await;
+    let lobby = seed_channel(&state, ws, owner_id, "lobby", false).await;
+    let workflow = built(
+        &app,
+        &member,
+        ws,
+        on_join("Welcome", lobby, vec![post_to(lobby, "hi")]),
+    )
+    .await;
+    let event = Event::new(
+        "channel.member_joined",
+        json!({ "channel_id": lobby, "workspace_id": ws, "user_id": Uuid::new_v4() }),
+    );
+
+    let failed = without_table(&state, "workflow_runs", listener::handle(&state, &event)).await;
+    assert!(failed.is_err());
+
+    listener::handle(&state, &event).await.unwrap();
+    listener::handle(&state, &event).await.unwrap();
+    assert_eq!(runs(&app, &member, &workflow).await.len(), 1);
+}
+
 pub(super) fn shortcut(name: &str, channel: Uuid, steps: Vec<Value>) -> Value {
     json!({
         "name": name,

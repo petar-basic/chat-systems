@@ -1043,6 +1043,7 @@ async fn a_hook_stops_when_its_creator_can_no_longer_read_its_channel(pool: PgPo
     assert_eq!(
         crate::hooks::executor::hooks_to_fire(&state, ws, secret)
             .await
+            .hooks
             .len(),
         1
     );
@@ -1056,6 +1057,7 @@ async fn a_hook_stops_when_its_creator_can_no_longer_read_its_channel(pool: PgPo
     assert!(
         crate::hooks::executor::hooks_to_fire(&state, ws, secret)
             .await
+            .hooks
             .is_empty(),
         "a private channel's messages stop leaving once its hook's creator cannot read them"
     );
@@ -1094,6 +1096,7 @@ async fn an_admin_hook_stops_when_its_creator_is_no_longer_an_admin(pool: PgPool
     assert_eq!(
         crate::hooks::executor::hooks_to_fire(&state, ws, ch)
             .await
+            .hooks
             .len(),
         1
     );
@@ -1110,6 +1113,7 @@ async fn an_admin_hook_stops_when_its_creator_is_no_longer_an_admin(pool: PgPool
     assert!(
         crate::hooks::executor::hooks_to_fire(&state, ws, ch)
             .await
+            .hooks
             .is_empty(),
         "a member cannot make an outgoing webhook, so one made as an admin stops with the role"
     );
@@ -1266,6 +1270,7 @@ async fn removing_someone_from_the_workspace_turns_off_their_hooks(pool: PgPool)
     );
     assert!(crate::hooks::executor::hooks_to_fire(&state, ws, ch)
         .await
+        .hooks
         .is_empty());
 }
 
@@ -1302,6 +1307,7 @@ async fn an_admin_turns_a_stopped_hook_back_on_and_owns_it(pool: PgPool) {
     .expect("demote");
     assert!(crate::hooks::executor::hooks_to_fire(&state, ws, ch)
         .await
+        .hooks
         .is_empty());
     assert!(!hook_state(&state, id).await.0);
 
@@ -1340,6 +1346,7 @@ async fn an_admin_turns_a_stopped_hook_back_on_and_owns_it(pool: PgPool) {
     assert_eq!(
         crate::hooks::executor::hooks_to_fire(&state, ws, ch)
             .await
+            .hooks
             .len(),
         1,
         "it fires again, as the admin who turned it on"
@@ -1353,4 +1360,212 @@ async fn an_admin_turns_a_stopped_hook_back_on_and_owns_it(pool: PgPool) {
     .await
     .expect("count audit");
     assert_eq!(audited, 1);
+}
+
+async fn outgoing_hook(
+    app: &axum::Router,
+    token: &str,
+    ws: uuid::Uuid,
+    ch: uuid::Uuid,
+) -> uuid::Uuid {
+    let (status, hook) = send(
+        app,
+        "POST",
+        &format!("/api/v1/workspaces/{ws}/hooks"),
+        Some(token),
+        Some(json!({
+            "hook_type": "outgoing_webhook",
+            "name": "Mirror",
+            "config": { "url": "https://example.com/out", "channel_ids": [ch] }
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{hook:?}");
+    hook["id"].as_str().expect("id").parse().expect("uuid")
+}
+
+async fn posted_in(
+    state: &crate::state::AppState,
+    ws: uuid::Uuid,
+    ch: uuid::Uuid,
+    author: uuid::Uuid,
+) -> (uuid::Uuid, shared_events::Event) {
+    let id = seed_message(state, ch, author, "hi").await;
+    let event = shared_events::Event::new(
+        "message.created",
+        json!({ "id": id, "workspace_id": ws, "channel_id": ch, "content": "hi" }),
+    );
+    (id, event)
+}
+
+async fn forget_urls(state: &crate::state::AppState) {
+    sqlx::query("UPDATE hooks SET config = config - 'url'")
+        .execute(&state.pool)
+        .await
+        .expect("remove the urls");
+}
+
+type Execution = (
+    Option<uuid::Uuid>,
+    Option<String>,
+    Option<serde_json::Value>,
+    Option<i32>,
+    Option<String>,
+);
+
+async fn executions(state: &crate::state::AppState, hook: uuid::Uuid) -> Vec<Execution> {
+    sqlx::query_as(
+        "SELECT event_id, event_type, payload, response_status, response_body
+           FROM hook_executions WHERE hook_id = $1",
+    )
+    .bind(hook)
+    .fetch_all(&state.pool)
+    .await
+    .expect("executions")
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_claimed_execution_is_skipped_on_redelivery(pool: PgPool) {
+    let (app, state) = app_and_state(pool).await;
+    let (owner_id, _, token) = seed_and_login(&app, &state, "hook-owner", false).await;
+    let ws = seed_workspace(&state, owner_id, "Claimed WS").await;
+    let ch = seed_channel(&state, ws, owner_id, "deploys", false).await;
+    let hook = outgoing_hook(&app, &token, ws, ch).await;
+    let (_, event) = posted_in(&state, ws, ch, owner_id).await;
+    assert!(state
+        .hook_repo
+        .claim_execution(hook, event.id)
+        .await
+        .expect("claim"));
+
+    let http = reqwest::Client::new();
+    assert!(
+        crate::hooks::executor::dispatch_delivery(&http, &state, &event).await,
+        "whoever claimed it may have called the webhook, so there is nothing left to do"
+    );
+    assert_eq!(
+        executions(&state, hook).await,
+        [(
+            Some(event.id),
+            Some("pending".to_string()),
+            None,
+            None,
+            None
+        )]
+    );
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_webhook_that_could_not_be_claimed_is_tried_again_and_says_why_it_was_not_sent(
+    pool: PgPool,
+) {
+    let (app, state) = app_and_state(pool).await;
+    let (owner_id, _, token) = seed_and_login(&app, &state, "hook-owner", false).await;
+    let ws = seed_workspace(&state, owner_id, "Retried WS").await;
+    let ch = seed_channel(&state, ws, owner_id, "deploys", false).await;
+    let hook = outgoing_hook(&app, &token, ws, ch).await;
+    forget_urls(&state).await;
+    let (_, event) = posted_in(&state, ws, ch, owner_id).await;
+    let http = reqwest::Client::new();
+
+    for table in ["hooks", "channel_members", "messages", "hook_executions"] {
+        let handled = without_table(
+            &state,
+            table,
+            crate::hooks::executor::dispatch_delivery(&http, &state, &event),
+        )
+        .await;
+        assert!(!handled, "{table} could not be read");
+        assert!(executions(&state, hook).await.is_empty(), "{table}");
+    }
+
+    assert!(crate::hooks::executor::dispatch_delivery(&http, &state, &event).await);
+    let recorded = executions(&state, hook).await;
+    assert_eq!(recorded.len(), 1);
+    let (event_id, event_type, _, response_status, response_body) = &recorded[0];
+    assert_eq!(*event_id, Some(event.id));
+    assert_eq!(event_type.as_deref(), Some("message.created"));
+    assert_eq!(*response_status, None);
+    assert_eq!(
+        response_body.as_deref(),
+        Some("config.url missing or not a string")
+    );
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_message_deleted_before_the_retry_is_not_sent_to_a_webhook(pool: PgPool) {
+    let (app, state) = app_and_state(pool).await;
+    let (owner_id, _, token) = seed_and_login(&app, &state, "hook-owner", false).await;
+    let ws = seed_workspace(&state, owner_id, "Deleted WS").await;
+    let ch = seed_channel(&state, ws, owner_id, "deploys", false).await;
+    let hook = outgoing_hook(&app, &token, ws, ch).await;
+    let (message, event) = posted_in(&state, ws, ch, owner_id).await;
+    let http = reqwest::Client::new();
+
+    let handled = without_table(
+        &state,
+        "hook_executions",
+        crate::hooks::executor::dispatch_delivery(&http, &state, &event),
+    )
+    .await;
+    assert!(!handled);
+    state
+        .message_repo
+        .soft_delete_message(message)
+        .await
+        .expect("delete");
+
+    assert!(crate::hooks::executor::dispatch_delivery(&http, &state, &event).await);
+    assert_eq!(
+        executions(&state, hook).await,
+        [(
+            Some(event.id),
+            Some("message.created".to_string()),
+            Some(json!({ "id": message })),
+            None,
+            Some("not sent: the message was deleted first".to_string())
+        )],
+        "the log says why, without keeping the deleted text"
+    );
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_retry_for_one_webhook_leaves_the_one_already_called_alone(pool: PgPool) {
+    let (app, state) = app_and_state(pool).await;
+    let (owner_id, _, token) = seed_and_login(&app, &state, "hook-owner", false).await;
+    let ws = seed_workspace(&state, owner_id, "Two hooks WS").await;
+    let ch = seed_channel(&state, ws, owner_id, "deploys", false).await;
+    let called = outgoing_hook(&app, &token, ws, ch).await;
+    let refused = outgoing_hook(&app, &token, ws, ch).await;
+    forget_urls(&state).await;
+    let (_, event) = posted_in(&state, ws, ch, owner_id).await;
+    let http = reqwest::Client::new();
+
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "CREATE FUNCTION refuse_claim() RETURNS trigger LANGUAGE plpgsql AS
+         $$ BEGIN RAISE EXCEPTION 'refused'; END $$;
+         CREATE TRIGGER refuse_claim BEFORE INSERT ON hook_executions
+         FOR EACH ROW WHEN (NEW.hook_id = '{refused}') EXECUTE FUNCTION refuse_claim();"
+    )))
+    .execute(&state.pool)
+    .await
+    .expect("refuse one claim");
+    assert!(!crate::hooks::executor::dispatch_delivery(&http, &state, &event).await);
+    assert_eq!(executions(&state, called).await.len(), 1);
+    assert!(executions(&state, refused).await.is_empty());
+
+    sqlx::query("UPDATE hook_executions SET response_status = 200 WHERE hook_id = $1")
+        .bind(called)
+        .execute(&state.pool)
+        .await
+        .expect("mark it as called");
+    let before = executions(&state, called).await;
+    sqlx::query("DROP TRIGGER refuse_claim ON hook_executions")
+        .execute(&state.pool)
+        .await
+        .expect("allow the claim");
+
+    assert!(crate::hooks::executor::dispatch_delivery(&http, &state, &event).await);
+    assert_eq!(executions(&state, called).await, before);
+    assert_eq!(executions(&state, refused).await.len(), 1);
 }

@@ -22,7 +22,7 @@ pub async fn start_consumer(state: Arc<AppState>) {
             {
                 warn!(event_id = %delivery.event.id, "huddle consumer: {e}");
             }
-            group.ack(&delivery.key, &delivery.id).await;
+            group.settle(&delivery, true).await;
         }
     }
 }

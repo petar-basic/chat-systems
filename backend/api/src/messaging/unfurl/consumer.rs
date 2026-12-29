@@ -25,7 +25,7 @@ pub async fn start_unfurl_consumer(redis_url: &str, state: Arc<AppState>) {
     loop {
         for delivery in group.next_batch().await {
             unfurl_event(&state, &delivery.event).await;
-            group.ack(&delivery.key, &delivery.id).await;
+            group.settle(&delivery, true).await;
         }
     }
 }

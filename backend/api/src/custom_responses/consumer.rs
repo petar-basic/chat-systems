@@ -21,10 +21,14 @@ pub async fn start_consumer(state: Arc<AppState>) {
     info!("Custom responses consumer started");
     loop {
         for delivery in group.next_batch().await {
-            if let Err(e) = handle(&state, &delivery.event).await {
-                warn!(event_id = %delivery.event.id, "could not answer a message: {e}");
-            }
-            group.ack(&delivery.key, &delivery.id).await;
+            let handled = match handle(&state, &delivery.event).await {
+                Ok(_) => true,
+                Err(e) => {
+                    warn!(event_id = %delivery.event.id, "could not answer a message: {e}");
+                    false
+                }
+            };
+            group.settle(&delivery, handled).await;
         }
     }
 }

@@ -23,9 +23,7 @@ pub async fn start_consumer(redis_url: &str, state: Arc<AppState>) {
                 Some(workspace_id) => fan_out(&state, workspace_id, &delivery.event).await,
                 None => true,
             };
-            if handled {
-                group.ack(&delivery.key, &delivery.id).await;
-            }
+            group.settle(&delivery, handled).await;
         }
     }
 }

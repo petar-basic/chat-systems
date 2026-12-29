@@ -22,10 +22,14 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml \
 Every consumer in `worker` either reads through a Redis Streams consumer group, which hands
 each event to exactly one replica, or claims its row in the database first, so a second
 replica is a second pair of hands rather than a second copy of every side effect. The
-production compose runs two. If every replica is down, nothing is lost permanently —
-messages still send and read — but webhooks, reminders, scheduled messages, call ringing
-and notification rows wait until one returns; the streams hold what was published in the
-meantime. Its `/readyz` is wired to the autoheal sidecar like the others.
+production compose runs two. If every replica is down, messages still send and read,
+and what sits in Postgres waits: reminders, scheduled messages, queued email and queued
+workflow runs. Webhooks, notifications, link previews and workflows started by an event are
+read from the Redis streams once a replica returns, and that backlog has limits: about 10,000
+events per workspace, whatever Redis keeps within its memory limit, and about fifteen minutes
+after the restart before events older than an hour are trimmed. A call is not rung after a
+minute, and a custom response is not given after fifteen. Its `/readyz` is wired to the
+autoheal sidecar like the others.
 
 ## First run
 
@@ -507,11 +511,16 @@ through `XREADGROUP` with acknowledgement, so events are distributed across repl
 unacknowledged event is redelivered rather than lost with the process holding it: every
 replica runs `XAUTOCLAIM` on each stream every 30 seconds and takes over anything that has
 sat unacknowledged for 60 seconds, whoever was holding it. An event that has been delivered
-five times without ever being acknowledged is assumed to be killing its consumer and is
-acknowledged unprocessed — `dropping <stream> <id> after N deliveries` in the worker log is
-that happening, and the event id in it is what to go looking for. The scheduled dispatcher
-and reminder checker claim their rows in the database, which was already safe for multiple
-replicas.
+five times without ever being acknowledged is given up on and acknowledged unprocessed:
+either it kills its consumer, or the database refused the consumer's queries every time. The
+five deliveries are spread over about four to six minutes. A database that is down for longer
+does not use them up in the shipped production stack: the worker's `/readyz` fails, autoheal
+restarts it after about two minutes, and it cannot start again until the database answers, so
+what limits the wait is the one-hour trim. Without autoheal, or when the database answers but
+keeps refusing one consumer's queries, the event is lost for that consumer.
+`dropping <stream> <id> after N deliveries` in the worker log is that happening; the id is the
+stream entry's, not the event's. The scheduled dispatcher and reminder checker claim their rows
+in the database, which was already safe for multiple replicas.
 
 **At the time this shipped, two consumers were still on plain pub/sub** — the huddle
 consumer and the call notification consumer — and that kept `chat-worker` at one replica.
@@ -520,7 +529,14 @@ Both have since moved to consumer groups; see the ring note under migration 42 b
 Delivery to the worker is at-least-once as a result. Outgoing webhooks claim a
 `(hook_id, event_id)` row before dispatching (migration `…22`), so a redelivery does not
 call the same endpoint twice. If you see `Hook consumer: already dispatched, skipping
-redelivery` in the logs, that is the guard doing its job, not an error.
+redelivery` in the logs, that is the guard doing its job, not an error. This lists the
+webhooks whose result was never written, usually because their worker died mid-call. They may
+or may not have arrived, and they are not sent again:
+
+```sql
+SELECT hook_id, event_id, executed_at FROM hook_executions
+ WHERE event_type = 'pending' AND executed_at < NOW() - INTERVAL '5 minutes';
+```
 
 **Nothing to migrate.** The streams start empty; there is no backfill and no dual-run
 period. Rolling back means clients stop sending positions and delivery returns to
@@ -1868,9 +1884,20 @@ Useful series exposed today: `http_requests_total`,
 `http_request_duration_seconds` (api); `realtime_ws_connections`,
 `realtime_consumer_heartbeat_age_seconds`, `realtime_events_total` (realtime);
 `file_text_backlog`, `file_text_extraction_total`, `phone_push_sent_total`,
-`phone_push_failed_total`, `phone_push_devices_pruned_total` (worker, on `:3005`). A
+`phone_push_failed_total`, `phone_push_devices_pruned_total`,
+`worker_events_unhandled_total`, `worker_events_dropped_total` (worker, on `:3005`). A
 `file_text_backlog` that stops falling while files are being posted means the
-extractor is stuck.
+extractor is stuck. The two `worker_events` counters carry the consumer in `group`:
+`worker_events_unhandled_total` counts tries that failed and left the event pending, and a rising
+`worker_events_dropped_total` means events are being given up on.
+
+When `worker_events_unhandled_total` climbs, look at PostgreSQL first: is it up, is it out of
+connections or disk. Then find the consumer by the `group` label and read its warning in the
+worker log, which carries the error. An error that will never go away counts too, once per try,
+so a few counts with a healthy database point at one event rather than at an outage. Nothing is
+lost while `worker_events_dropped_total` stays flat. A dropped event cannot be recovered from
+the stream: its notifications, webhooks, workflow runs or response have to be redone by hand.
+
 A rising `realtime_consumer_heartbeat_age_seconds` is the early signal that
 real-time delivery is wedged even while the process is still alive.
 

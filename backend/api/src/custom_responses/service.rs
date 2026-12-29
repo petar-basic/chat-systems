@@ -300,7 +300,11 @@ pub async fn answer(
     response_id: Uuid,
 ) -> AppResult<Option<Uuid>> {
     let root = match heard.thread_parent_id {
-        Some(parent) => Some(thread_root(state, heard.channel_id, parent).await?),
+        Some(parent) => match thread_root(state, heard.channel_id, parent).await {
+            Ok(root) => Some(root),
+            Err(AppError::NotFound(_) | AppError::Validation(_)) => return Ok(None),
+            Err(e) => return Err(e),
+        },
         None => None,
     };
 
