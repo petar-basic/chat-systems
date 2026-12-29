@@ -39,12 +39,30 @@ ADMIN_PASSWORD=... ./seed.sh         # optional demo data
 - Convenience ports (Postgres 5433, Redis 6380, MailHog 1025/8025) are bound to
   `127.0.0.1` only.
 
+Huddles need LiveKit. To have them, set these in `.env`:
+
+```bash
+LIVEKIT_URL=ws://localhost:7880
+LIVEKIT_API_KEY=chat
+LIVEKIT_API_SECRET=<openssl rand -hex 32>
+```
+
+and start the `calls` profile too:
+
+```bash
+docker compose --profile frontend --profile calls up -d --build
+```
+
+That LiveKit is published on loopback only, so it serves this machine and no other;
+[`docker/livekit/livekit.local.yaml`](../docker/livekit/livekit.local.yaml) configures it.
+
 ### Local development (run the binaries on the host)
 
 Run infra in Docker, and the api / realtime / SPA on the host for fast iteration.
 
 ```bash
-# 1. Infra only (Postgres, Redis, MailHog)
+# 1. Infra only (Postgres, Redis, MailHog; for huddles add --profile calls and set the
+#    LIVEKIT_* values above in the root .env)
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
 
 # 2. backend/.env for the host binaries — reuse the secrets from your root .env, do NOT commit
@@ -57,6 +75,9 @@ SMTP_HOST=localhost
 JWT_SIGNING_KEYS=${JWT_SIGNING_KEYS}
 JWT_PUBLIC_KEYS=${JWT_PUBLIC_KEYS}
 SECRETS_KEYS=${SECRETS_KEYS}
+LIVEKIT_URL=${LIVEKIT_URL}
+LIVEKIT_API_KEY=${LIVEKIT_API_KEY}
+LIVEKIT_API_SECRET=${LIVEKIT_API_SECRET}
 EOF
 
 # 3. Backend (three terminals; chat-worker is optional unless you are working on
@@ -86,7 +107,10 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml \
   --profile frontend --profile s3 up -d --build
 ```
 
-Caddy is the only service that publishes public ports (80/443); everything else
+Huddles need LiveKit beside this, from its own compose file: [RUNBOOK.md](./RUNBOOK.md),
+*Huddle SFU (LiveKit)*.
+
+Caddy is the only service of this stack that publishes public ports (80/443); everything else
 stays on the docker network. `PUBLIC_URL=https://$DOMAIN` makes auth cookies
 `Secure`; HSTS and other security headers are applied at the edge and in nginx.
 Postgres dumps land in the `pg_backups` volume and the copied upload bucket in
@@ -292,8 +316,9 @@ E2E_PASSWORD=<admin password> E2E_BASE_URL=http://localhost:8080 npm run test:e2
 The E2E suite drives two logged-in browser contexts against the running stack and
 covers the realtime paths (messages, threads, reactions, typing, mentions and
 notifications, DMs, unread state), the role matrix, the invite → registration flow,
-gateway-restart reconnect/backfill, and hostile-payload rendering. It restarts the
-`realtime` container in one test, so run it against a local stack, not a shared one.
+gateway-restart reconnect/backfill, and hostile-payload rendering. The huddle specs need
+the stack started with the `calls` profile. The suite restarts the `realtime` container in one
+test, so run it against a local stack, not a shared one.
 A global setup clears Redis login-throttle keys before each run
 (`E2E_SKIP_THROTTLE_RESET=1` disables that; raise `LOGIN_ATTEMPTS_PER_IP` instead
 when the stack is not reachable via `docker compose`).
@@ -324,8 +349,8 @@ and each language job runs only when its tree changed. A docs-only PR runs neith
 Editing `ci.yml` itself re-runs all of them, so a broken filter cannot silently disable the
 checks it selects.
 
-- **E2E:** boots the real stack with `docker compose --profile frontend`, seeds it,
-  and runs the Playwright suite, uploading the report, screenshots and container logs on
+- **E2E:** boots the real stack with `docker compose --profile frontend --profile calls`, seeds
+  it, and runs the Playwright suite, uploading the report, screenshots and container logs on
   failure. It is most of a PR's CI time, so it does not run on every PR:
   - on `main`, after each merge that changes anything the stack is built from
     (`backend/**`, `frontend/**`, `docker/**`, `docker-compose*.yml`, `seed.sh`);

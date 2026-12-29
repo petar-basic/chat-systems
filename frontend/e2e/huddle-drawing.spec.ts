@@ -39,6 +39,7 @@ const inked = (page: Page) =>
   });
 
 test('a circle drawn on a shared screen shows for the sharer and fades', async ({ page, browser }) => {
+  test.setTimeout(90_000);
   const { ctx: alice } = await userContext('alice@dev.local');
   const { userId: bobId } = await userContext('bob@dev.local');
   const workspace = await devWorkspace(alice);

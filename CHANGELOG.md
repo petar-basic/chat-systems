@@ -19,6 +19,15 @@ instead of building from source (see [Upgrade](docs/RUNBOOK.md#upgrade)).
 
 ### Upgrading from 4.9.0
 
+- Calls and huddles need LiveKit. To keep them, `api` needs `LIVEKIT_URL`, `LIVEKIT_API_KEY`
+  and `LIVEKIT_API_SECRET`: an instance that already has the three set does nothing, and one
+  without LiveKit sets it up as
+  [Huddle SFU (LiveKit)](docs/RUNBOOK.md#huddle-sfu-livekit) in the RUNBOOK says. Without them
+  there is no call button, and the API answers `404` to starting a huddle or inviting to one.
+  If you want calls without LiveKit, stay on 4.x. `HUDDLE_SFU_THRESHOLD`, and `LIVEKIT_URL`
+  on `realtime`, do nothing any more and can be deleted. `HUDDLE_SFU_MAX_PARTICIPANTS` on
+  `realtime` still sets how many people a huddle holds (100 unless you set it). It must be at
+  least 1: with 0 `realtime` does not start.
 - Every API route moves from `/api` to `/api/v1`, and the realtime socket from `/ws` to
   `/ws/v1`. Nothing answers at the old paths, and nothing redirects. Restart `api`,
   `realtime`, `worker` and `frontend` together. The `api` runs migrations 128 to
@@ -70,15 +79,25 @@ instead of building from source (see [Upgrade](docs/RUNBOOK.md#upgrade)).
   secrets alone: *Your own build* in `desktop/README.md`. A fork that sets no updater key gets an
   app that does not update itself, instead of one that updates into this project's app. If your
   fork edited `tauri.release.conf.json`, set `DESKTOP_UPDATER_PUBKEY` now.
+- `GET /api/v1/instance/info` reports `calls_enabled`, true when the server has LiveKit. The
+  app shows call buttons only where it is.
 
 ### Changed
 
+- Every huddle runs on LiveKit from the first person. The peer-to-peer connections between
+  browsers that carried a huddle of up to six people are gone, and with them the move to
+  LiveKit in the middle of a call.
 - The sign-in page, the invitation page and the loading screen show the app's logo, and buttons
   use the logo's purple. The page shows the logo while the app is still loading, instead of
   nothing.
 
 ### Fixed
 
+- A lost connection to LiveKit now says so and takes you out of the call. Before, the call
+  stayed on screen with nothing coming through.
+- Joining a huddle you are already in from another window or device ends it in the first one,
+  and says why there.
+- A huddle that could not be started says so, instead of nothing happening.
 - Desktop notifications from the browser show the app's icon.
 - The spinner shown while a workspace loads is in the middle of the page.
 - A message or a change that reached the app out of order, or while it was catching up after a

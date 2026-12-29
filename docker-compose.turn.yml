@@ -3,8 +3,8 @@
 # =============================================================================
 # TURN is infrastructure the application only needs two things from: a URL and a
 # shared secret. It has no network, volume or lifecycle in common with the
-# stack, and it needs the host network namespace because the browser reaches its
-# relay ports directly. A Coolify compose resource cannot express that — Coolify
+# stack, and it needs the host network namespace because its relay ports have to
+# be reachable directly. A Coolify compose resource cannot express that — Coolify
 # attaches its own network to every service it manages — so this runs as its own
 # unit on the host instead of inside docker-compose.coolify.yml.
 #

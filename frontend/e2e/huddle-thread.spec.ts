@@ -9,6 +9,7 @@ test.use({
 const huddleOf = (page: Page) => page.getByRole('dialog', { name: 'Huddle' });
 
 test('a reply written in the huddle reaches the channel through its thread', async ({ page, browser }) => {
+  test.setTimeout(90_000);
   const { ctx: alice } = await userContext('alice@dev.local');
   const { userId: bobId } = await userContext('bob@dev.local');
   const { userId: charlieId } = await userContext('charlie@dev.local');

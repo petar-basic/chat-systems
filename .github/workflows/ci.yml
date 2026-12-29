@@ -325,7 +325,7 @@ jobs:
       # No --build: the images above are already in the daemon under the tags
       # compose expects, and compose only builds what it cannot find.
       - name: Start the stack
-        run: docker compose --profile frontend up -d
+        run: docker compose --profile frontend --profile calls up -d
 
       - name: Wait for readiness
         run: |
@@ -352,6 +352,11 @@ jobs:
           for i in $(seq 1 60); do
             curl -fsS http://localhost:8090/chat/.well-known/openid-configuration >/dev/null 2>&1 && break
             [ "$i" = "60" ] && { echo "the mock identity provider never came up"; exit 1; }
+            sleep 2
+          done
+          for i in $(seq 1 60); do
+            curl -fsS http://localhost:7880 >/dev/null 2>&1 && break
+            [ "$i" = "60" ] && { echo "LiveKit never came up"; exit 1; }
             sleep 2
           done
 
@@ -413,7 +418,7 @@ jobs:
 
       - name: Collect container logs
         if: failure()
-        run: docker compose logs --no-color > "${{ runner.temp }}/compose-logs.txt"
+        run: docker compose --profile frontend --profile calls logs --no-color > "${{ runner.temp }}/compose-logs.txt"
 
       - name: Upload failure artifacts
         if: failure()

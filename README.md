@@ -70,7 +70,7 @@ integration-test suite and a real CI pipeline.
   joining or a shortcut; they post messages, ask with forms and add to lists
 
 **Calls**
-- Huddles: voice and video with screen sharing; past six people a huddle moves, mid-call, to an optional LiveKit media server
+- Huddles: voice and video with screen sharing, over a LiveKit media server you run beside the app
 
 **Integrations**
 - Incoming webhooks (Slack-compatible), signed outgoing webhooks, slash commands that may answer later
@@ -102,12 +102,13 @@ What a team moving from Slack should expect to be missing or different:
 | Missing / different | Where it stands |
 |---|---|
 | **No phone app to download.** The iOS and Android apps are here to build, but each operator signs and publishes their own, with their own Apple and Google accounts. | By design: push belongs to an app's publisher — see [phone-apps.md](docs/phone-apps.md) |
-| **Large huddles need LiveKit.** Without it a huddle is a peer-to-peer mesh capped at eight people. No recording. | LiveKit is an optional compose file (see the RUNBOOK); recording deliberately out of scope |
+| **Huddles need a media server.** Audio and video go through LiveKit; without it there are no huddles. No recording. | LiveKit is a compose file of its own (see the RUNBOOK); recording deliberately out of scope |
 | **Search reads text, not pictures.** Messages, file names and the text inside PDF, Word, Excel, PowerPoint and text files are searched; a scanned page or a screenshot is not (no OCR). | Deliberate — OCR needs a model beside the stack |
 | **No shared channels across organisations.** | Not planned |
 
 The trade for all of that: every message, file and audit row stays on hardware you control,
-and the whole thing is one `docker compose` command. See
+and the whole thing is one `docker compose` command, plus one for the media server huddles run
+on. See
 [docs/RUNBOOK.md](docs/RUNBOOK.md#what-self-hosting-actually-costs) for what running it
 actually costs in machine and in time.
 
@@ -148,6 +149,9 @@ docker compose logs api | grep "setup token"
 Open **http://localhost:8080**, paste the setup token, and create the first admin and
 workspace. For demo users and channels, set `ADMIN_PASSWORD` in `.env` before the first start
 instead and run `ADMIN_PASSWORD=... ./seed.sh`.
+
+Huddles are off in this setup, since they need LiveKit. To try them on your machine, start the
+`calls` profile as well: [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md#full-stack-in-docker-quickest).
 
 To run a published release instead of compiling, add to `.env`, with `VERSION` set to the
 number of the [latest release](https://github.com/petar-basic/chat-systems/releases/latest):
@@ -211,9 +215,9 @@ Honest about the edges, since this is a reference codebase:
   replays up to 1 000 events from its cursor; a longer gap, or one older than the stream
   keeps (10 000 entries, an hour), falls back to refetching open views, unread counts, pins
   and the sidebar. Consumers and clients are written to tolerate a duplicate.
-- **Huddles start as a WebRTC mesh**, which is great up to ~6–8 participants. With LiveKit
-  beside the stack a huddle moves to it when a seventh person joins; without it a huddle is
-  capped at eight.
+- **Huddles need LiveKit.** It runs beside the stack from its own compose file, with a name
+  behind TLS and media ports open to the world; without it there are no huddles. A huddle
+  holds 100 people unless you set another limit.
 - **One instance is one trust domain.** SSO, TOTP and SCIM are per instance, not per
   workspace, and there is no cross-organisation sharing.
 - **Search reads text, not pictures.** A scanned page or a screenshot is not searched (no

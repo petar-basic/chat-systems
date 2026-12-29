@@ -23,7 +23,11 @@ cp .env.example .env
 #   SECRETS_KEYS=k1:$(openssl rand -base64 32)
 #   ADMIN_PASSWORD=<something strong>
 #   POSTGRES_PASSWORD=<something strong>
-docker compose --profile frontend up -d --build
+# and, for anything with a huddle in it:
+#   LIVEKIT_URL=ws://localhost:7880
+#   LIVEKIT_API_KEY=chat
+#   LIVEKIT_API_SECRET=<openssl rand -hex 32>
+docker compose --profile frontend --profile calls up -d --build
 # App:      http://localhost:8080   (frontend nginx; proxies /api + /ws internally)
 # API:      http://localhost:3000   (chat-api, loopback-only; health/metrics live here, NOT behind nginx)
 # Realtime: http://localhost:3004   (chat-realtime, loopback-only)
@@ -40,6 +44,8 @@ JWT_SIGNING_KEYS=dev:MC4CAQAwBQYDK2VwBCIEIGI30Lx2rSsmmyhD7LBOZcQoxLcgnMDiUmMNTIE
   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres redis mailhog
 # api + realtime on host (each in its own terminal), then:
 cd frontend && npm install && npm run dev    # http://localhost:3001
+# huddles also need LiveKit (`--profile calls`, service `livekit`) and the three LIVEKIT_* values
+# on it and on chat-api: see CONTRIBUTING.md, *Local development*
 ```
 
 ### Seed test data
@@ -465,8 +471,8 @@ curl -s -X POST "localhost:3000/api/v1/files/upload/<WORKSPACE_ID>" -H "Authoriz
 - 🟠 **Edge — a chunk that is gone:** with a tab from the old build still open, open something lazy you had not opened yet (*Preferences*, the emoji picker) → it loads, from the previous release's chunks or after one automatic reload; it never stays blank.
 - 🟢 **Headers:** `curl -sI localhost:8080/ | grep -i cache-control` → `no-cache`; the same for `/version.json`; an `/assets/*.js` file is `public, immutable`.
 
-### 9.7 🔴 A ten-person huddle that moves to the SFU
-- **Reach:** the deployed instance with LiveKit up and `LIVEKIT_URL` on the api and `realtime` (RUNBOOK, *Huddle SFU (LiveKit)*), `HUDDLE_SFU_THRESHOLD` at its default of 6. Ten accounts in one workspace, all in #general.
+### 9.7 🔴 A ten-person huddle
+- **Reach:** the deployed instance with LiveKit up and `LIVEKIT_URL` on the api (RUNBOOK, *Huddle SFU (LiveKit)*). Ten accounts in one workspace, all in #general.
 - **Setup:** at least two real people with headsets on their own machines (they judge the audio). The other eight can be Chrome profiles on one or two machines with fake media, which sends a beep and a test pattern:
   ```bash
   open -na "Google Chrome" --args --user-data-dir=/tmp/qa-huddle-3 \
@@ -474,15 +480,17 @@ curl -s -X POST "localhost:3000/api/v1/files/upload/<WORKSPACE_ID>" -H "Authoriz
   ```
   One profile directory per person (`qa-huddle-3` … `qa-huddle-10`), each signed in as a different account. Keep `docker compose logs -f realtime` open, and `chrome://webrtc-internals` in the two real people's browsers.
 - **Steps and expected:**
-  1. The two real people start a huddle in #general and talk; four more join. Six on the mesh: each browser has five peer connections in webrtc-internals, and the realtime log says nothing about the SFU.
-  2. The seventh joins while the real people keep talking. The log says `Huddle … moved to the SFU` **once**. Nobody hears a gap: the mesh plays until LiveKit carries everybody, then within eight seconds every browser has LiveKit's two connections (one sends, one receives) and the mesh ones close. The speaking ring still follows whoever talks.
-  3. The eighth, ninth and tenth join: they go straight onto LiveKit, never open a mesh connection, and everybody sees ten tiles. A ninth person is not turned away.
-  4. One person shares a screen, two turn their cameras on, one mutes and unmutes, one raises a hand and one sends a reaction: everybody sees each, and a muted person is silent.
-  5. One fake participant leaves and joins again; one real person reloads the tab mid-call: both come back on LiveKit and hear everybody.
-  6. Everybody leaves: the huddle ends, the #general header loses its huddle badge, and the *started a huddle* message no longer offers *Join*.
-- 🟢 **Quick check — two browsers:** with `HUDDLE_SFU_THRESHOLD=1` on `realtime`, one person starts a huddle (the `huddle.members` frame says `"transport":"mesh"`) and a second joins → `huddle.transport` with `"sfu"` arrives at once, both browsers log `connected to Livekit Server`, `lk room participants list huddle-<id>` shows both, and each hears and sees the other once cameras are on. Set the threshold back to 6 afterwards.
-- 🟠 **Edge — a browser that cannot reach LiveKit:** before the seventh joins, block the LiveKit host in one fake profile (DevTools → *Network request blocking*, `sfu.example.com`). When the huddle moves, that browser says *This huddle moved to the media server and you couldn't reach it*, logs `HuddleController.sfu`, and keeps its mesh connections; the others stop hearing it within eight seconds. Nobody else's call is affected.
-- 🟢 **Edge — no SFU:** with `LIVEKIT_URL` unset on `realtime`, the same ten join: the first eight stay on the mesh and the ninth gets *This huddle is full. It holds up to 8 people.*
+  1. One real person starts a huddle in #general: the window says *Connecting…*, then *Waiting for others to join…*. The other joins and they talk. In webrtc-internals each of the two has LiveKit's connections (one sends, one receives) and none to the other browser.
+  2. The other eight join one by one while the real people keep talking: nobody hears a gap, everybody sees ten tiles, and the speaking ring follows whoever talks.
+  3. One person shares a screen, two turn their cameras on, one mutes and unmutes, one raises a hand and one sends a reaction: everybody sees each, and a muted person is silent.
+  4. One fake participant leaves and joins again; one real person reloads the tab mid-call and presses *Join*: both come back and hear everybody.
+  5. Everybody leaves: the huddle ends, the #general header loses its huddle badge, and the *started a huddle* message no longer offers *Join*.
+- 🟢 **Quick check — two browsers:** on a local stack with the `calls` profile, one person starts a huddle and a second joins → both browsers log `connected to Livekit Server`, `lk room participants list huddle-<id>` shows both, and each hears and sees the other once cameras are on.
+- 🟠 **Edge — a browser that cannot reach LiveKit:** block the LiveKit host in one fake profile (DevTools → *Network request blocking*, `sfu.example.com`) and press *Join* there → it says *Couldn't connect to the call, so you're not in it*, logs `HuddleController.sfu`, and is not in the huddle. Nobody else's call is affected.
+- 🟠 **Edge — LiveKit stopped mid-call:** with two people in a huddle, `docker kill chat-livekit` on the host → once LiveKit's client gives up retrying, both say *The connection to the call was lost, so you've left it.* and are out, and nobody is joined again on their own. Start LiveKit again (`docker compose -f docker-compose.livekit.yml up -d`, with its two variables) → a new huddle works.
+- 🟠 **Edge — a second window:** someone in a huddle joins it again from a second tab → the first says *You joined this call in another window, so it ended here.* and stays out; the second is in the call, and the others no longer see the first window's muted or sharing marks.
+- 🟢 **Edge — calls off:** with `LIVEKIT_URL` unset on the api, after a reload: there is no call button in a channel header, a DM header or a profile card, and no *Join* on an old *started a huddle* message, which keeps its text and replies. `GET /api/v1/instance/info` says `"calls_enabled":false`, and `POST /api/v1/workspaces/<id>/huddles` answers 404 *Calls are off on this server*. With a tab left open from before the change, pressing the call button says *Calls are off on this server.* and the button goes away.
+- 🟢 **Edge — full:** with `HUDDLE_SFU_MAX_PARTICIPANTS=2` on `realtime`, a third person pressing *Join* gets *This huddle is full. It holds up to 2 people.*; the two see nobody join or leave. Set it back afterwards.
 
 ---
 
@@ -595,7 +603,7 @@ curl -s -X POST "localhost:3000/api/v1/files/upload/<WORKSPACE_ID>" -H "Authoriz
 - Presence is eventually-consistent across nodes (≤60s TTL on hard node crash) — a clean disconnect is immediate.
 - Webhook dispatch validates DNS at request time (DNS-rebinding is out of scope); redirects are disabled.
 - File search reads text inside PDF, Office and text files, not text in images (no OCR), and not in a file over 25 MB or a password-protected PDF.
-- Without LiveKit a huddle holds at most eight people: a ninth person who presses *Join* gets "This huddle is full" and no call starts; the eight already in it see nobody join or leave. With it, a huddle moves to the SFU at seven and never moves back (9.7).
+- A huddle holds at most `HUDDLE_SFU_MAX_PARTICIPANTS` people (100 unless set on `realtime`), and a server without `LIVEKIT_URL` has no calls at all (9.7).
 
 ---
 
@@ -730,9 +738,9 @@ reaches the Mac's `localhost`; the Android emulator needs `adb reverse tcp:8080 
       and then, lock the phone for ten minutes: the other side still hears it and it still
       hears them, and unlocked it is still in the huddle. Then lock the other phone instead.
       Known gap: on Android, after about five minutes in which nothing is heard, the web view
-      freezes the page, and the phone leaves the huddle when its sign-in token next runs out;
-      turned on, it rejoins within seconds. The iOS simulator has no microphone and does not
-      suspend the app, so the iOS side of this needs an iPhone.
+      freezes the page, and the phone drops out of the huddle; turned on, it waits for *Join*,
+      unless the connection to LiveKit survived the freeze. The iOS simulator has no microphone
+      and does not suspend the app, so the iOS side of this needs an iPhone.
 
 ---
 

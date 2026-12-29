@@ -12,6 +12,9 @@
 #   docker compose up -d --build                       — infra + api + realtime
 #   docker compose --profile frontend up -d --build    — also the dockerized SPA
 #                                                         (app at http://localhost:8080)
+#   docker compose --profile frontend --profile calls up -d --build
+#                                                      — also LiveKit on localhost, which calls
+#                                                         need (set LIVEKIT_* in .env first)
 #   docker compose --profile s3 up -d                  — also RustFS object storage (S3)
 #   docker compose down                                — stop all services
 #   docker compose down -v                             — stop and wipe all data
@@ -156,10 +159,10 @@ services:
     image: coturn/coturn:4.6-alpine
     profiles: ["turn"]
     restart: unless-stopped
-    # TURN allocates a wide UDP relay-port range and the browser must reach those
-    # ports directly, so the container shares the host network namespace. This
-    # works on Linux hosts (production); on Docker Desktop (mac/Windows) host
-    # networking is limited — for local dev, STUN-only (the API default) is enough.
+    # TURN allocates a wide UDP relay-port range that has to be reachable directly,
+    # so the container shares the host network namespace. This works on Linux hosts
+    # (production); on Docker Desktop (mac/Windows) host networking is limited — for
+    # local dev no relay is needed.
     network_mode: "host"
     volumes:
       - ./docker/coturn/turnserver.conf:/etc/coturn/turnserver.conf:ro
@@ -171,6 +174,24 @@ services:
       - /etc/coturn/turnserver.conf
       - --static-auth-secret=${TURN_SECRET:-}
       - --realm=${TURN_REALM:-chatsystems.local}
+
+  # Calls run on LiveKit. This one is for a developer machine and CI and listens on
+  # loopback only; production runs docker-compose.livekit.yml.
+  livekit:
+    image: livekit/livekit-server:v1.13.10
+    profiles: ["calls"]
+    restart: unless-stopped
+    command: ["--config", "/etc/livekit.yaml"]
+    volumes:
+      - ./docker/livekit/livekit.local.yaml:/etc/livekit.yaml:ro
+    # Soft defaults, because Compose evaluates the whole file even when the
+    # `calls` profile is not selected.
+    environment:
+      LIVEKIT_KEYS: "${LIVEKIT_API_KEY:-}: ${LIVEKIT_API_SECRET:-}"
+    ports:
+      - "127.0.0.1:7880:7880"
+      - "127.0.0.1:7881:7881"
+      - "127.0.0.1:7882:7882/udp"
 
   # ── Backend Services ─────────────────────────────────────────────────────
 
@@ -227,14 +248,15 @@ services:
       S3_BUCKET: ${S3_BUCKET:-chatsystems}
       S3_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
       S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin}
-      # Huddle WebRTC ICE servers. TURN_* are optional — when unset the API hands
-      # out STUN-only (fine for LAN/non-symmetric NAT). Set them (and run the
-      # `turn` profile) to relay through the coturn service above; TURN_SECRET
-      # must match coturn's --static-auth-secret.
+      # ICE servers a browser uses to reach LiveKit. TURN_* are optional — when
+      # unset the API hands out STUN-only. Set them (and run the `turn` profile) to
+      # relay through the coturn service above for browsers behind a strict NAT;
+      # TURN_SECRET must match coturn's --static-auth-secret.
       TURN_SECRET: ${TURN_SECRET:-}
       TURN_URLS: ${TURN_URLS:-}
       STUN_URLS: ${STUN_URLS:-stun:stun.l.google.com:19302}
       TURN_TTL_SECS: ${TURN_TTL_SECS:-43200}
+      # Calls are on only when LIVEKIT_URL is set.
       LIVEKIT_URL: ${LIVEKIT_URL:-}
       LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
@@ -367,8 +389,6 @@ services:
       JWT_PUBLIC_KEYS: ${JWT_PUBLIC_KEYS:?JWT_PUBLIC_KEYS must be set (see .env.example)}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080,http://localhost:3001}
       APP_ORIGINS: ${APP_ORIGINS:-tauri://localhost,http://tauri.localhost,https://tauri.localhost}
-      LIVEKIT_URL: ${LIVEKIT_URL:-}
-      HUDDLE_SFU_THRESHOLD: ${HUDDLE_SFU_THRESHOLD:-6}
       HUDDLE_SFU_MAX_PARTICIPANTS: ${HUDDLE_SFU_MAX_PARTICIPANTS:-100}
       RUST_LOG: ${RUST_LOG:-info}
     depends_on:
