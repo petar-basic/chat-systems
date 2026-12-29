@@ -56,6 +56,19 @@ pub async fn manager_holding_leaves(
     )
 }
 
+pub async fn manager_forgetting_sockets(
+    pool: PgPool,
+    grace: Duration,
+    held_leaves_key: &str,
+    socket_lifetime: Duration,
+) -> Arc<ConnectionManager> {
+    Arc::new(
+        ConnectionManager::new(pool, redis_conn().await)
+            .holding_leaves(grace, held_leaves_key)
+            .forgetting_sockets_after(socket_lifetime),
+    )
+}
+
 pub fn app(cm: Arc<ConnectionManager>) -> Router {
     build_app(AppState {
         apps: Arc::new(crate::app_socket::AppSockets::new(cm.db().clone())),
