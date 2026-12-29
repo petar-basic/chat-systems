@@ -69,11 +69,11 @@ async fn joined(
         .thread_repo
         .follow_from_huddle(user_id, session.workspace_id, root)
         .await?;
-    state
-        .huddle_repo
-        .set_followed_on_join(huddle_id, user_id, turned_on)
-        .await?;
     if turned_on {
+        state
+            .huddle_repo
+            .mark_followed_on_join(huddle_id, user_id)
+            .await?;
         let thread = ThreadState {
             root_message_id: root,
             following: true,

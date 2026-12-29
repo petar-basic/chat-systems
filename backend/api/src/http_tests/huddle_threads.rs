@@ -477,6 +477,74 @@ async fn joins_again_after_writing(app: &axum::Router, state: &AppState, r: &Roo
     assert_eq!(following(state, r.mia_id, root).await, Some(true));
 }
 
+async fn follows(app: &axum::Router, token: &str, root: Uuid) {
+    let (status, body) = send(
+        app,
+        "PUT",
+        &format!("/api/v1/threads/{root}/follow"),
+        Some(token),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn joining_again_while_in_the_call_still_gives_the_thread_back_on_leaving(pool: PgPool) {
+    let (app, state) = app_and_state(pool).await;
+    let r = room(&app, &state).await;
+    let (huddle, root) = start(&app, &r.owner, r.ws, json!({ "channel_id": r.channel })).await;
+    joins(&state, huddle, r.owner_id).await;
+    joins(&state, huddle, r.mia_id).await;
+    joins(&state, huddle, r.mia_id).await;
+    assert_eq!(present(&state, huddle, r.mia_id).await, Some(true));
+    assert_eq!(following(&state, r.mia_id, root).await, Some(true));
+
+    leaves(&state, huddle, r.mia_id).await;
+    assert_eq!(
+        following(&state, r.mia_id, root).await,
+        Some(false),
+        "the huddle turned the follow on, so it takes it back"
+    );
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_thread_followed_before_the_call_stays_followed_after_two_joins_and_a_leave(
+    pool: PgPool,
+) {
+    let (app, state) = app_and_state(pool).await;
+    let r = room(&app, &state).await;
+    let (huddle, root) = start(&app, &r.owner, r.ws, json!({ "channel_id": r.channel })).await;
+    joins(&state, huddle, r.owner_id).await;
+    follows(&app, &r.mia, root).await;
+
+    joins(&state, huddle, r.mia_id).await;
+    joins(&state, huddle, r.mia_id).await;
+    leaves(&state, huddle, r.mia_id).await;
+    assert_eq!(following(&state, r.mia_id, root).await, Some(true));
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_thread_followed_between_two_stays_in_the_call_stays_followed(pool: PgPool) {
+    let (app, state) = app_and_state(pool).await;
+    let r = room(&app, &state).await;
+    let (huddle, root) = start(&app, &r.owner, r.ws, json!({ "channel_id": r.channel })).await;
+    joins(&state, huddle, r.owner_id).await;
+    joins(&state, huddle, r.mia_id).await;
+    leaves(&state, huddle, r.mia_id).await;
+    assert_eq!(following(&state, r.mia_id, root).await, Some(false));
+    follows(&app, &r.mia, root).await;
+
+    joins(&state, huddle, r.mia_id).await;
+    joins(&state, huddle, r.mia_id).await;
+    leaves(&state, huddle, r.mia_id).await;
+    assert_eq!(
+        following(&state, r.mia_id, root).await,
+        Some(true),
+        "the follow is her own this time"
+    );
+}
+
 #[test_macros::db_test(migrations = "../migrations")]
 async fn a_join_delivered_after_its_leave_does_not_bring_the_person_back(pool: PgPool) {
     let (app, state) = app_and_state(pool).await;

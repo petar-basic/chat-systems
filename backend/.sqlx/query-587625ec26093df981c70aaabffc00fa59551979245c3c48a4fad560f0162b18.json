@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE huddle_participants SET followed_on_join = TRUE\n              WHERE huddle_id = $1 AND user_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "587625ec26093df981c70aaabffc00fa59551979245c3c48a4fad560f0162b18"
+}
