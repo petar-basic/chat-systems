@@ -35,6 +35,7 @@ jobs:
               - 'frontend/src/locales/en/notifications.json'
               - '.github/workflows/ci.yml'
               - '.github/scripts/check-route-sql.sh'
+              - '.github/scripts/check-route-imports.sh'
             frontend:
               - 'frontend/**'
               - '.github/workflows/ci.yml'
@@ -81,6 +82,10 @@ jobs:
       - name: No SQL in route files
         working-directory: .
         run: .github/scripts/check-route-sql.sh
+
+      - name: No feature reaches into another feature's route file
+        working-directory: .
+        run: .github/scripts/check-route-imports.sh
 
       - name: Start Postgres with pg_bigm
         working-directory: .

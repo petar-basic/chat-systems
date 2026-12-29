@@ -81,8 +81,11 @@ files added only where warranted:
 | `storage.rs` | the `object_store`-backed file store (files) |
 
 Rules that keep it from rotting: routes never write SQL, a feature never reaches into
-another feature's repo, and `AppState` (`state.rs`) is the single composition root wired
-in `main.rs`. CI checks the first of these with `.github/scripts/check-route-sql.sh`.
+another feature's repo or route file, and `AppState` (`state.rs`) is the single composition
+root wired in `main.rs`. CI checks the SQL rule with `.github/scripts/check-route-sql.sh` and
+the route-file rule with `.github/scripts/check-route-imports.sh`; outside the feature that
+owns it, only `openapi.rs` and `lib.rs` name a route file, to wire the routers, and the tests in
+`http_tests/`.
 
 ### Cross-cutting concerns
 
