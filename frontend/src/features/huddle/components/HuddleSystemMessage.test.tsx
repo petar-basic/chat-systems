@@ -6,6 +6,9 @@ import { useWorkspaceStore, type Message } from '@/stores/workspace';
 import { useHuddleStore } from '@/stores/huddle';
 import { HuddleSystemMessage } from './HuddleSystemMessage';
 
+const calls = vi.hoisted(() => ({ enabled: true }));
+vi.mock('@/features/huddle/hooks/useCallsEnabled', () => ({ useCallsEnabled: () => calls.enabled }));
+
 const hostile = '<img src=x onerror="alert(1)"> {{name}}';
 
 const started = (over: Partial<Message> = {}, metadata: Message['metadata'] = {}): Message =>
@@ -44,6 +47,44 @@ describe('HuddleSystemMessage in Japanese', () => {
     expect(screen.getByText(hostile)).toHaveClass('font-medium');
     expect(screen.getByRole('button', { name: '参加' })).toBeInTheDocument();
     expect(document.querySelector('[onerror]')).toBeNull();
+  });
+});
+
+describe('HuddleSystemMessage when calls are off', () => {
+  beforeEach(() => {
+    calls.enabled = false;
+    useUserCache.setState({ users: people('Ana', 'Bo') });
+    useWorkspaceStore.setState({
+      currentWorkspace: { id: 'ws-1', instanceUrl: 'http://localhost:3000' } as never,
+      currentUserId: 'u-me',
+      activeHuddleChannels: new Map([['ch-1', { huddleId: 'h-1' }]]) as never,
+    });
+    useHuddleStore.setState({ active: null });
+  });
+  afterEach(() => {
+    calls.enabled = true;
+  });
+
+  it('says who started the huddle but offers no way in', () => {
+    const { container } = render(
+      <HuddleSystemMessage message={started({ user_id: 'u-0' }, { initiator_id: 'u-0' })} />,
+    );
+    expect(container).toHaveTextContent('Ana started a huddle');
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('keeps the summary and the replies of one that ended', () => {
+    render(
+      <HuddleSystemMessage
+        message={started(
+          { user_id: 'u-0', reply_count: 3 },
+          { initiator_id: 'u-0', ended_at: '2026-11-16T10:12:20Z', participant_ids: ['u-0', 'u-1'] },
+        )}
+        onThreadOpen={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('Lasted 12 minutes · with Ana and Bo')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /3 replies/ })).toBeInTheDocument();
   });
 });
 

@@ -73,6 +73,7 @@ describe('the desktop app and other servers', () => {
       workspace_creation_restricted: false,
       api_version: 1,
       min_client_version: '5.0.0',
+      calls_enabled: false,
     };
   }
 

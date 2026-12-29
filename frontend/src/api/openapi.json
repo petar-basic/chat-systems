@@ -21252,6 +21252,7 @@
           "name",
           "sso_enabled",
           "email_code_sign_in",
+          "calls_enabled",
           "max_upload_bytes",
           "setup_required",
           "workspace_creation_restricted",
@@ -21264,6 +21265,9 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          },
+          "calls_enabled": {
+            "type": "boolean"
           },
           "email_code_sign_in": {
             "type": "boolean"

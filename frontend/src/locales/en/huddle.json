@@ -84,6 +84,10 @@
     "micFailed": "Couldn't open the microphone.",
     "setupFailed": "Couldn't set up the call. Try again in a moment.",
     "full": "This huddle is full. It holds up to {{limit}} people.",
-    "sfuUnreachable": "This huddle moved to the media server and you couldn't reach it. You can still hear the people you were already connected to."
+    "connectFailed": "Couldn't connect to the call, so you're not in it. Try again in a moment.",
+    "connectionLost": "The connection to the call was lost, so you've left it.",
+    "openedElsewhere": "You joined this call in another window, so it ended here.",
+    "startFailed": "Couldn't start the call. Try again in a moment.",
+    "callsOff": "Calls are off on this server."
   }
 }

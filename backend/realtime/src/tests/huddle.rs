@@ -56,7 +56,7 @@ fn has_event(events: &[Value], event_type: &str) -> bool {
 }
 
 #[test_macros::db_test(migrations = "../migrations")]
-async fn huddle_offer_routes_to_signal_channel_not_lifecycle(pool: PgPool) {
+async fn huddle_mute_routes_to_signal_channel_not_lifecycle(pool: PgPool) {
     let cm = manager(pool).await;
     let a = seed_user(cm.db()).await;
     let b = seed_user(cm.db()).await;
@@ -79,25 +79,19 @@ async fn huddle_offer_routes_to_signal_channel_not_lifecycle(pool: PgPool) {
     ));
     settle().await;
 
-    let offer = json!({
-        "type": "huddle.offer",
-        "huddle_id": huddle,
-        "to_user_id": b,
-        "sdp": { "type": "offer", "sdp": "v=0" },
-    })
-    .to_string();
-    crate::ws_handler::handle_client_message(&offer, &conn_a, a, &cm, &mut inbound()).await;
+    let mute = json!({ "type": "huddle.mute", "huddle_id": huddle, "audio_muted": true });
+    send(&cm, &conn_a, a, mute).await;
 
     let on_signal = signal.await.expect("signal task");
     let on_lifecycle = lifecycle.await.expect("lifecycle task");
 
     assert!(
-        has_event(&on_signal, "huddle.offer"),
-        "offer must publish to events:huddle-signal, got: {on_signal:?}"
+        has_event(&on_signal, "huddle.mute"),
+        "mute must publish to events:huddle-signal, got: {on_signal:?}"
     );
     assert!(
-        !has_event(&on_lifecycle, "huddle.offer"),
-        "offer must NOT publish to events:huddle (API consumers skip signaling), got: {on_lifecycle:?}"
+        !has_event(&on_lifecycle, "huddle.mute"),
+        "mute must NOT publish to events:huddle (API consumers skip signaling), got: {on_lifecycle:?}"
     );
 
     cm.huddle_redis_leave(huddle, a).await;
@@ -200,7 +194,7 @@ async fn huddle_camera_broadcasts_to_huddle_subscribers(pool: PgPool) {
 }
 
 #[test_macros::db_test(migrations = "../migrations")]
-async fn huddle_offer_relayed_only_to_target(pool: PgPool) {
+async fn huddle_ring_relayed_only_to_target(pool: PgPool) {
     let cm = manager(pool).await;
     let from = Uuid::new_v4();
     let to = Uuid::new_v4();
@@ -212,16 +206,16 @@ async fn huddle_offer_relayed_only_to_target(pool: PgPool) {
 
     let payload = json!({
         "huddle_id": huddle.to_string(),
+        "workspace_id": Uuid::new_v4().to_string(),
         "from_user_id": from.to_string(),
         "to_user_id": to.to_string(),
-        "sdp": { "type": "offer", "sdp": "v=0" },
     });
-    crate::event_consumer::handle_event("huddle.offer", &payload, &cm).await;
+    crate::event_consumer::handle_event("huddle.ring", &payload, &cm).await;
 
-    let to_frame = next_json(&mut rx_to).expect("target should receive the offer");
+    let to_frame = next_json(&mut rx_to).expect("target should receive the ring");
     assert_eq!(
         to_frame.get("type").and_then(|t| t.as_str()),
-        Some("huddle.offer")
+        Some("huddle.ring")
     );
     assert_eq!(
         to_frame.get("from_user_id").and_then(|v| v.as_str()),
@@ -229,7 +223,7 @@ async fn huddle_offer_relayed_only_to_target(pool: PgPool) {
     );
     assert!(
         drain_json(&mut rx_other).is_empty(),
-        "a non-target user must not receive the directed offer"
+        "a non-target user must not receive the directed ring"
     );
 }
 
@@ -314,19 +308,18 @@ async fn huddle_join_non_member_denied_no_snapshot(pool: PgPool) {
 
 #[test_macros::db_test(migrations = "../migrations")]
 async fn full_huddle_turns_away_the_next_person_but_not_a_member(pool: PgPool) {
-    let cm = manager(pool).await;
+    let limit = 2;
+    let cm = manager_with_huddle_limit(pool, limit).await;
     let (first, ws, ch) = seed_member_in_channel(cm.db()).await;
     let huddle = seed_huddle(cm.db(), ws, Some(ch), first, None).await;
 
     cm.huddle_redis_join(huddle, first).await;
-    for _ in 1..crate::connection_manager::HUDDLE_MAX_PARTICIPANTS {
+    for _ in 1..limit {
         let member = seed_user(cm.db()).await;
         cm.huddle_redis_join(huddle, member).await;
     }
 
-    let late = seed_user(cm.db()).await;
-    add_ws_member(cm.db(), ws, late).await;
-    add_ch_member(cm.db(), ch, late).await;
+    let late = channel_member(cm.db(), ws, ch).await;
     let (late_conn, mut late_rx) = fake_conn(&cm, late);
     let join = json!({ "type": "huddle.join", "huddle_id": huddle }).to_string();
 
@@ -346,17 +339,14 @@ async fn full_huddle_turns_away_the_next_person_but_not_a_member(pool: PgPool) {
         .iter()
         .find(|f| f.get("type").and_then(|v| v.as_str()) == Some("huddle.full"))
         .unwrap_or_else(|| {
-            panic!("the ninth person should be told the huddle is full, got: {frames:?}")
+            panic!("the third person should be told the huddle is full, got: {frames:?}")
         });
     assert_eq!(
         full.get("limit").and_then(|v| v.as_u64()),
-        Some(crate::connection_manager::HUDDLE_MAX_PARTICIPANTS as u64)
+        Some(limit as u64)
     );
     assert!(!cm.huddle_redis_is_member(huddle, late).await);
-    assert_eq!(
-        cm.huddle_redis_members(huddle).await.len(),
-        crate::connection_manager::HUDDLE_MAX_PARTICIPANTS
-    );
+    assert_eq!(cm.huddle_redis_members(huddle).await.len(), limit);
 
     let events = lifecycle.await.expect("lifecycle task");
     assert!(
@@ -471,13 +461,6 @@ async fn join_frames(
     drain_json(&mut rx)
 }
 
-fn snapshot_transport(frames: &[Value]) -> Option<&str> {
-    frames
-        .iter()
-        .find(|f| f["type"] == "huddle.members")
-        .and_then(|f| f["transport"].as_str())
-}
-
 async fn channel_member(pool: &PgPool, ws: Uuid, ch: Uuid) -> Uuid {
     let user = seed_user(pool).await;
     add_ws_member(pool, ws, user).await;
@@ -492,153 +475,76 @@ async fn empty(cm: &crate::connection_manager::ConnectionManager, huddle: Uuid) 
 }
 
 #[test_macros::db_test(migrations = "../migrations")]
-async fn the_join_past_the_threshold_moves_the_huddle_to_the_sfu_once(pool: PgPool) {
-    let cm = manager_with_sfu(pool, 2, 50).await;
+async fn the_huddle_snapshot_carries_no_transport(pool: PgPool) {
+    let cm = manager(pool).await;
     let (first, ws, ch) = seed_member_in_channel(cm.db()).await;
     let huddle = seed_huddle(cm.db(), ws, Some(ch), first, None).await;
-    let second = channel_member(cm.db(), ws, ch).await;
-    let third = channel_member(cm.db(), ws, ch).await;
-    let fourth = channel_member(cm.db(), ws, ch).await;
 
-    let signal = tokio::spawn(collect_on(
-        "events:huddle-signal",
-        huddle,
-        Duration::from_millis(800),
-    ));
-    settle().await;
-
-    assert_eq!(
-        snapshot_transport(&join_frames(&cm, huddle, first).await),
-        Some("mesh")
-    );
-    assert_eq!(
-        snapshot_transport(&join_frames(&cm, huddle, second).await),
-        Some("mesh")
-    );
-    assert_eq!(
-        snapshot_transport(&join_frames(&cm, huddle, third).await),
-        Some("sfu")
-    );
-    assert_eq!(
-        snapshot_transport(&join_frames(&cm, huddle, fourth).await),
-        Some("sfu")
-    );
-
-    let moves: Vec<Value> = signal
-        .await
-        .expect("signal task")
-        .into_iter()
-        .filter(|e| e["event_type"] == "huddle.transport")
-        .collect();
-    assert_eq!(
-        moves.len(),
-        1,
-        "the third person crosses the threshold of two, and only once: {moves:?}"
-    );
-    assert_eq!(moves[0]["payload"]["transport"], "sfu");
+    let frames = join_frames(&cm, huddle, first).await;
+    let snapshot = frames
+        .iter()
+        .find(|f| f["type"] == "huddle.members")
+        .unwrap_or_else(|| panic!("a member is sent the snapshot, got: {frames:?}"));
+    assert!(snapshot.get("transport").is_none(), "got: {snapshot:?}");
 
     empty(&cm, huddle).await;
 }
 
 #[test_macros::db_test(migrations = "../migrations")]
-async fn a_huddle_at_the_threshold_stays_on_the_mesh(pool: PgPool) {
-    let cm = manager_with_sfu(pool, 2, 50).await;
-    let (first, ws, ch) = seed_member_in_channel(cm.db()).await;
-    let huddle = seed_huddle(cm.db(), ws, Some(ch), first, None).await;
-    let second = channel_member(cm.db(), ws, ch).await;
+async fn an_offer_from_an_old_client_reaches_nobody(pool: PgPool) {
+    let cm = manager(pool).await;
+    let a = seed_user(cm.db()).await;
+    let b = seed_user(cm.db()).await;
+    let huddle = Uuid::new_v4();
+    cm.huddle_redis_join(huddle, a).await;
+    cm.huddle_redis_join(huddle, b).await;
+    let (conn_a, _rx_a) = fake_conn(&cm, a);
+    let (conn_b, mut rx_b) = fake_conn(&cm, b);
+    cm.join_huddle(&conn_b, huddle);
 
     let signal = tokio::spawn(collect_on(
         "events:huddle-signal",
         huddle,
         Duration::from_millis(300),
     ));
-    settle().await;
-
-    join_frames(&cm, huddle, first).await;
-    let frames = join_frames(&cm, huddle, second).await;
-    assert_eq!(snapshot_transport(&frames), Some("mesh"));
-
-    let events = signal.await.expect("signal task");
-    assert!(
-        !has_event(&events, "huddle.transport"),
-        "two people are not past a threshold of two, got: {events:?}"
-    );
-
-    empty(&cm, huddle).await;
-}
-
-#[test_macros::db_test(migrations = "../migrations")]
-async fn without_an_sfu_a_huddle_never_moves(pool: PgPool) {
-    let cm = manager(pool).await;
-    let (first, ws, ch) = seed_member_in_channel(cm.db()).await;
-    let huddle = seed_huddle(cm.db(), ws, Some(ch), first, None).await;
-
-    let signal = tokio::spawn(collect_on(
-        "events:huddle-signal",
+    let lifecycle = tokio::spawn(collect_on(
+        "events:huddle",
         huddle,
-        Duration::from_millis(800),
+        Duration::from_millis(300),
     ));
     settle().await;
 
-    join_frames(&cm, huddle, first).await;
-    for _ in 1..crate::connection_manager::HUDDLE_MAX_PARTICIPANTS {
-        let member = channel_member(cm.db(), ws, ch).await;
-        assert_eq!(
-            snapshot_transport(&join_frames(&cm, huddle, member).await),
-            Some("mesh")
-        );
-    }
+    let offer = json!({
+        "type": "huddle.offer",
+        "huddle_id": huddle,
+        "to_user_id": b,
+        "sdp": { "type": "offer", "sdp": "v=0" },
+    });
+    send(&cm, &conn_a, a, offer.clone()).await;
+    send(
+        &cm,
+        &conn_a,
+        a,
+        json!({ "type": "huddle.mute", "huddle_id": huddle, "audio_muted": true }),
+    )
+    .await;
 
-    let events = signal.await.expect("signal task");
-    assert!(!has_event(&events, "huddle.transport"), "got: {events:?}");
+    let on_signal = signal.await.expect("signal task");
+    let on_lifecycle = lifecycle.await.expect("lifecycle task");
+    assert!(
+        has_event(&on_signal, "huddle.mute"),
+        "the same sender is still heard, got: {on_signal:?}"
+    );
+    assert!(!has_event(&on_signal, "huddle.offer"), "got: {on_signal:?}");
+    assert!(
+        !has_event(&on_lifecycle, "huddle.offer"),
+        "got: {on_lifecycle:?}"
+    );
 
-    empty(&cm, huddle).await;
-}
-
-#[test_macros::db_test(migrations = "../migrations")]
-async fn a_huddle_on_the_sfu_holds_more_than_the_mesh_and_then_is_full(pool: PgPool) {
-    let limit = crate::connection_manager::HUDDLE_MAX_PARTICIPANTS + 2;
-    let cm = manager_with_sfu(pool, 1, limit).await;
-    let (first, ws, ch) = seed_member_in_channel(cm.db()).await;
-    let huddle = seed_huddle(cm.db(), ws, Some(ch), first, None).await;
-
-    join_frames(&cm, huddle, first).await;
-    for _ in 1..limit {
-        let member = channel_member(cm.db(), ws, ch).await;
-        assert_eq!(
-            snapshot_transport(&join_frames(&cm, huddle, member).await),
-            Some("sfu")
-        );
-    }
-    assert_eq!(cm.huddle_redis_members(huddle).await.len(), limit);
-
-    let late = channel_member(cm.db(), ws, ch).await;
-    let frames = join_frames(&cm, huddle, late).await;
-    let full = frames
-        .iter()
-        .find(|f| f["type"] == "huddle.full")
-        .unwrap_or_else(|| panic!("past the SFU's limit the huddle is full, got: {frames:?}"));
-    assert_eq!(full["limit"].as_u64(), Some(limit as u64));
-    assert!(!cm.huddle_redis_is_member(huddle, late).await);
+    crate::event_consumer::handle_event("huddle.offer", &offer, &cm).await;
+    assert!(drain_json(&mut rx_b).is_empty());
 
     empty(&cm, huddle).await;
-}
-
-#[test_macros::db_test(migrations = "../migrations")]
-async fn huddle_transport_broadcasts_to_huddle_subscribers(pool: PgPool) {
-    let cm = manager(pool).await;
-    let member = Uuid::new_v4();
-    let huddle = Uuid::new_v4();
-
-    let (conn_id, mut rx) = fake_conn(&cm, member);
-    cm.join_huddle(&conn_id, huddle);
-
-    let payload = json!({ "huddle_id": huddle.to_string(), "transport": "sfu" });
-    crate::event_consumer::handle_event("huddle.transport", &payload, &cm).await;
-
-    let frame = next_json(&mut rx).expect("huddle subscriber should receive a frame");
-    assert_eq!(frame["type"], "huddle.transport");
-    assert_eq!(frame["transport"], "sfu");
 }
 
 fn frame_types(rx: &mut tokio::sync::mpsc::Receiver<axum::extract::ws::Message>) -> Vec<String> {

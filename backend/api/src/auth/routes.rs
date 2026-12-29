@@ -418,6 +418,7 @@ async fn instance_info(State(state): State<Arc<AppState>>) -> AppResult<Json<Ins
             )
             .may_sign_in(),
         email_code_sign_in: super::email_code_routes::offered(&state).await?,
+        calls_enabled: state.config.sfu_enabled(),
         max_upload_bytes: state.config.max_upload_bytes,
         setup_required,
         workspace_creation_restricted: state

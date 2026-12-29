@@ -269,7 +269,8 @@ A huddle keeps its microphone with the screen locked: the `audio` background mod
 huddle plugin's foreground service on Android. The Android web view still freezes a page that
 has been hidden for about five minutes with nothing playing, so in a huddle where nobody makes
 a sound, the page cannot reconnect when its sign-in token runs out. The phone then drops out of
-the huddle until the screen comes on, when it rejoins within seconds.
+the huddle. When the screen comes on the person joins again, unless the connection to LiveKit
+survived the freeze.
 
 With the app closed, a server that has a push relay (`PUSH_RELAY_URL`, see the RUNBOOK) pushes
 through it. The push is sealed for the phone with RFC 8291, the encryption of Web Push, so the

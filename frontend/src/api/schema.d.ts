@@ -6710,6 +6710,7 @@ export interface components {
         InstanceInfo: {
             /** Format: int32 */
             api_version: number;
+            calls_enabled: boolean;
             email_code_sign_in: boolean;
             icon_url?: string | null;
             /** Format: int64 */

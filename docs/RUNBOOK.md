@@ -296,6 +296,9 @@ that much. Two CPU cores and 4 GB of RAM is a comfortable starting point for a t
 few dozen; disk is the part that grows, and it grows with attachments rather than with
 messages.
 
+None of these numbers include LiveKit, which huddles run on.
+`docker-compose.livekit.yml` limits it to 2 CPUs and 1 GB.
+
 ### On somebody's laptop, or on a server?
 
 A laptop is fine for trying it out with a couple of people on the same network. For a team
@@ -310,9 +313,9 @@ that depends on it, four things break, and none of them is about performance:
 - **TLS.** Service workers — and therefore Web Push and the installable PWA — need a secure
   context. `http://192.168.x.x` does not get one, so a laptop deployment without a real
   certificate loses notifications entirely on top of the sleep problem.
-- **Huddles across networks.** WebRTC needs TURN when both sides are behind NAT. The
-  `coturn` service is there for it, but it has to be reachable on a public address; on a
-  home connection that means forwarding its ports too.
+- **Huddles across networks.** Huddles run on LiveKit, and every browser has to reach it: its
+  media ports, and `coturn` for a browser behind a strict NAT, have to be reachable on a public
+  address. On a home connection that means forwarding those ports too.
 
 None of this is exotic — a €5/month VPS with a DNS name removes all four at once. The
 honest summary: a laptop is a demo, not a deployment.
@@ -1127,6 +1130,26 @@ paths from outside:
 Everyone signs in once more: the refresh cookie moved to `/api/v1/auth`. Links in emails
 sent before the upgrade (unsubscribe, export downloads) stop working.
 
+## Upgrade note: calls need LiveKit (5.0.0)
+
+Every huddle now runs on LiveKit from the first person. The mesh, in which browsers sent their
+audio and video straight to each other, is gone, and so is the move to LiveKit past six people.
+
+- **You already run LiveKit:** nothing to set up. The `api` keeps its three `LIVEKIT_*`
+  variables, and huddles of every size use it.
+- **You do not, and want calls:** set it up as
+  [Huddle SFU (LiveKit)](#huddle-sfu-livekit) says before you upgrade, and set `LIVEKIT_URL`,
+  `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` on the `api`.
+- **You do not, and do not want calls:** nothing to do. There is no call button, and the API
+  answers `404` to starting a huddle or inviting to one. Huddle messages and their threads stay
+  readable.
+- **You want calls without running LiveKit:** stay on 4.x.
+
+`HUDDLE_SFU_THRESHOLD`, and `LIVEKIT_URL` on `realtime`, do nothing any more and can be
+deleted. `HUDDLE_SFU_MAX_PARTICIPANTS` on `realtime` still sets how many people a huddle holds
+(default 100) and must be at least 1: with 0 `realtime` does not start. A `coturn` relay you
+run stays as it is: it now sits between a browser and LiveKit.
+
 ## Postgres and pg_bigm
 
 pg_bigm has to be installed on the server and preloaded, and the migration creates the
@@ -1200,9 +1223,12 @@ messages are still saved and read, but until there is room again:
 - The write rate limits let everything through
   (`rate_limit_backend_failures_total{policy="open"}` rises).
 - People show as offline or away, and `@here` reaches nobody.
-- Nobody can join a huddle. One that is running carries on. A person who leaves it in that
-  time is gone for the others at once, and the call's record catches up when there is room
-  again: the leave waits in `event_outbox` with the other events.
+- Someone who joins a huddle gets its sound and video, which go through LiveKit, but the
+  gateway cannot add them to its list of who is in it: the others do not see whether they are
+  muted, a screen they share, their raised hand, reactions or drawing, and that person cannot
+  invite anyone. A huddle that is running carries on. A person who leaves it in that time is
+  gone for the others at once, and the call's record catches up when there is room again: the
+  join or the leave waits in `event_outbox` with the other events.
 - Each link is fetched again for every message it is in, instead of once a day.
 
 Typing, drafts, *Later* and whatever else is not kept for replay still arrive live. This list
@@ -1474,13 +1500,13 @@ with `Calendars.Read` and `offline_access`:
 
 ## Huddle relay (TURN)
 
-Huddles are mesh WebRTC. STUN alone only finds a path when neither side sits behind a
-symmetric NAT, which excludes most mobile carriers and anything doing CGNAT: two people on
-different connections then join a room that looks healthy and carries no audio. The
-`coturn` service is the relay that removes the dependency on what either side is behind.
+A huddle's audio and video go between each browser and LiveKit (below). Most browsers reach it
+directly, over its UDP ports or `7881/tcp`. One behind a strict NAT or a firewall that lets
+neither out cannot, and that person cannot join. The `coturn` service is the relay for them: the
+browser sends to it, and it passes the media on to LiveKit.
 
 It runs from `docker-compose.turn.yml`, on the host, next to the stack rather than inside
-it. TURN needs the host network namespace — the browser reaches its relay ports directly —
+it. TURN needs the host network namespace — its relay ports have to be reachable directly —
 and a Coolify compose resource cannot express that, because Coolify attaches its own
 network to every service it manages. The relay shares nothing with the application anyway:
 two configuration values are the entire contract between them.
@@ -1511,15 +1537,15 @@ because the browser waits on it before giving up.
 Credentials are minted per user and time-limited (TURN REST API); coturn validates them
 against the same secret, which is why the two must match exactly. The relay refuses to
 forward to private, loopback and link-local ranges, so it cannot be turned into an SSRF
-primitive against the host it runs on.
+primitive against the host it runs on. It therefore reaches LiveKit only at a public address.
 
 ## Huddle SFU (LiveKit)
 
-Huddles are a mesh: everybody sends their audio and video to everybody else, which stops
-working somewhere between six and eight people. LiveKit is the selective forwarding unit that
-takes over above that: each person sends once, to LiveKit, and it forwards. It is optional.
-Without `LIVEKIT_URL` on the api, `POST /api/v1/huddles/{id}/sfu-token` answers 404 and every
-huddle stays on the mesh, as before.
+Huddles run on LiveKit, a selective forwarding unit: each person sends their audio and video
+once, to LiveKit, and it forwards them to the others. Without `LIVEKIT_URL` on the api there
+are no calls. `GET /api/v1/instance/info` answers `calls_enabled: false`, the app shows no call
+button, and starting a huddle, inviting to one and `POST /api/v1/huddles/{id}/sfu-token` answer
+404. Huddle messages and their threads stay readable.
 
 The API decides who may join, with the same check the realtime gateway runs on `huddle.join`,
 and signs a LiveKit access token for that one room and that one person, valid for ten minutes.
@@ -1528,7 +1554,9 @@ The room is `huddle-<huddle id>` and is recorded in `huddle_sessions.livekit_roo
 
 It runs from `docker-compose.livekit.yml`, on the host network beside the stack, for the reason
 coturn does: browsers reach its media ports directly. It opens no TURN of its own; a browser
-behind a strict NAT reaches it through the existing coturn.
+behind a strict NAT reaches it through the existing coturn. For a developer machine or CI, the
+`calls` profile of `docker-compose.yml` runs one on localhost instead
+([CONTRIBUTING.md](CONTRIBUTING.md#full-stack-in-docker-quickest)).
 
 | Port | Protocol | Open on the firewall | What |
 |------|----------|----------------------|------|
@@ -1545,7 +1573,7 @@ The container is limited to 2 CPUs and 1 GB.
      docker compose -f docker-compose.livekit.yml up -d
    ```
 
-   Keep the secret: the api needs the same value. LiveKit refuses a shorter one.
+   Keep the secret: the api needs the same value, and refuses to start with a shorter one.
    On a host with no checkout, such as a Coolify server, fetch the two files first:
 
    ```bash
@@ -1602,20 +1630,19 @@ The container is limited to 2 CPUs and 1 GB.
 
    `curl https://sfu.example.com` answers `OK` once it is through.
 4. Set `LIVEKIT_URL=wss://sfu.example.com`, `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` on the
-   api, and `LIVEKIT_URL` on `realtime`, and restart both. The api refuses to start with a URL
-   and no key, or with a secret shorter than 32 characters.
+   api and restart it. The api refuses to start with a URL and no key, or with a secret shorter
+   than 32 characters. `GET /api/v1/instance/info` then answers `calls_enabled: true`, and a tab
+   that was already open shows the call buttons after a reload.
 
 If the host sits behind NAT with a private address, LiveKit finds its public one over STUN
 (`use_external_ip`); where that fails, set `rtc.node_ip` in `docker/livekit/livekit.yaml`.
 
-Every huddle starts on the mesh. When a join takes it past `HUDDLE_SFU_THRESHOLD` people
-(default 6, and it must be below 8, the most a mesh holds), the gateway moves it to the SFU and
-tells everybody in it; it never moves back, and from then on it holds
-`HUDDLE_SFU_MAX_PARTICIPANTS` (default 100) instead of eight. The gateway logs `Huddle … moved
-to the SFU`. Each browser joins LiveKit and keeps the mesh playing until it hears everyone over
-LiveKit, at most eight seconds, so nobody goes silent. A browser that cannot get a token or
-reach LiveKit logs `HuddleController.sfu`, tells the person, and keeps the mesh with whoever is
-still on it. To try it with two browsers, set `HUDDLE_SFU_THRESHOLD=1` on `realtime`.
+A huddle holds `HUDDLE_SFU_MAX_PARTICIPANTS` people, set on `realtime` (default 100); the next
+one is told it is full. The limit is at least 1: `realtime` refuses to start with 0, which is
+not a way to say "no limit". A browser that cannot get a token or reach LiveKit says so, and that
+person is not in the huddle. When a connection drops mid-call, LiveKit's client retries by
+itself; if it cannot restore it, the person is told and is out of the huddle until they join
+again.
 
 ### How many people one LiveKit holds
 
@@ -1652,8 +1679,8 @@ drops, no track loses more than 1% of its packets for the five minutes, and CPU 
 largest microphone-only size that held, or move LiveKit to a bigger host.
 
 The load test talks to LiveKit directly with the API key, so it measures the SFU alone. That
-the gateway moves a huddle and the browsers follow is checked with two browsers and
-`HUDDLE_SFU_THRESHOLD=1` (`docs/manual-qa.md`, 9.7).
+the browsers, the api and the gateway work together over it is checked with real browsers
+(`docs/manual-qa.md`, 9.7).
 
 ## Phone push (the relay)
 

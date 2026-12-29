@@ -16,7 +16,11 @@ vi.mock('@/features/instance', () => ({ useCurrentUser: () => ({ data: { id: 'se
 vi.mock('@/features/messaging/hooks/useConversations', () => ({
   useOpenConversation: () => ({ mutateAsync: vi.fn() }),
 }));
-vi.mock('@/features/huddle', () => ({ useStartHuddle: () => ({ mutateAsync: vi.fn() }) }));
+const calls = vi.hoisted(() => ({ enabled: true }));
+vi.mock('@/features/huddle', () => ({
+  useStartHuddle: () => ({ mutateAsync: vi.fn() }),
+  useCallsEnabled: () => calls.enabled,
+}));
 
 let fields: ProfileField[] = [];
 
@@ -63,6 +67,7 @@ function renderCard() {
 describe('UserHoverCard', () => {
   beforeEach(() => {
     fields = [];
+    calls.enabled = true;
     useWorkspaceStore.setState({
       currentWorkspace: { id: 'ws-1', instanceUrl: 'http://localhost:3000' } as never,
     });
@@ -98,6 +103,23 @@ describe('UserHoverCard', () => {
     expect(screen.queryByTestId('hover-card-pronouns')).not.toBeInTheDocument();
   });
 
+  it('offers a message and a huddle', () => {
+    person({});
+    renderCard();
+
+    expect(screen.getByTestId('hover-card-message')).toBeInTheDocument();
+    expect(screen.getByTestId('hover-card-huddle')).toBeInTheDocument();
+  });
+
+  it('offers only a message when calls are off', () => {
+    calls.enabled = false;
+    person({});
+    renderCard();
+
+    expect(screen.getByTestId('hover-card-message')).toBeInTheDocument();
+    expect(screen.queryByTestId('hover-card-huddle')).not.toBeInTheDocument();
+  });
+
   it('says someone who left is no longer here and offers no message or huddle', () => {
     person({ left: true });
     renderCard();
@@ -111,6 +133,7 @@ describe('UserHoverCard', () => {
 
 describe('UserHoverCard in Japanese', () => {
   beforeEach(() => {
+    calls.enabled = true;
     useWorkspaceStore.setState({
       currentWorkspace: { id: 'ws-1', instanceUrl: 'http://localhost:3000' } as never,
     });

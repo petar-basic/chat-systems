@@ -23,6 +23,7 @@ export function HuddleWindow({ controls }: { controls: HuddleControls }) {
   const localVideoStream = useHuddleStore((s) => s.localVideoStream);
   const localScreenStream = useHuddleStore((s) => s.localScreenStream);
   const localStream = useHuddleStore((s) => s.localStream);
+  const connected = useHuddleStore((s) => s.connected);
   const [layout, setLayout] = useState<Layout>('grid');
   const [expanded, setExpanded] = useState(false);
   const [threadFor, setThreadFor] = useState<string | null>(null);
@@ -124,7 +125,7 @@ export function HuddleWindow({ controls }: { controls: HuddleControls }) {
         }
       />
 
-      {!localStream ? (
+      {!localStream || !connected ? (
         <p className="text-xs text-muted text-center">{t('window.connecting')}</p>
       ) : (
         remotes.length === 0 && <p className="text-xs text-muted text-center">{t('window.waiting')}</p>

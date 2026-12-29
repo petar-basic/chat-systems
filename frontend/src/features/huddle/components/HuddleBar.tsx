@@ -2,6 +2,7 @@ import { Phone, Users } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useWorkspaceStore } from '@/stores/workspace';
 import { useHuddleStore } from '@/stores/huddle';
+import { useCallsEnabled } from '@/features/huddle/hooks/useCallsEnabled';
 import { useStartHuddle } from '@/features/huddle/hooks/useHuddle';
 
 export function HuddleBar({ channelId }: { channelId: string }) {
@@ -10,10 +11,11 @@ export function HuddleBar({ channelId }: { channelId: string }) {
   const currentUserId = useWorkspaceStore((s) => s.currentUserId);
   const channelHuddle = useWorkspaceStore((s) => s.activeHuddleChannels.get(channelId));
   const active = useHuddleStore((s) => s.active);
+  const callsEnabled = useCallsEnabled(currentWorkspace?.instanceUrl);
 
   const start = useStartHuddle(currentWorkspace?.id ?? '', currentWorkspace?.instanceUrl);
 
-  if (!currentWorkspace || !currentUserId) return null;
+  if (!callsEnabled || !currentWorkspace || !currentUserId) return null;
 
   const inThisHuddle = active?.scope.kind === 'channel' && active.scope.channelId === channelId;
   if (inThisHuddle) return null;

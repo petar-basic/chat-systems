@@ -216,6 +216,7 @@ pub struct InstanceInfo {
     pub icon_url: Option<String>,
     pub sso_enabled: bool,
     pub email_code_sign_in: bool,
+    pub calls_enabled: bool,
     pub max_upload_bytes: u64,
     pub setup_required: bool,
     pub workspace_creation_restricted: bool,

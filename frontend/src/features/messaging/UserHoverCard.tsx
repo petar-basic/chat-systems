@@ -13,7 +13,7 @@ import { useCurrentUser } from '@/features/instance';
 import { FieldList, cardFields, useProfileFields } from '@/features/people';
 import { useProfilePanel } from '@/stores/profilePanel';
 import { useOpenConversation } from '@/features/messaging/hooks/useConversations';
-import { useStartHuddle } from '@/features/huddle';
+import { useCallsEnabled, useStartHuddle } from '@/features/huddle';
 import { displayNameOf } from '@/lib/userHelpers';
 import { currentPause, formatResume } from '@/lib/pause';
 import { logger } from '@/lib/logger';
@@ -76,6 +76,7 @@ function UserCardBody({
   const inHuddle = useHuddleStore((s) => !!s.active);
   const openConversation = useOpenConversation(workspaceId, instanceUrl);
   const startHuddle = useStartHuddle(workspaceId, instanceUrl);
+  const callsEnabled = useCallsEnabled(instanceUrl);
   const { fields } = useProfileFields(workspaceId, instanceUrl);
   const showProfile = useProfilePanel((s) => s.show);
   const [busy, setBusy] = useState(false);
@@ -203,16 +204,18 @@ function UserCardBody({
             <MessageSquare className="w-3.5 h-3.5" />
             {t('hoverCard.message')}
           </button>
-          <button
-            onClick={() => void onHuddle()}
-            disabled={busy || inHuddle}
-            data-tooltip={inHuddle ? t('busy', { ns: 'huddle' }) : t('start', { ns: 'huddle' })}
-            data-qa="hover-card-huddle"
-            className="flex-1 flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg bg-raised hover:bg-elevated text-fg text-xs font-medium transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <Phone className="w-3.5 h-3.5" />
-            {t('hoverCard.huddle')}
-          </button>
+          {callsEnabled && (
+            <button
+              onClick={() => void onHuddle()}
+              disabled={busy || inHuddle}
+              data-tooltip={inHuddle ? t('busy', { ns: 'huddle' }) : t('start', { ns: 'huddle' })}
+              data-qa="hover-card-huddle"
+              className="flex-1 flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg bg-raised hover:bg-elevated text-fg text-xs font-medium transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <Phone className="w-3.5 h-3.5" />
+              {t('hoverCard.huddle')}
+            </button>
+          )}
         </div>
       )}
     </div>

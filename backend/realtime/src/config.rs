@@ -2,7 +2,7 @@ use tracing::info;
 
 use shared_common::session_keys::VerifyingKeys;
 
-use crate::connection_manager::{HuddleSfu, HUDDLE_MAX_PARTICIPANTS};
+use crate::connection_manager::DEFAULT_HUDDLE_LIMIT;
 
 #[derive(Debug, Clone)]
 pub struct RealtimeConfig {
@@ -13,7 +13,7 @@ pub struct RealtimeConfig {
     pub cors_origins: String,
     pub app_origins: String,
     pub pg_pool_max: u32,
-    pub huddle_sfu: Option<HuddleSfu>,
+    pub huddle_max_participants: usize,
 }
 
 impl RealtimeConfig {
@@ -29,7 +29,7 @@ impl RealtimeConfig {
             cors_origins: env_or("CORS_ORIGINS", "http://localhost:3001"),
             app_origins: env_or("APP_ORIGINS", shared_common::cors::APP_ORIGINS),
             pg_pool_max: parse_env("PG_POOL_MAX", 5),
-            huddle_sfu: huddle_sfu_from_env(),
+            huddle_max_participants: huddle_limit_from_env(),
         };
         info!("Config loaded: port={}", config.port);
         config
@@ -46,21 +46,13 @@ fn jwt_public_keys_from_env() -> VerifyingKeys {
     })
 }
 
-fn huddle_sfu_from_env() -> Option<HuddleSfu> {
-    if env_or("LIVEKIT_URL", "").is_empty() {
-        return None;
-    }
-    let threshold = parse_env("HUDDLE_SFU_THRESHOLD", 6);
-    if threshold >= HUDDLE_MAX_PARTICIPANTS {
-        panic!(
-            "HUDDLE_SFU_THRESHOLD must be below {HUDDLE_MAX_PARTICIPANTS}, the most a mesh holds, \
-             or a huddle fills up before it ever moves to the SFU"
-        );
-    }
-    Some(HuddleSfu {
-        threshold,
-        max_participants: parse_env("HUDDLE_SFU_MAX_PARTICIPANTS", 100),
-    })
+fn huddle_limit_from_env() -> usize {
+    let limit = parse_env("HUDDLE_SFU_MAX_PARTICIPANTS", DEFAULT_HUDDLE_LIMIT);
+    assert!(
+        limit >= 1,
+        "HUDDLE_SFU_MAX_PARTICIPANTS has invalid value {limit}: the limit must be at least 1"
+    );
+    limit
 }
 
 fn env_or(key: &str, default: &str) -> String {
@@ -145,38 +137,55 @@ mod tests {
     }
 
     #[test]
-    fn the_sfu_is_on_only_with_livekit_and_a_threshold_the_mesh_can_reach() {
+    fn the_huddle_limit_is_100_unless_set_and_the_old_threshold_is_ignored() {
         let _guard = ENV_LOCK
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
 
         let saved = vec![
             set_saved("JWT_PUBLIC_KEYS", PUBLIC_KEYS),
-            unset_saved("LIVEKIT_URL"),
             unset_saved("HUDDLE_SFU_THRESHOLD"),
             unset_saved("HUDDLE_SFU_MAX_PARTICIPANTS"),
         ];
 
-        let off = RealtimeConfig::from_env().huddle_sfu;
-        std::env::set_var("LIVEKIT_URL", "wss://sfu.example.com");
-        let on = RealtimeConfig::from_env().huddle_sfu;
-        std::env::set_var("HUDDLE_SFU_THRESHOLD", HUDDLE_MAX_PARTICIPANTS.to_string());
-        let unreachable = std::panic::catch_unwind(RealtimeConfig::from_env);
+        let unset = RealtimeConfig::from_env().huddle_max_participants;
+        std::env::set_var("HUDDLE_SFU_MAX_PARTICIPANTS", "250");
+        let set = RealtimeConfig::from_env().huddle_max_participants;
+        std::env::set_var("HUDDLE_SFU_THRESHOLD", "8");
+        let old_threshold = std::panic::catch_unwind(RealtimeConfig::from_env);
+        std::env::set_var("HUDDLE_SFU_THRESHOLD", "garbage");
+        let unreadable_threshold = std::panic::catch_unwind(RealtimeConfig::from_env);
 
         restore(saved);
 
-        assert_eq!(off, None);
-        assert_eq!(
-            on,
-            Some(HuddleSfu {
-                threshold: 6,
-                max_participants: 100,
-            })
-        );
-        assert!(
-            unreachable.is_err(),
-            "a threshold the mesh never reaches must refuse to start"
-        );
+        assert_eq!(unset, 100);
+        assert_eq!(set, 250);
+        assert!(old_threshold.is_ok());
+        assert!(unreadable_threshold.is_ok());
+    }
+
+    #[test]
+    fn a_huddle_limit_of_zero_stops_the_gateway() {
+        let _guard = ENV_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+
+        let saved = vec![
+            set_saved("JWT_PUBLIC_KEYS", PUBLIC_KEYS),
+            set_saved("HUDDLE_SFU_MAX_PARTICIPANTS", "0"),
+        ];
+
+        let zero = std::panic::catch_unwind(RealtimeConfig::from_env);
+        std::env::set_var("HUDDLE_SFU_MAX_PARTICIPANTS", "1");
+        let one = RealtimeConfig::from_env().huddle_max_participants;
+
+        restore(saved);
+
+        let refusal = zero.expect_err("a limit of 0 would let everybody in and record nobody");
+        assert!(refusal
+            .downcast_ref::<String>()
+            .is_some_and(|message| message.contains("the limit must be at least 1")));
+        assert_eq!(one, 1);
     }
 
     #[test]

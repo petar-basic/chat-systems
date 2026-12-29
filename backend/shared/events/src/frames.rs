@@ -30,13 +30,6 @@ impl Presence {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "lowercase")]
-pub enum HuddleTransport {
-    Mesh,
-    Sfu,
-}
-
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 pub enum Departure {
@@ -174,14 +167,6 @@ pub enum ServerFrame {
     HuddleMembers {
         huddle_id: Uuid,
         user_ids: Vec<Uuid>,
-        #[ts(inline)]
-        transport: HuddleTransport,
-    },
-    #[serde(rename = "huddle.transport")]
-    HuddleTransport {
-        huddle_id: Uuid,
-        #[ts(inline)]
-        transport: HuddleTransport,
     },
     #[serde(rename = "huddle.full")]
     HuddleFull { huddle_id: Uuid, limit: usize },
@@ -229,30 +214,6 @@ pub enum ServerFrame {
         huddle_id: Uuid,
         user_id: Uuid,
         enabled: bool,
-    },
-    #[serde(rename = "huddle.offer")]
-    HuddleOffer {
-        huddle_id: Uuid,
-        from_user_id: Uuid,
-        to_user_id: Uuid,
-        #[ts(type = "RTCSessionDescriptionInit")]
-        sdp: serde_json::Value,
-    },
-    #[serde(rename = "huddle.answer")]
-    HuddleAnswer {
-        huddle_id: Uuid,
-        from_user_id: Uuid,
-        to_user_id: Uuid,
-        #[ts(type = "RTCSessionDescriptionInit")]
-        sdp: serde_json::Value,
-    },
-    #[serde(rename = "huddle.ice")]
-    HuddleIce {
-        huddle_id: Uuid,
-        from_user_id: Uuid,
-        to_user_id: Uuid,
-        #[ts(type = "RTCIceCandidateInit")]
-        candidate: serde_json::Value,
     },
     #[serde(rename = "huddle.ring")]
     HuddleRing {
@@ -495,7 +456,10 @@ mod tests {
         assert!(ts.contains("export type ServerFrame ="));
         assert!(ts.contains(r#""type": "message.new""#) || ts.contains(r#"type: "message.new""#));
         assert!(ts.contains("message: Message"));
-        assert!(ts.contains("candidate: RTCIceCandidateInit"));
+        assert!(!ts.contains("huddle.offer"));
+        assert!(!ts.contains("huddle.answer"));
+        assert!(!ts.contains("huddle.ice"));
+        assert!(!ts.contains("huddle.transport"));
         assert!(!ts.contains("JsonValue"));
     }
 }

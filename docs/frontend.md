@@ -1179,6 +1179,12 @@ with it. A string the language does not have yet reads in English.
 
 ### Huddles (`features/huddle/hooks/useHuddle.ts`)
 `useActiveHuddles(wsId, instanceUrl?)` backfills currently-active huddles for the workspace.
+`useCallsEnabled(instanceUrl)` (`hooks/useCallsEnabled.ts`) is true only once that server's
+`/instance/info` says `calls_enabled`. The channel header's `HuddleBar`, the DM header's
+`HuddleStartButton`, the profile card's huddle button and *Join* on a `huddle_started` message ask
+it, so a server without LiveKit shows none of them and nothing flashes while the answer is on
+its way. A ring is not gated: the server sends none while calls are off. A huddle that could not
+be started shows a toast.
 `useHuddleThread(huddleId, instanceUrl?, enabled)` reads `GET /huddles/{id}/thread` once per
 huddle: the `huddle_started` message and whether the reader can see its channel. The window
 enables it once the join has gone out, and it retries with backoff, since an invitee from
@@ -1194,36 +1200,56 @@ thread's cached `ThreadState` (`useKnownThreadState`, which never fetches, since
 the thread read). `HuddleSystemMessage` takes the message itself: once `metadata.ended_at` is set
 it says how long the huddle lasted and who was in it, and it links the replies like any message.
 
-`HuddleController` carries the media over a `HuddleTransport` (`features/huddle/lib`) and
-sees nothing else of it: set a microphone, camera or screen track, mute, add or drop a peer,
-start over after a reconnect, close. `MeshManager` is the peer-to-peer one and does its own
-offer, answer and ICE signalling over the gateway. Chrome answers an offer on new transceivers
-of its own, so `slotOf` names an arriving track by what it is: audio is the microphone, and the
-other side's first video is the camera and its second the screen. `SfuTransport` joins the huddle's LiveKit
-room with a token from `POST /huddles/{id}/sfu-token`, through the same ICE servers, and is
-loaded only when it is used. Mute, camera, screen share, raised hand and reactions still go
-over the gateway on both, so nothing else cares which one carries the media. Who is speaking
-comes from `useSpeaking` on the mesh and from LiveKit on the SFU (`useHuddleStore.transport`
-says which).
+The media of a huddle goes through LiveKit. `SfuTransport` (`features/huddle/lib`) joins the
+huddle's room with a token from `POST /huddles/{id}/sfu-token`, through the ICE servers from
+`GET /ice-servers`, publishes the microphone, camera and screen tracks and hands the others'
+tracks to the store. `openSfu` imports it only when a huddle is joined, so `livekit-client`
+stays out of the main bundle. Who is speaking comes from LiveKit. Who is in the huddle, mute,
+camera and screen share state, raised hands, reactions and drawing go over the gateway.
+
+`HuddleController` takes these steps to join, whether the person started the huddle, answered a
+ring or pressed *Join*:
+
+1. `GET /ice-servers`, then the microphone. A failure of either leaves the huddle with a toast.
+2. Send `huddle.join`, then the person's own mute, camera, screen share and hand, off included,
+   so nobody keeps what another window of theirs last said. Someone who joins later is sent
+   only what is on.
+3. `openSfu`: the token, the import and the connection.
+4. Apply the mute, publish the microphone and set `useHuddleStore.connected`. Until then the
+   window says *Connecting…* and the camera and share buttons are disabled. A camera, screen
+   or microphone that the browser grants after its huddle has ended is stopped and goes into
+   no later one.
+
+`huddle.join` goes before LiveKit on purpose: a huddle ends when its last member leaves, so a
+person who cannot reach LiveKit sends `huddle.leave` on the way out and does not leave an empty
+huddle open.
+
+A token that is refused or a LiveKit that cannot be reached takes the person out with a toast,
+and so does `huddle.full`, which names the limit; a connection still opening is closed when it
+arrives. `livekit-client` retries a dropped connection by itself. When it gives up, the person is
+told and is out of the huddle, and has to join again; the app does not reconnect for them. The
+same person joining from a second window or device ends the huddle in the first, which says so.
+A huddle that could not be started shows a toast. After a 404 the client reads `/instance/info`
+again first: if that says calls are off, the toast says so and the call buttons go away; a 404
+for anything else, such as a channel that is gone, gets the ordinary toast.
+A reconnect of the gateway socket sends `huddle.join` again and re-announces the local state,
+and does not touch the LiveKit connection. The others get `huddle.member_left` and then
+`huddle.member_joined` for that person: they drop the streams they held and, on the join, ask
+their own LiveKit connection for that person's tracks again (`SfuTransport.announceTracks`),
+because LiveKit, which was never interrupted, sends no new track event. A join for somebody
+who is still in the huddle, such as their second window, asks for nothing, so sound that is
+playing is not restarted. The person's own raised hand stays up through the reconnect.
 
 A locked phone keeps the huddle. In the Android app `useHuddleInBackground` (in
 `HuddleController`) starts the app's `huddle` plugin while the microphone is open: a foreground
 service of the microphone type, shown as an ongoing *In a huddle* notification, without which
 Android stops the microphone once the screen locks. The iOS app has the `audio` background mode
 for the same. The Android web view still freezes a page hidden for about five minutes with
-nothing playing, and a frozen page cannot reconnect when its token runs out, so a silent huddle
-loses a locked Android phone until its screen comes on. Where the screen cannot be shared (`lib/media.canShareScreen`: no
+nothing playing, and a frozen page cannot reconnect when its sign-in token runs out, so a locked
+Android phone can drop out of a silent huddle. If the connection to LiveKit goes too, the person
+has to join again. Where the screen cannot be shared (`lib/media.canShareScreen`: no
 `getDisplayMedia`, as in the Android web view) the control bar has no *Share screen*. On a
 narrow screen the bar wraps onto a second row instead of pushing its ends out of reach.
-
-Every huddle starts on the mesh. When the gateway moves it (`huddle.transport`, or `transport:
-"sfu"` in the `huddle.members` snapshot a late joiner gets), the controller swaps in a
-`Promotion`: it opens the SFU with `openSfu`, publishes the same microphone, camera, screen and
-mute there, and sends every change to both while it waits. Tracks arriving from LiveKit are
-held back, and the mesh keeps playing, until it has the audio of everybody it was meshed with,
-or eight seconds pass for someone who never arrives; then it closes the mesh and plays the
-held tracks in the same moment. Nobody new is meshed with once the move has started. A browser
-that cannot reach the SFU keeps its mesh with whoever is still on it and says so.
 
 **Drawing on a shared screen.** A remote screen tile has a pen (`data-qa="huddle-pen"`) while its
 sharer lets people draw. With the pen up, `DrawLayer`, a canvas over the tile's video, turns the
@@ -1321,7 +1347,7 @@ from all instances publish here.
 Event types include: `workspace.created/updated/deleted/restored/joined/members_changed`,
 `channel.created/updated/member_added/member_removed`, `message.new/updated/deleted/pinned`,
 `reaction.added/removed`, `conversation.created`, `notification`,
-`presence.changed`, `presence.batch`, `typing.indicator`, and the `huddle.*` signaling/lifecycle
+`presence.changed`, `presence.batch`, `typing.indicator`, and the `huddle.*` in-call and lifecycle
 events.
 
 ### `wsQuerySync.ts` — `useWebSocketQuerySync()`

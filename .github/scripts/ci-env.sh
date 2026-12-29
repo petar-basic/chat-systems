@@ -39,7 +39,7 @@ LOGIN_ATTEMPTS_WINDOW_SECS=900
 # That the limiter works is proved in http_tests, against the smallest budget,
 # not by flooding this stack.
 WRITE_RATE_LIMIT_MULTIPLIER=5
-# The SSO suite drives a real provider (the `oidc` service), so the flow it
+# The SSO suite drives a real provider (the oidc service), so the flow it
 # exercises is the redirect and the code exchange rather than a stub. The issuer
 # is the compose service name because the same string has to resolve from inside
 # the network and from the browser.
@@ -48,6 +48,11 @@ OIDC_CLIENT_ID=chat-systems
 OIDC_CLIENT_SECRET=dev-secret
 OIDC_PROVISIONING=domain_allowlist
 OIDC_ALLOWED_DOMAINS=dev.local
+# Calls run on the LiveKit of the calls profile, which the browser on the runner
+# reaches on loopback.
+LIVEKIT_URL=ws://localhost:7880
+LIVEKIT_API_KEY=chat
+LIVEKIT_API_SECRET=$(rand)
 ENV
 
 # The E2E job needs the admin password to drive the suite; hand it back through

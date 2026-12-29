@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { ActiveHuddle } from '@/stores/huddle';
+import type { MediaHandlers } from './huddleMedia';
 import { openSfu } from './openSfu';
 
 const post = vi.fn();
@@ -16,7 +17,6 @@ vi.mock('@/shared/hooks/useCurrentApi', () => ({
 
 vi.mock('./SfuTransport', () => ({
   SfuTransport: class {
-    readonly kind = 'sfu';
     constructor(...args: unknown[]) {
       sfuBuilt(...args);
     }
@@ -33,7 +33,7 @@ const active: ActiveHuddle = {
   scope: { kind: 'channel', channelId: 'c-1' },
 };
 const ice: RTCIceServer[] = [{ urls: ['turn:turn.example.com'] }];
-const handlers = { onTrack: vi.fn(), onSpeakers: vi.fn() };
+const handlers: MediaHandlers = { onTrack: vi.fn(), onSpeakers: vi.fn(), onDisconnected: vi.fn() };
 const room = { url: 'wss://sfu.example.com', room: 'huddle-h-1', token: 't', expires_at: '' };
 
 describe('openSfu', () => {
@@ -44,9 +44,8 @@ describe('openSfu', () => {
   });
 
   it('joins the huddle room on the SFU through the same relays', async () => {
-    const transport = await openSfu(active, ice, handlers);
+    await openSfu(active, ice, handlers);
 
-    expect(transport.kind).toBe('sfu');
     expect(post).toHaveBeenCalledWith('/huddles/{huddle_id}/sfu-token', {
       params: { path: { huddle_id: 'h-1' } },
     });
@@ -61,10 +60,10 @@ describe('openSfu', () => {
     expect(closeSfu).toHaveBeenCalled();
   });
 
-  it('builds nothing when the instance has no SFU', async () => {
-    post.mockRejectedValue(new Error('This instance has no SFU'));
+  it('builds nothing when calls are off on the server', async () => {
+    post.mockRejectedValue(new Error('Calls are off on this server'));
 
-    await expect(openSfu(active, ice, handlers)).rejects.toThrow('This instance has no SFU');
+    await expect(openSfu(active, ice, handlers)).rejects.toThrow('Calls are off on this server');
     expect(sfuBuilt).not.toHaveBeenCalled();
   });
 });

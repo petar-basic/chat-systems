@@ -1,4 +1,6 @@
 use super::common::*;
+use crate::huddle::models::NewSession;
+use crate::huddle::repo::HuddleRepo;
 use axum::http::StatusCode;
 use serde_json::json;
 use sqlx::PgPool;
@@ -713,15 +715,6 @@ async fn a_paused_workspace_is_rung_quietly(pool: PgPool) {
     );
 }
 
-fn with_sfu() -> crate::config::AppConfig {
-    crate::config::AppConfig {
-        livekit_url: "wss://sfu.example.com".into(),
-        livekit_api_key: "APItest".into(),
-        livekit_api_secret: "t".repeat(32),
-        ..test_config()
-    }
-}
-
 async fn sfu_token(
     app: &axum::Router,
     token: &str,
@@ -739,7 +732,7 @@ async fn sfu_token(
 
 #[test_macros::db_test(migrations = "../migrations")]
 async fn a_member_gets_a_token_for_the_huddles_room_and_nobody_else_does(pool: PgPool) {
-    let (app, state) = app_and_state_with(pool, with_sfu()).await;
+    let (app, state) = app_and_state(pool).await;
     let (owner_id, _, owner) = seed_and_login(&app, &state, "sfu-owner", false).await;
     let ws_id = seed_workspace(&state, owner_id, "sfu-ws").await;
     let channel_id = seed_channel(&state, ws_id, owner_id, "all-hands", false).await;
@@ -820,22 +813,130 @@ async fn a_member_gets_a_token_for_the_huddles_room_and_nobody_else_does(pool: P
     );
 }
 
+async fn seed_session(
+    state: &crate::state::AppState,
+    ws_id: uuid::Uuid,
+    channel_id: uuid::Uuid,
+    started_by: uuid::Uuid,
+) -> uuid::Uuid {
+    let huddle_id = uuid::Uuid::new_v4();
+    let mut tx = state.pool.begin().await.expect("begin");
+    let message = state
+        .message_repo
+        .create_system_message_in(
+            &mut tx,
+            channel_id,
+            started_by,
+            "started a huddle",
+            json!({ "kind": "huddle_started", "huddle_id": huddle_id }),
+        )
+        .await
+        .expect("message");
+    HuddleRepo::start_session_in(
+        &mut tx,
+        NewSession {
+            id: huddle_id,
+            workspace_id: ws_id,
+            channel_id: Some(channel_id),
+            dm_partner_id: None,
+            initiated_by: started_by,
+            message_id: message.id,
+        },
+    )
+    .await
+    .expect("session");
+    tx.commit().await.expect("commit");
+    huddle_id
+}
+
+async fn huddle_rows(pool: &PgPool) -> (i64, i64, i64) {
+    sqlx::query_as(
+        "SELECT (SELECT COUNT(*) FROM huddle_sessions),
+                (SELECT COUNT(*) FROM channels),
+                (SELECT COUNT(*) FROM messages)",
+    )
+    .fetch_one(pool)
+    .await
+    .expect("count")
+}
+
 #[test_macros::db_test(migrations = "../migrations")]
-async fn there_is_no_token_route_without_an_sfu(pool: PgPool) {
-    let (app, state) = app_and_state(pool).await;
+async fn nobody_gets_a_token_when_calls_are_off(pool: PgPool) {
+    let (app, state) = app_and_state_with(pool, without_livekit()).await;
     let (owner_id, _, owner) = seed_and_login(&app, &state, "nosfu-owner", false).await;
     let ws_id = seed_workspace(&state, owner_id, "nosfu-ws").await;
     let channel_id = seed_channel(&state, ws_id, owner_id, "small-call", false).await;
-    let (_, body) = send(
-        &app,
-        "POST",
-        &format!("/api/v1/workspaces/{ws_id}/huddles"),
-        Some(&owner),
-        Some(json!({ "channel_id": channel_id })),
-    )
-    .await;
-    let huddle_id = body["huddle_id"].as_str().expect("huddle_id").to_string();
+    let huddle_id = seed_session(&state, ws_id, channel_id, owner_id).await;
 
-    let (status, _) = sfu_token(&app, &owner, &huddle_id).await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, body) = sfu_token(&app, &owner, &huddle_id.to_string()).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body:?}");
+    assert_eq!(body["error"], "Calls are off on this server");
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_huddle_cannot_be_started_when_calls_are_off(pool: PgPool) {
+    let (app, state) = app_and_state_with(pool, without_livekit()).await;
+    let (owner_id, _, owner) = seed_and_login(&app, &state, "off-owner", false).await;
+    let ws_id = seed_workspace(&state, owner_id, "off-ws").await;
+    let channel_id = seed_channel(&state, ws_id, owner_id, "off-room", false).await;
+    let (partner_id, _, _) = seed_and_login(&app, &state, "off-partner", false).await;
+    add_ws_member(&state, ws_id, partner_id, "member").await;
+    let (_, _, outsider) = seed_and_login(&app, &state, "off-outsider", false).await;
+    let path = format!("/api/v1/workspaces/{ws_id}/huddles");
+    let before = huddle_rows(&state.pool).await;
+
+    for target in [
+        json!({ "channel_id": channel_id }),
+        json!({ "dm_partner_id": partner_id }),
+    ] {
+        let (status, body) = send(&app, "POST", &path, Some(&owner), Some(target.clone())).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{target}: {body:?}");
+        assert_eq!(body["error"], "Calls are off on this server");
+
+        let (status, body) = send(&app, "POST", &path, Some(&outsider), Some(target.clone())).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{target}: {body:?}");
+    }
+
+    assert_eq!(
+        huddle_rows(&state.pool).await,
+        before,
+        "no session, conversation or message is left behind"
+    );
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn nobody_can_be_invited_when_calls_are_off(pool: PgPool) {
+    let (app, state) = app_and_state_with(pool, without_livekit()).await;
+    let (owner_id, _, owner) = seed_and_login(&app, &state, "noinvite-owner", false).await;
+    let ws_id = seed_workspace(&state, owner_id, "noinvite-ws").await;
+    let channel_id = seed_channel(&state, ws_id, owner_id, "noinvite-room", false).await;
+    let (partner_id, _, _) = seed_and_login(&app, &state, "noinvite-partner", false).await;
+    add_ws_member(&state, ws_id, partner_id, "member").await;
+    let (_, _, outsider) = seed_and_login(&app, &state, "noinvite-outsider", false).await;
+    let huddle_id = seed_session(&state, ws_id, channel_id, owner_id).await;
+    let mut conn = state.redis.clone();
+    let _: () = redis::AsyncCommands::sadd(
+        &mut conn,
+        format!("huddle:{huddle_id}:members"),
+        owner_id.to_string(),
+    )
+    .await
+    .expect("join");
+    let path = format!("/api/v1/workspaces/{ws_id}/huddles/{huddle_id}/invite");
+    let invitees = json!({ "user_ids": [partner_id] });
+
+    let (status, body) = send(&app, "POST", &path, Some(&owner), Some(invitees.clone())).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body:?}");
+    assert_eq!(body["error"], "Calls are off on this server");
+
+    let (status, body) = send(&app, "POST", &path, Some(&outsider), Some(invitees)).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body:?}");
+
+    let invited: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM huddle_invites WHERE huddle_id = $1")
+            .bind(huddle_id)
+            .fetch_one(&state.pool)
+            .await
+            .expect("count invites");
+    assert_eq!(invited, 0);
 }
