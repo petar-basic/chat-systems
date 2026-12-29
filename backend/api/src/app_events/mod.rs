@@ -11,7 +11,7 @@ use shared_events::Event;
 use shared_common::errors::{AppError, AppResult};
 
 use crate::bots::models::{AppEvent, Scope};
-use crate::commands::routes::CommandResponse;
+use crate::commands::models::CommandResponse;
 use crate::state::AppState;
 
 pub const EVENT_TTL_SECS: f64 = 60.0 * 60.0;

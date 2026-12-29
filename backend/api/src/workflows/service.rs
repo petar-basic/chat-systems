@@ -177,7 +177,7 @@ pub async fn check_authority(
                         "{at}: that channel is archived"
                     )));
                 }
-                if crate::messaging::routes::mentions_everyone(text)
+                if crate::messaging::mentions::mentions_everyone(text)
                     && !authz::can_broadcast(state, &access.channel, creator).await?
                 {
                     return Err(AppError::Validation(format!(
@@ -203,7 +203,7 @@ pub async fn check_authority(
                         "{at}: a workflow can't send you a {what}; pick someone else"
                     )));
                 }
-                crate::conversations::routes::require_reachable(state, &member, *user_id)
+                crate::conversations::service::require_reachable(state, &member, *user_id)
                     .await
                     .map_err(|_| {
                         AppError::Validation(format!("{at}: you can't message that person"))
@@ -288,7 +288,7 @@ pub async fn check_authority(
                                 "{at}: you can't post in the channel it listens to"
                             ))
                         })?;
-                    if crate::messaging::routes::mentions_everyone(text)
+                    if crate::messaging::mentions::mentions_everyone(text)
                         && !authz::can_broadcast(state, &access.channel, creator).await?
                     {
                         return Err(AppError::Validation(format!(

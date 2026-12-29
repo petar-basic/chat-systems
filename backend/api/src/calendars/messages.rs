@@ -57,7 +57,7 @@ async fn send(
 ) -> AppResult<Uuid> {
     let bot_id = bot(state, workspace_id, provider).await?;
     let channel =
-        crate::conversations::routes::open_direct(state, workspace_id, bot_id, user_id).await?;
+        crate::conversations::service::open_direct(state, workspace_id, bot_id, user_id).await?;
     let composed = blocks::compose(
         state,
         workspace_id,

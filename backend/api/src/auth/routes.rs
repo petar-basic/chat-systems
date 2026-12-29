@@ -4,12 +4,13 @@ use axum::extract::{Path, State};
 use axum::http::header::AUTHORIZATION;
 use axum::http::HeaderMap;
 use axum::Json;
-use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
+use axum_extra::extract::cookie::CookieJar;
 use garde::Validate;
 use shared_common::errors::{AppError, AppResult};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
+use super::cookies::{clear_auth_cookies, set_auth_cookies};
 use super::models::*;
 use super::service::PasswordRecovery;
 use crate::audit::{self, AuditAction, AuditEntry};
@@ -500,44 +501,6 @@ fn bearer_token(headers: &HeaderMap) -> Option<String> {
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.strip_prefix("Bearer "))
         .map(std::string::ToString::to_string)
-}
-
-pub(crate) fn set_auth_cookies(jar: CookieJar, tokens: &AuthTokens, secure: bool) -> CookieJar {
-    let access = Cookie::build(("access_token", tokens.access_token.clone()))
-        .http_only(true)
-        .same_site(SameSite::Lax)
-        .path("/")
-        .secure(secure)
-        .max_age(time::Duration::seconds(tokens.expires_in))
-        .build();
-
-    let refresh = Cookie::build(("refresh_token", tokens.refresh_token.clone()))
-        .http_only(true)
-        .same_site(SameSite::Lax)
-        .path(format!("{}/auth", shared_common::paths::API_V1))
-        .secure(secure)
-        .max_age(time::Duration::days(7))
-        .build();
-
-    jar.add(access).add(refresh)
-}
-
-fn clear_auth_cookies(jar: CookieJar) -> CookieJar {
-    let access = Cookie::build(("access_token", ""))
-        .http_only(true)
-        .same_site(SameSite::Lax)
-        .path("/")
-        .max_age(time::Duration::seconds(0))
-        .build();
-
-    let refresh = Cookie::build(("refresh_token", ""))
-        .http_only(true)
-        .same_site(SameSite::Lax)
-        .path(format!("{}/auth", shared_common::paths::API_V1))
-        .max_age(time::Duration::seconds(0))
-        .build();
-
-    jar.add(access).add(refresh)
 }
 
 pub(crate) async fn check_rate_limit(

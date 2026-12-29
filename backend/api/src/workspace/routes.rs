@@ -20,7 +20,6 @@ use crate::audit::{self, AuditAction, AuditEntry, ClientIp};
 use crate::authz;
 use crate::bots::{models::Scope, Caller};
 use crate::dto::{DataList, StatusResponse};
-use crate::messaging::publisher::EventPublisher;
 use crate::middleware::AuthUser;
 use crate::net::AcceptLanguage;
 use crate::profile_fields::models::MembersQuery;
@@ -737,44 +736,8 @@ async fn create_channel(
         None => channel,
     };
 
-    announce_created(&state, &channel, auth.user_id, &ip).await?;
+    details::announce_created(&state, &channel, auth.user_id, &ip).await?;
     Ok(Json(channel))
-}
-
-pub(crate) async fn announce_created(
-    state: &AppState,
-    channel: &Channel,
-    actor: Uuid,
-    ip: &ClientIp,
-) -> AppResult<()> {
-    state
-        .publisher
-        .publish_scoped(
-            "channel.created",
-            channel.workspace_id,
-            serde_json::json!({
-                "channel_id": channel.id,
-                "workspace_id": channel.workspace_id,
-                "name": channel.name,
-                "channel_type": channel.channel_type,
-                "created_by": actor,
-            }),
-        )
-        .await?;
-
-    audit::record(
-        state,
-        AuditEntry::new(AuditAction::ChannelCreated, actor)
-            .workspace(channel.workspace_id)
-            .resource(channel.id)
-            .ip(ip)
-            .details(serde_json::json!({
-                "name": channel.name,
-                "channel_type": channel.channel_type,
-            })),
-    )
-    .await;
-    Ok(())
 }
 
 #[utoipa::path(get, path = "/channels/{ch_id}", tag = "channels", responses((status = 200, body = Channel)))]
@@ -899,7 +862,7 @@ async fn archive_channel(
     let channel = authz::find_channel(&state, ch_id).await?;
     authz::require_not_conversation(&channel)?;
     authz::require_channel_moderator(&state, &channel, auth.user_id).await?;
-    set_archived(&state, &channel, auth.user_id, &ip, true).await?;
+    details::set_archived(&state, &channel, auth.user_id, &ip, true).await?;
     Ok(Json(StatusResponse::new("archived")))
 }
 
@@ -913,72 +876,8 @@ async fn unarchive_channel(
     let channel = authz::find_channel(&state, ch_id).await?;
     authz::require_not_conversation(&channel)?;
     authz::require_channel_moderator(&state, &channel, auth.user_id).await?;
-    set_archived(&state, &channel, auth.user_id, &ip, false).await?;
+    details::set_archived(&state, &channel, auth.user_id, &ip, false).await?;
     Ok(Json(StatusResponse::new("unarchived")))
-}
-
-pub(crate) async fn set_archived(
-    state: &AppState,
-    channel: &Channel,
-    user_id: Uuid,
-    ip: &ClientIp,
-    archived: bool,
-) -> AppResult<()> {
-    let mut tx = state.pool.begin().await?;
-    if !state
-        .workspace_service
-        .repo
-        .set_archived(&mut tx, channel.id, archived)
-        .await?
-    {
-        return Ok(());
-    }
-    let (text, kind) = if archived {
-        ("archived this channel", "channel_archived")
-    } else {
-        ("unarchived this channel", "channel_unarchived")
-    };
-    let msg = state
-        .message_repo
-        .create_system_message_in(
-            &mut tx,
-            channel.id,
-            user_id,
-            text,
-            serde_json::json!({ "kind": kind }),
-        )
-        .await?;
-    let created = state
-        .publisher
-        .stage_message_created(&mut tx, &msg, channel.workspace_id, &[])
-        .await?;
-    let updated = EventPublisher::stage_channel_updated(
-        &mut tx,
-        &Channel {
-            is_archived: archived,
-            ..channel.clone()
-        },
-    )
-    .await?;
-    tx.commit().await?;
-    state.publisher.dispatch(created).await;
-    state.publisher.dispatch(updated).await;
-
-    let action = if archived {
-        AuditAction::ChannelArchived
-    } else {
-        AuditAction::ChannelUnarchived
-    };
-    audit::record(
-        state,
-        AuditEntry::new(action, user_id)
-            .workspace(channel.workspace_id)
-            .resource(channel.id)
-            .ip(ip)
-            .details(serde_json::json!({ "name": channel.name })),
-    )
-    .await;
-    Ok(())
 }
 
 #[utoipa::path(get, path = "/channels/{ch_id}/members", tag = "channels", responses((status = 200, body = DataList<ChannelMember>)))]

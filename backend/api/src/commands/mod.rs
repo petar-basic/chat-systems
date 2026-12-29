@@ -1,5 +1,6 @@
 pub mod builtin;
 pub mod delivery;
+pub mod models;
 pub mod repo;
 pub mod routes;
 

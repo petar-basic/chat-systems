@@ -1,3 +1,4 @@
+pub mod cookies;
 pub mod email_code_repo;
 pub mod email_code_routes;
 pub mod models;

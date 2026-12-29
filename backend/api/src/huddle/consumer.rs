@@ -8,7 +8,7 @@ use shared_common::errors::AppResult;
 use crate::messaging::stream_group::StreamGroup;
 use crate::state::AppState;
 use crate::threads::models::ThreadState;
-use crate::threads::routes::announce;
+use crate::threads::publisher::announce;
 
 pub async fn start_consumer(state: Arc<AppState>) {
     let Some(mut group) = StreamGroup::connect(&state.config.redis_url, "huddle").await else {

@@ -118,6 +118,9 @@ docs/         this folder
   `service / publisher / consumer / executor / storage` where warranted. Routes parse +
   authorize + delegate; **all SQL lives in repos**; features don't reach into another
   feature's repo. CI refuses a query in a route file (`.github/scripts/check-route-sql.sh`).
+  What another feature calls does not live in a route file: it belongs in the owner's service,
+  publisher, models or a module of its own. CI refuses a feature that reaches into another
+  feature's route file (`.github/scripts/check-route-imports.sh`).
   See [backend.md](./backend.md) for the full contract.
 - **No `unwrap` / `expect` / `panic` in request paths** — return `AppError`. Startup
   config validation is the only place that fails fast.

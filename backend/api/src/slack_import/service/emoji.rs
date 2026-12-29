@@ -66,7 +66,7 @@ impl Import<'_> {
     }
 
     async fn import_one_emoji(&mut self, name: &str, url: &str) -> AppResult<Option<String>> {
-        let name = match crate::emoji::routes::validate_name(name) {
+        let name = match crate::emoji::validate_name(name) {
             Ok(name) => name,
             Err(e) => {
                 self.report.skip(format!("emoji :{name}:"), e.to_string());
@@ -90,7 +90,7 @@ impl Import<'_> {
 
         let bytes = match self
             .slack
-            .fetch(url, crate::emoji::routes::MAX_EMOJI_BYTES as usize)
+            .fetch(url, crate::emoji::MAX_EMOJI_BYTES as usize)
             .await
         {
             Ok(bytes) => bytes,
@@ -100,7 +100,7 @@ impl Import<'_> {
             }
         };
         let content_type = content_type_for(url);
-        let storage_key = crate::emoji::routes::storage_key(self.workspace_id, content_type);
+        let storage_key = crate::emoji::storage_key(self.workspace_id, content_type);
         if let Err(e) = self
             .state
             .file_storage

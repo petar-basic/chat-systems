@@ -51,7 +51,7 @@ pub async fn sync_list_due(state: &AppState, only_list: Option<uuid::Uuid>) {
     match state.later_repo.sync_list_due(only_list).await {
         Ok(changed) => {
             for audience in changed {
-                super::routes::announce(state, audience.user_id, audience.workspace_id).await;
+                super::publisher::announce(state, audience.user_id, audience.workspace_id).await;
             }
         }
         Err(e) => warn!("Failed to sync list due dates into Later: {e}"),
@@ -88,5 +88,5 @@ async fn deliver(state: &AppState, reminder: &DueReminder) {
         }
         return;
     }
-    super::routes::announce(state, reminder.user_id, reminder.workspace_id).await;
+    super::publisher::announce(state, reminder.user_id, reminder.workspace_id).await;
 }

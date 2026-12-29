@@ -199,7 +199,7 @@ async fn callback(
 
     let tokens = state.auth_service.tokens_for(&user).await?;
     let secure = state.config.public_url.starts_with("https://");
-    let jar = super::routes::set_auth_cookies(jar, &tokens, secure);
+    let jar = super::cookies::set_auth_cookies(jar, &tokens, secure);
 
     Ok((
         jar,
@@ -260,7 +260,7 @@ async fn exchange(
 
     let tokens = state.auth_service.tokens_for(&user).await?;
     let secure = state.config.public_url.starts_with("https://");
-    let jar = super::routes::set_auth_cookies(jar, &tokens, secure);
+    let jar = super::cookies::set_auth_cookies(jar, &tokens, secure);
     Ok((
         jar,
         Json(SsoExchanged {

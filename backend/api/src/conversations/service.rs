@@ -1,0 +1,103 @@
+use uuid::Uuid;
+
+use shared_common::errors::{AppError, AppResult};
+
+use super::models::{Conversation, ConversationKind};
+use crate::authz;
+use crate::messaging::publisher::{EventPublisher, Staged};
+use crate::state::AppState;
+use crate::workspace::models::{WorkspaceMember, WorkspaceRole};
+
+async fn stage_conversation_event(
+    conn: &mut sqlx::PgConnection,
+    event: &str,
+    conversation_id: Uuid,
+    workspace_id: Uuid,
+    participants: &[Uuid],
+    mut payload: serde_json::Value,
+) -> AppResult<Staged> {
+    if let Some(obj) = payload.as_object_mut() {
+        obj.insert("conversation_id".into(), serde_json::json!(conversation_id));
+        obj.insert("workspace_id".into(), serde_json::json!(workspace_id));
+        obj.insert("participant_ids".into(), serde_json::json!(participants));
+    }
+    EventPublisher::stage(conn, event, workspace_id, payload).await
+}
+
+pub(crate) async fn require_reachable(
+    state: &AppState,
+    starter: &WorkspaceMember,
+    other: Uuid,
+) -> AppResult<()> {
+    // Deliberately the same refusal whether the id is unknown, belongs to
+    // another workspace, or is simply out of a guest's reach. Three
+    // different answers here would rebuild the directory CS-041 closed.
+    let reachable = match authz::require_workspace_member(state, starter.workspace_id, other).await
+    {
+        Ok(_) if starter.role != WorkspaceRole::Guest => true,
+        Ok(_) => {
+            state
+                .workspace_service
+                .repo
+                .share_a_channel(starter.user_id, other)
+                .await?
+        }
+        Err(_) => false,
+    };
+
+    if !reachable {
+        return Err(AppError::Forbidden(
+            "You cannot start a conversation with that person".into(),
+        ));
+    }
+    Ok(())
+}
+
+pub(crate) async fn open_direct(
+    state: &AppState,
+    ws_id: Uuid,
+    starter: Uuid,
+    other: Uuid,
+) -> AppResult<Conversation> {
+    if let Some(existing) = state
+        .conversation_repo
+        .find_direct(ws_id, starter, other)
+        .await?
+    {
+        return Ok(existing);
+    }
+    open(
+        state,
+        ws_id,
+        ConversationKind::Direct,
+        starter,
+        &[other, starter],
+    )
+    .await
+}
+
+pub(crate) async fn open(
+    state: &AppState,
+    ws_id: Uuid,
+    kind: ConversationKind,
+    starter: Uuid,
+    everyone: &[Uuid],
+) -> AppResult<Conversation> {
+    let mut tx = state.pool.begin().await?;
+    let conversation = state
+        .conversation_repo
+        .create_in(&mut tx, ws_id, kind, starter, everyone)
+        .await?;
+    let staged = stage_conversation_event(
+        &mut tx,
+        "conversation.created",
+        conversation.id,
+        ws_id,
+        everyone,
+        serde_json::to_value(&conversation).unwrap_or_default(),
+    )
+    .await?;
+    tx.commit().await?;
+    state.publisher.dispatch(staged).await;
+    Ok(conversation)
+}

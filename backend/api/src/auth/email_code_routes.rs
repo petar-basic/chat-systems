@@ -9,8 +9,9 @@ use shared_common::validation;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
+use super::cookies::set_auth_cookies;
 use super::models::{AuthSession, User, UserStatus};
-use super::routes::{check_rate_limit, limit_tries, second_factor, set_auth_cookies};
+use super::routes::{check_rate_limit, limit_tries, second_factor};
 use super::service::AuthService;
 use crate::audit::{self, AuditAction, AuditEntry, ClientIp};
 use crate::dto::StatusResponse;

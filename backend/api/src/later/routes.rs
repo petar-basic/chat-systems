@@ -11,6 +11,7 @@ use uuid::Uuid;
 use shared_common::errors::{AppError, AppResult};
 
 use super::models::*;
+use super::publisher::announce;
 use super::repo::{LaterChange, NewReminder};
 use crate::authz;
 use crate::dto::{DataList, StatusResponse};
@@ -22,13 +23,6 @@ pub fn router() -> OpenApiRouter<Arc<AppState>> {
     OpenApiRouter::new()
         .routes(routes!(list_later, create_later))
         .routes(routes!(update_later, delete_later))
-}
-
-pub async fn announce(state: &AppState, user_id: Uuid, workspace_id: Uuid) {
-    let payload = serde_json::json!({ "user_id": user_id, "workspace_id": workspace_id });
-    if let Err(e) = state.publisher.publish("later.updated", payload).await {
-        tracing::warn!("failed to announce a Later change: {e}");
-    }
 }
 
 #[utoipa::path(get, path = "/workspaces/{ws_id}/later", tag = "later", params(LaterQuery), responses((status = 200, body = DataList<LaterItem>)))]

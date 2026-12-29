@@ -10,6 +10,7 @@ use uuid::Uuid;
 use shared_common::errors::{AppError, AppResult};
 
 use super::models::{Draft, SaveDraftRequest};
+use super::publisher::announce;
 use super::repo::DraftWrite;
 use crate::authz;
 use crate::dto::DataList;
@@ -18,17 +19,6 @@ use crate::state::AppState;
 
 pub fn router() -> OpenApiRouter<Arc<AppState>> {
     OpenApiRouter::new().routes(routes!(list_drafts, save_draft))
-}
-
-pub async fn announce(state: &AppState, user_id: Uuid, draft: &Draft) {
-    let payload = serde_json::json!({
-        "user_id": user_id,
-        "workspace_id": draft.workspace_id,
-        "draft": draft,
-    });
-    if let Err(e) = state.publisher.publish("draft.updated", payload).await {
-        tracing::warn!("failed to announce a draft change: {e}");
-    }
 }
 
 #[utoipa::path(get, path = "/workspaces/{ws_id}/drafts", tag = "drafts", responses((status = 200, body = DataList<Draft>)))]
