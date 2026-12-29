@@ -515,9 +515,9 @@ async fn route_client_message(
                 let ended = ServerFrame::HuddleEnded {
                     huddle_id,
                     workspace_id: seat.workspace_id,
-                    channel_id: seat.channel_id,
-                    dm_partner_id: seat.dm_partner_id,
-                    initiator_id: Some(seat.initiated_by),
+                    channel_id: None,
+                    dm_partner_id: None,
+                    initiator_id: None,
                 };
                 cm.send_to_conn(*conn_id, &frame_text(&ended));
                 info!("User {} told huddle {} has ended", user_id, huddle_id);

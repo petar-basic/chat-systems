@@ -1380,7 +1380,10 @@ async fn a_join_refused_because_the_huddle_ended_says_so_to_someone_it_would_hav
     assert_eq!(frames[0]["type"], "huddle.ended");
     assert_eq!(frames[0]["huddle_id"], json!(huddle));
     assert_eq!(frames[0]["workspace_id"], json!(ws));
-    assert_eq!(frames[0]["channel_id"], json!(ch));
+    assert!(
+        frames[0]["channel_id"].is_null(),
+        "it names no channel, so it takes down no banner of a newer huddle there"
+    );
 
     assert!(
         join_frames(&cm, huddle, stranger).await.is_empty(),

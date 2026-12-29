@@ -4,9 +4,6 @@ use uuid::Uuid;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HuddleSeat {
     pub workspace_id: Uuid,
-    pub channel_id: Option<Uuid>,
-    pub dm_partner_id: Option<Uuid>,
-    pub initiated_by: Uuid,
     pub ended: bool,
 }
 
@@ -17,8 +14,7 @@ pub async fn huddle_seat(
 ) -> sqlx::Result<Option<HuddleSeat>> {
     sqlx::query_as!(
         HuddleSeat,
-        r#"SELECT h.workspace_id, h.channel_id, h.dm_partner_id, h.initiated_by,
-                  h.ended_at IS NOT NULL AS "ended!"
+        r#"SELECT h.workspace_id, h.ended_at IS NOT NULL AS "ended!"
              FROM huddle_sessions h
             WHERE h.id = $1
               AND EXISTS(SELECT 1 FROM workspace_members wm
