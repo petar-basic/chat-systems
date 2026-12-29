@@ -1,3 +1,4 @@
+use chrono::{DateTime, Utc};
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
@@ -32,31 +33,64 @@ impl HuddleRepo {
         Ok(())
     }
 
-    pub async fn record_join(&self, huddle_id: Uuid, user_id: Uuid) -> sqlx::Result<()> {
-        sqlx::query!(
-            "INSERT INTO huddle_participants (huddle_id, user_id)
-             VALUES ($1, $2)
-             ON CONFLICT (huddle_id, user_id) DO UPDATE SET left_at = NULL",
+    pub async fn record_join(
+        &self,
+        huddle_id: Uuid,
+        user_id: Uuid,
+        at: DateTime<Utc>,
+    ) -> sqlx::Result<bool> {
+        let recorded = sqlx::query!(
+            "INSERT INTO huddle_participants (huddle_id, user_id, joined_at, changed_at)
+             VALUES ($1, $2, $3, $3)
+             ON CONFLICT (huddle_id, user_id) DO UPDATE SET left_at = NULL, changed_at = $3
+              WHERE COALESCE(huddle_participants.changed_at, huddle_participants.left_at,
+                             huddle_participants.joined_at) < $3",
             huddle_id,
-            user_id
+            user_id,
+            at
         )
         .execute(&self.pool)
         .await?;
-        Ok(())
+        Ok(recorded.rows_affected() > 0)
     }
 
-    pub async fn record_leave(&self, huddle_id: Uuid, user_id: Uuid) -> sqlx::Result<i64> {
-        sqlx::query!(
-            "UPDATE huddle_participants SET left_at = NOW()
-             WHERE huddle_id = $1 AND user_id = $2 AND left_at IS NULL",
+    pub async fn record_leave(
+        &self,
+        huddle_id: Uuid,
+        user_id: Uuid,
+        at: DateTime<Utc>,
+    ) -> sqlx::Result<bool> {
+        let recorded = sqlx::query!(
+            "INSERT INTO huddle_participants (huddle_id, user_id, joined_at, left_at, changed_at)
+             VALUES ($1, $2, $3, $3, $3)
+             ON CONFLICT (huddle_id, user_id) DO UPDATE SET left_at = $3, changed_at = $3
+              WHERE huddle_participants.left_at IS NULL
+                AND COALESCE(huddle_participants.changed_at, huddle_participants.joined_at) <= $3",
             huddle_id,
-            user_id
+            user_id,
+            at
         )
         .execute(&self.pool)
         .await?;
+        Ok(recorded.rows_affected() > 0)
+    }
 
+    pub async fn is_over(&self, huddle_id: Uuid) -> sqlx::Result<bool> {
         sqlx::query_scalar!(
-            r#"SELECT COUNT(*) AS "count!" FROM huddle_participants WHERE huddle_id = $1 AND left_at IS NULL"#,
+            r#"SELECT NOT EXISTS (
+                          SELECT 1 FROM huddle_participants
+                           WHERE huddle_id = $1 AND left_at IS NULL)
+                  AND NOT EXISTS (
+                          SELECT 1 FROM event_outbox o
+                           WHERE o.event_type = 'huddle.member_joined'
+                             AND o.payload->>'huddle_id' = $1::uuid::text
+                             AND NOT EXISTS (
+                                     SELECT 1 FROM huddle_participants p
+                                      WHERE p.huddle_id = $1
+                                        AND p.user_id::text = o.payload->>'user_id'
+                                        AND COALESCE(p.changed_at, p.left_at, p.joined_at)
+                                            >= o.created_at))
+                      AS "over!""#,
             huddle_id
         )
         .fetch_one(&self.pool)
