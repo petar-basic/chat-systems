@@ -36,12 +36,18 @@ export class WebSocketClient {
   private missedFrames = false;
   private gapTimer: ReturnType<typeof setTimeout> | null = null;
   private lastGapAt = -Infinity;
+  private connectionId: string | null = null;
+  private previousConnectionId: string | null = null;
 
   private reconnectListeners = new Set<() => void>();
 
   addReconnectListener(listener: () => void): () => void {
     this.reconnectListeners.add(listener);
     return () => this.reconnectListeners.delete(listener);
+  }
+
+  replacedConnectionId(): string | null {
+    return this.previousConnectionId;
   }
 
   private static readonly SESSION_REVOKED_CLOSE_CODE = 4001;
@@ -120,6 +126,8 @@ export class WebSocketClient {
       const isReconnect = this.hasConnectedOnce;
       this.hasConnectedOnce = true;
       this.reconnectAttempts = 0;
+      if (this.connectionId) this.previousConnectionId = this.connectionId;
+      this.connectionId = null;
       this.abandonReplays();
       this.onStatusChange?.('connected');
       logger.info(
@@ -361,6 +369,8 @@ export class WebSocketClient {
   }
 
   private dispatch(event: ServerEvent) {
+    if (event.type === 'hello') this.connectionId = event.connection_id;
+
     // The gateway hands out a starting position when the client has none, so a
     // socket that drops before it ever saw an event still has somewhere to
     // resume from.
