@@ -242,8 +242,7 @@ async fn a_channel_can_turn_broadcasts_off_for_everyone_in_it(pool: PgPool) {
 #[test_macros::db_test(migrations = "../migrations")]
 async fn what_was_queued_before_the_right_was_lost_posts_without_notifying(pool: PgPool) {
     let t = team(pool).await;
-    let queued = t
-        .state
+    t.state
         .scheduled_repo
         .create(crate::scheduled::repo::NewScheduledMessage {
             workspace_id: t.ws,
@@ -259,11 +258,7 @@ async fn what_was_queued_before_the_right_was_lost_posts_without_notifying(pool:
         .unwrap();
     set_rules(&t, json!({ "broadcast_mentions": "admins" })).await;
 
-    let claimed = t.state.scheduled_repo.claim_due().await.unwrap();
-    let row = claimed.into_iter().find(|c| c.id == queued.id).unwrap();
-    crate::scheduled::executor::deliver_now(&t.state, &row)
-        .await
-        .expect("it still goes out");
+    assert_eq!(dispatch_due(&t.state).await, 1, "it still goes out");
     let posted: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM messages WHERE channel_id = $1 AND content = '@[channel](channel) reminder'",
     )

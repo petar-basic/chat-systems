@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import i18n from '@/lib/i18n';
 import type { Channel } from '@/stores/workspace';
 import type { ScheduledMessage } from '@/features/messaging/hooks/useScheduledMessages';
@@ -85,5 +85,27 @@ describe('ScheduledList in Japanese', () => {
     expect(screen.getByTestId('scheduled-failure').textContent).toBe(
       '送信されませんでした。送信先の人は、ワークスペースから退出しました。',
     );
+  });
+});
+
+describe('a reschedule the server refuses', () => {
+  afterEach(() => {
+    scheduled = [];
+    idle.mutateAsync.mockReset();
+  });
+
+  it('still says why once the message has left the list', async () => {
+    scheduled = [message({ id: 's-1' })];
+    idle.mutateAsync.mockImplementation(async () => {
+      scheduled = [];
+      throw new Error('That message has already been sent');
+    });
+    renderPanel();
+
+    fireEvent.click(screen.getByTestId('scheduled-reschedule'));
+    fireEvent.click(screen.getByTestId('scheduled-reschedule-submit'));
+
+    expect(await screen.findByText('That message has already been sent')).toBeInTheDocument();
+    expect(screen.queryByTestId('scheduled-row')).toBeNull();
   });
 });

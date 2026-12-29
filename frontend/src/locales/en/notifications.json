@@ -145,6 +145,7 @@
     },
     "appRequested": "{{sender}} asked for an app",
     "notDelivered": "Scheduled message was not delivered",
+    "notDeliveredServer": "The server could not deliver it. You can send it now from the Scheduled tab.",
     "notice": "Notification",
     "guestEnding": "{{name}}'s guest access is ending",
     "guestEndingBody": "Their access ends on {{date}}. Move or clear the date in Workspace settings → Members.",

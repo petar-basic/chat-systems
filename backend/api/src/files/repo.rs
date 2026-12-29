@@ -121,8 +121,9 @@ impl FileRepo {
         .await
     }
 
-    pub async fn hold_drafts(
+    pub async fn hold_drafts_in(
         &self,
+        conn: &mut PgConnection,
         ids: &[Uuid],
         workspace_id: Uuid,
         user_id: Uuid,
@@ -137,7 +138,7 @@ impl FileRepo {
             user_id,
             until
         )
-        .execute(&self.pool)
+        .execute(conn)
         .await?;
         Ok(result.rows_affected())
     }

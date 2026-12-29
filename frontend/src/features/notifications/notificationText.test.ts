@@ -74,7 +74,10 @@ describe('notificationText', () => {
       body: 'The channel was archived.',
     });
     expect(text('system', { notice: 'not_delivered', failure: 'internal_error' }, null).body).toBe(
-      'The server could not deliver it.',
+      'The server could not deliver it. You can send it now from the Scheduled tab.',
+    );
+    expect(text('system', { notice: 'not_delivered', failure: 'attachment_gone' }, null).body).toBe(
+      'A file attached to it is no longer available.',
     );
     const until = '2026-11-16T12:00:00Z';
     expect(text('system', { notice: 'guest_ending', guest_name: 'Vera', guest_until: until }, 'raw')).toEqual(

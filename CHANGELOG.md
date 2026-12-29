@@ -89,6 +89,12 @@ instead of building from source (see [Upgrade](docs/RUNBOOK.md#upgrade)).
 - A message deleted before its notifications or outgoing webhooks go out is no longer sent.
 - After Redis lost its data, a `worker` could stop handling events for every workspace until
   it was restarted. It recovers by itself.
+- A scheduled message is no longer lost when the `worker` stops or loses the database while
+  sending it. It stays due and is tried again. If the server keeps failing for 10 minutes after
+  the first try, the message is marked as not sent and its author gets a notification.
+- A scheduled message whose attached file was deleted says so and tells its author.
+- Rescheduling or canceling a scheduled message at the moment it goes out answers that it was
+  already sent, instead of sending it twice or saying it was canceled.
 
 ## [4.9.0] — 2026-12-28
 

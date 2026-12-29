@@ -1147,11 +1147,7 @@ async fn a_scheduled_message_keeps_its_files_until_it_is_sent(pool: PgPool) {
         .execute(&state.pool)
         .await
         .expect("make due");
-    for due in state.scheduled_repo.claim_due().await.expect("claim") {
-        crate::scheduled::executor::deliver_now(&state, &due)
-            .await
-            .expect("deliver");
-    }
+    assert_eq!(dispatch_due(&state).await, 1);
     let (_, page) = send(
         &app,
         "GET",
@@ -1164,6 +1160,170 @@ async fn a_scheduled_message_keeps_its_files_until_it_is_sent(pool: PgPool) {
         page["data"][0]["metadata"]["attachments"][0]["filename"],
         "later.txt"
     );
+}
+
+async fn scheduled_with_a_file(
+    app: &axum::Router,
+    state: &crate::state::AppState,
+    prefix: &str,
+) -> (String, crate::scheduled::models::ScheduledMessage, Uuid) {
+    let (owner_id, _, owner) = seed_and_login(app, state, prefix, false).await;
+    let ws_id = seed_workspace(state, owner_id, "Held Files WS").await;
+    let ch = seed_channel(state, ws_id, owner_id, "main", false).await;
+    let file = draft(app, ws_id, &owner, "held.txt").await;
+    let send_at = chrono::Utc::now() + chrono::Duration::days(3);
+    let (status, created) = send(
+        app,
+        "POST",
+        &format!("/api/v1/workspaces/{ws_id}/scheduled-messages"),
+        Some(&owner),
+        Some(json!({ "channel_id": ch, "content": "", "send_at": send_at, "attachment_ids": [file] })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{created:?}");
+    let id = Uuid::parse_str(created["id"].as_str().expect("id")).expect("uuid");
+    let row = state
+        .scheduled_repo
+        .find_by_id(id)
+        .await
+        .expect("find")
+        .expect("row");
+    let file_id = Uuid::parse_str(file.as_str().expect("id")).expect("uuid");
+    (owner, row, file_id)
+}
+
+async fn draft_until(
+    state: &crate::state::AppState,
+    file_id: Uuid,
+) -> Option<chrono::DateTime<chrono::Utc>> {
+    sqlx::query_scalar("SELECT draft_until FROM files WHERE id = $1")
+        .bind(file_id)
+        .fetch_one(&state.pool)
+        .await
+        .expect("draft_until")
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn losing_a_reschedule_leaves_the_files_held_as_they_were(pool: PgPool) {
+    let (app, state) = app_and_state(pool).await;
+    let (owner, row, file_id) = scheduled_with_a_file(&app, &state, "hold-race-owner").await;
+    let before = draft_until(&state, file_id).await;
+    assert!(before.is_some());
+
+    let mut tx = state.pool.begin().await.expect("begin");
+    assert!(state
+        .scheduled_repo
+        .complete_in(&mut tx, &row, false)
+        .await
+        .expect("complete"));
+    let commit = async {
+        wait_until_blocked(&state.pool, 1).await;
+        tx.commit().await.expect("commit");
+    };
+    let uri = format!("/api/v1/scheduled-messages/{}", row.id);
+    let later = chrono::Utc::now() + chrono::Duration::days(10);
+    let request = send(
+        &app,
+        "PATCH",
+        &uri,
+        Some(&owner),
+        Some(json!({ "send_at": later })),
+    );
+    let ((status, body), ()) = tokio::join!(request, commit);
+    assert_eq!(status, StatusCode::CONFLICT, "{body:?}");
+    assert_eq!(draft_until(&state, file_id).await, before);
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_refused_hold_leaves_the_schedule_as_it_was(pool: PgPool) {
+    let (app, state) = app_and_state(pool).await;
+    let (owner, row, file_id) = scheduled_with_a_file(&app, &state, "hold-gone-owner").await;
+    sqlx::query("DELETE FROM files WHERE id = $1")
+        .bind(file_id)
+        .execute(&state.pool)
+        .await
+        .expect("lose the file");
+
+    let later = chrono::Utc::now() + chrono::Duration::days(10);
+    let (status, body) = send(
+        &app,
+        "PATCH",
+        &format!("/api/v1/scheduled-messages/{}", row.id),
+        Some(&owner),
+        Some(json!({ "send_at": later })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body:?}");
+    let after = state
+        .scheduled_repo
+        .find_by_id(row.id)
+        .await
+        .expect("find")
+        .expect("row");
+    assert_eq!(after.send_at, row.send_at);
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_scheduled_message_whose_file_was_deleted_fails_at_once(pool: PgPool) {
+    let (app, state) = app_and_state(pool).await;
+    let (owner, row, file_id) = scheduled_with_a_file(&app, &state, "lost-file-owner").await;
+    let (status, body) = send(
+        &app,
+        "DELETE",
+        &format!("/api/v1/files/{file_id}"),
+        Some(&owner),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    sqlx::query("UPDATE scheduled_messages SET send_at = NOW() - INTERVAL '1 second'")
+        .execute(&state.pool)
+        .await
+        .expect("make due");
+
+    assert_eq!(dispatch_due(&state).await, 0);
+    let after = state
+        .scheduled_repo
+        .find_by_id(row.id)
+        .await
+        .expect("find")
+        .expect("row");
+    assert_eq!(after.failure.as_deref(), Some("attachment_gone"));
+    assert!(after.sent_at.is_some());
+    assert!(state.scheduled_repo.due().await.expect("due").is_empty());
+
+    let told = state
+        .notification_repo
+        .list_for_user(row.user_id, row.workspace_id, 50, 0)
+        .await
+        .expect("list notifications");
+    assert_eq!(told.len(), 1);
+    assert_eq!(told[0].data.failure.as_deref(), Some("attachment_gone"));
+    let posted: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM messages WHERE channel_id = $1")
+        .bind(row.channel_id)
+        .fetch_one(&state.pool)
+        .await
+        .expect("count");
+    assert_eq!(posted, 0);
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn canceling_a_scheduled_message_shortens_the_hold_on_its_files(pool: PgPool) {
+    let (app, state) = app_and_state(pool).await;
+    let (owner, row, file_id) = scheduled_with_a_file(&app, &state, "hold-cancel-owner").await;
+    let before = draft_until(&state, file_id).await.expect("held");
+
+    let (status, body) = send(
+        &app,
+        "DELETE",
+        &format!("/api/v1/scheduled-messages/{}", row.id),
+        Some(&owner),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    let after = draft_until(&state, file_id).await.expect("still a draft");
+    assert!(after < before, "{after} is not before {before}");
 }
 
 fn phone_photo(width: u32, height: u32) -> Vec<u8> {

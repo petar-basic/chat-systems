@@ -274,6 +274,7 @@
       "recipient_left": "The person you wrote to has left the workspace.",
       "workspace_unavailable": "The workspace is no longer available.",
       "thread_gone": "The thread it replied to is gone.",
+      "attachment_gone": "A file attached to it is no longer available.",
       "unknown": "The server could not deliver it."
     },
     "moveFailed": "Failed to move that message",

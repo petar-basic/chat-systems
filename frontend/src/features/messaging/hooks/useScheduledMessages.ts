@@ -69,7 +69,7 @@ export const useRescheduleMessage = (workspaceId: string, instanceUrl?: string) 
           body: { send_at: sendAt.toISOString() },
         }),
       ),
-    onSuccess: async () => {
+    onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.scheduledMessages(workspaceId) });
     },
   });
@@ -82,7 +82,7 @@ export const useCancelScheduledMessage = (workspaceId: string, instanceUrl?: str
       getApiForInstance(instanceUrl).typed((c) =>
         c.DELETE('/scheduled-messages/{id}', { params: { path: { id } } }),
       ),
-    onSuccess: async () => {
+    onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.scheduledMessages(workspaceId) });
     },
   });
