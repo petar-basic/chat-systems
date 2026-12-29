@@ -141,6 +141,11 @@ instead of building from source (see [Upgrade](docs/RUNBOOK.md#upgrade)).
   and then never delivered: the `worker` refused the address whatever the setting said, though
   slash commands and apps were let through. It is delivered now. With the setting off, as it
   is unless you turn it on, nothing changes.
+- An app that came back after more than an hour away, to a workspace where nothing had happened
+  in the last hour, was told it had missed nothing. Unread counts, the channel list, threads
+  and the sidebar kept what they showed before, until a reload. The same happened to an app
+  that opened a workspace quiet for over an hour and lost its connection before anything
+  arrived. Both now refresh.
 
 ## [4.9.0] — 2026-12-28
 
