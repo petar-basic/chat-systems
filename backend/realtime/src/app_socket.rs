@@ -303,7 +303,7 @@ pub async fn handle(socket: WebSocket, admitted: Admitted, apps: Arc<AppSockets>
     let Admitted { socket_id, app_id } = admitted;
     let (sink, mut receiver) = socket.split();
     let (tx, rx) = mpsc::channel::<Message>(WRITER_CHANNEL_CAP);
-    let writer = crate::ws_handler::spawn_writer(sink, rx);
+    let (writer, _close_now) = crate::ws_handler::spawn_writer(sink, rx);
 
     let _ = tx.try_send(text(&serde_json::json!({
         "type": "hello",

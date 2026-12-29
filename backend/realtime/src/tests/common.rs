@@ -88,10 +88,22 @@ pub fn fake_conn(cm: &ConnectionManager, user_id: Uuid) -> (Uuid, mpsc::Receiver
 }
 
 pub async fn fall_behind(cm: &ConnectionManager, user_id: Uuid) {
+    fall_behind_by(cm, user_id, "{}").await;
+}
+
+pub async fn fall_behind_by(cm: &ConnectionManager, user_id: Uuid, frame: &str) {
     for _ in 0..=crate::connection_manager::WRITER_CHANNEL_CAP {
-        cm.send_to_user(crate::connection_manager::Audience::Everyone, user_id, "{}")
-            .await;
+        cm.send_to_user(
+            crate::connection_manager::Audience::Everyone,
+            user_id,
+            frame,
+        )
+        .await;
     }
+}
+
+pub fn a_frame_too_large_to_buffer() -> String {
+    "x".repeat(64 * 1024)
 }
 
 pub async fn serve(cm: Arc<ConnectionManager>) -> std::net::SocketAddr {
@@ -146,6 +158,59 @@ pub async fn closed_by_the_gateway(socket: &mut TcpStream, within: Duration) -> 
     })
     .await
     .is_ok()
+}
+
+async fn frame_from_the_gateway(socket: &mut TcpStream) -> Option<(u8, Vec<u8>)> {
+    let opcode = socket.read_u8().await.ok()? & 0x0f;
+    let length = match socket.read_u8().await.ok()? & 0x7f {
+        126 => u64::from(socket.read_u16().await.ok()?),
+        127 => socket.read_u64().await.ok()?,
+        short => u64::from(short),
+    };
+    let mut payload = vec![0u8; usize::try_from(length).ok()?];
+    socket.read_exact(&mut payload).await.ok()?;
+    Some((opcode, payload))
+}
+
+pub async fn greeted_by_the_gateway(socket: &mut TcpStream) {
+    let (_, payload) = tokio::time::timeout(Duration::from_secs(5), frame_from_the_gateway(socket))
+        .await
+        .ok()
+        .flatten()
+        .expect("the gateway greets the socket");
+    let first: Value = serde_json::from_slice(&payload).expect("a json frame");
+    assert_eq!(
+        first["type"], "hello",
+        "the socket's task says hello once it serves the socket"
+    );
+}
+
+pub struct GatewayClose {
+    pub code: u16,
+    pub frames_before: usize,
+}
+
+pub async fn close_frame_from_the_gateway(
+    socket: &mut TcpStream,
+    within: Duration,
+) -> Option<GatewayClose> {
+    tokio::time::timeout(within, async {
+        let mut frames_before = 0;
+        loop {
+            let (opcode, payload) = frame_from_the_gateway(socket).await?;
+            if opcode == 0x8 {
+                let code = u16::from_be_bytes(payload.get(..2)?.try_into().ok()?);
+                return Some(GatewayClose {
+                    code,
+                    frames_before,
+                });
+            }
+            frames_before += 1;
+        }
+    })
+    .await
+    .ok()
+    .flatten()
 }
 
 pub fn next_json(rx: &mut mpsc::Receiver<Message>) -> Option<Value> {

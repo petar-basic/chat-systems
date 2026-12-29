@@ -1,5 +1,9 @@
+use std::sync::Arc;
+use std::time::Duration;
+
 use super::common::*;
-use crate::connection_manager::Audience;
+use crate::connection_manager::{Audience, BACKPRESSURE_CLOSE_CODE, WRITER_CHANNEL_CAP};
+use crate::ws_handler::WRITER_CLOSE_WAIT;
 
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -378,4 +382,69 @@ async fn a_connection_the_node_gave_up_on_is_sent_nothing_more(pool: PgPool) {
         drain_json(&mut rx).is_empty(),
         "a later frame would hide the ones the client missed, so it gets none until it reconnects"
     );
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_client_the_node_drops_for_falling_behind_is_told_why_in_the_close_frame(pool: PgPool) {
+    let cm = manager(pool).await;
+    let user = seed_user(cm.db()).await;
+    let mut socket = open_socket(serve(cm.clone()).await, user).await;
+    greeted_by_the_gateway(&mut socket).await;
+
+    fall_behind(&cm, user).await;
+
+    let close = close_frame_from_the_gateway(&mut socket, Duration::from_secs(5)).await;
+    assert_eq!(
+        close.map(|close| close.code),
+        Some(BACKPRESSURE_CLOSE_CODE),
+        "a client that is still reading learns from the close frame that it fell behind"
+    );
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_client_slow_to_read_gets_the_close_frame_ahead_of_the_frames_still_queued(pool: PgPool) {
+    let cm = manager(pool).await;
+    let user = seed_user(cm.db()).await;
+    let mut socket = open_socket(serve(cm.clone()).await, user).await;
+    greeted_by_the_gateway(&mut socket).await;
+
+    fall_behind_by(&cm, user, &a_frame_too_large_to_buffer()).await;
+
+    let close = close_frame_from_the_gateway(&mut socket, Duration::from_secs(5))
+        .await
+        .expect("the writer stops in the middle of what it was sending and says why");
+    assert_eq!(close.code, BACKPRESSURE_CLOSE_CODE);
+    assert!(
+        close.frames_before < WRITER_CHANNEL_CAP,
+        "the close frame does not wait for the queue to be written, got it after {} frames",
+        close.frames_before
+    );
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_client_that_reads_nothing_any_more_does_not_keep_its_socket_on_the_node(pool: PgPool) {
+    let cm = manager(pool).await;
+    let user = seed_user(cm.db()).await;
+    let gateway = serve(cm.clone()).await;
+    settle().await;
+    let held_without_sockets = Arc::strong_count(&cm);
+    let mut socket = open_socket(gateway, user).await;
+    greeted_by_the_gateway(&mut socket).await;
+
+    fall_behind_by(&cm, user, &a_frame_too_large_to_buffer()).await;
+
+    tokio::time::timeout(Duration::from_secs(1), async {
+        while cm.has_local_connection(user) {
+            settle().await;
+        }
+    })
+    .await
+    .expect("the node forgets the connection without waiting for anyone to take the close frame");
+    tokio::time::timeout(WRITER_CLOSE_WAIT + Duration::from_secs(3), async {
+        while Arc::strong_count(&cm) > held_without_sockets {
+            settle().await;
+        }
+    })
+    .await
+    .expect("the socket's task ends although nobody reads what its writer is stuck sending");
 }

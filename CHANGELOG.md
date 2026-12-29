@@ -161,6 +161,16 @@ instead of building from source (see [Upgrade](docs/RUNBOOK.md#upgrade)).
   connection, and so is an app or a browser tab on the version before. Nothing to configure.
   For WebSocket clients: `huddle.leave` takes the optional `replaces_connection_id` that
   `huddle.join` takes.
+- An app that `realtime` disconnected for falling behind is now told so. `realtime` closes such
+  a connection with code 4003 (*too far behind*), but until now that code never left the
+  server, because it was put behind the 256 messages the app had not read yet. The app saw
+  its connection end with no reason, like a network that dropped (code 1006 in a browser).
+  The code is now sent ahead of the waiting messages, which the app fetches again when it
+  reconnects. `realtime` waits up to 2 seconds for an app to take it and then closes the
+  connection anyway, so an app that is gone holds nothing open. What the app does is the same
+  as before: it reconnects a second later and catches up. What changes is that the browser's
+  network panel and the app's log now tell a connection `realtime` gave up on from one the
+  network lost. Nothing to configure.
 - Joining a huddle that has ended says that it has ended and closes the window. Before, the
   app said it could not connect, or, after a lost connection, left the window open with
   nobody in it.

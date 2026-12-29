@@ -550,13 +550,6 @@ impl ConnectionManager {
                     conn_id, conn.user_id
                 );
                 metrics::counter!("realtime_backpressure_drops_total").increment(1);
-                // Tell it why. Dropped silently, the client waits up to a
-                // heartbeat to notice and then refetches everything; told to go
-                // away, it reconnects at once and replays from its last id.
-                let _ = conn.sender.try_send(Message::Close(Some(CloseFrame {
-                    code: BACKPRESSURE_CLOSE_CODE,
-                    reason: "too far behind".into(),
-                })));
                 Some(conn.user_id)
             }
             Err(mpsc::error::TrySendError::Closed(_)) => Some(conn.user_id),
