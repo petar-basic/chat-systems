@@ -1,12 +1,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import i18n from '@/lib/i18n';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import type { ReactNode } from 'react';
 import { UserHoverCard } from './UserHoverCard';
 import { useUserCache } from '@/stores/users';
 import { useWorkspaceStore } from '@/stores/workspace';
 import { useProfilePanel } from '@/stores/profilePanel';
+import { useHuddleStore } from '@/stores/huddle';
 import type { ProfileField } from '@/features/people';
 
 vi.mock('@/shared/components/Popover/HoverCard', () => ({
@@ -16,9 +17,9 @@ vi.mock('@/features/instance', () => ({ useCurrentUser: () => ({ data: { id: 'se
 vi.mock('@/features/messaging/hooks/useConversations', () => ({
   useOpenConversation: () => ({ mutateAsync: vi.fn() }),
 }));
-const calls = vi.hoisted(() => ({ enabled: true }));
+const calls = vi.hoisted(() => ({ enabled: true, start: vi.fn() }));
 vi.mock('@/features/huddle', () => ({
-  useStartHuddle: () => ({ mutateAsync: vi.fn() }),
+  useStartHuddle: () => ({ mutateAsync: calls.start }),
   useCallsEnabled: () => calls.enabled,
 }));
 
@@ -109,6 +110,23 @@ describe('UserHoverCard', () => {
 
     expect(screen.getByTestId('hover-card-message')).toBeInTheDocument();
     expect(screen.getByTestId('hover-card-huddle')).toBeInTheDocument();
+  });
+
+  it('marks the huddle it starts as started here', async () => {
+    person({});
+    useHuddleStore.setState({ active: null });
+    calls.start.mockResolvedValue({ huddle_id: 'h-9', message_id: 'm-9' });
+    renderCard();
+    fireEvent.click(screen.getByTestId('hover-card-huddle'));
+    await waitFor(() =>
+      expect(useHuddleStore.getState().active).toMatchObject({
+        huddleId: 'h-9',
+        scope: { kind: 'dm', partnerId: 'u-ana' },
+        startedHere: true,
+      }),
+    );
+    expect(calls.start).toHaveBeenCalledExactlyOnceWith({ dm_partner_id: 'u-ana' });
+    useHuddleStore.setState({ active: null });
   });
 
   it('offers only a message when calls are off', () => {

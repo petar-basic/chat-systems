@@ -45,6 +45,15 @@ const joinMessage = (active: ActiveHuddle) => {
   };
 };
 
+const cancelHuddle = (started: ActiveHuddle) =>
+  getApiForInstance(started.instanceUrl)
+    .typed((c) =>
+      c.POST('/workspaces/{ws_id}/huddles/{huddle_id}/cancel', {
+        params: { path: { ws_id: started.workspaceId, huddle_id: started.huddleId } },
+      }),
+    )
+    .catch((err: unknown) => logger.error('HuddleController', 'cancel', err));
+
 export function HuddleController() {
   const active = useHuddleStore((s) => s.active);
   const incomingCalls = useHuddleStore((s) => s.incomingCalls);
@@ -118,6 +127,7 @@ export function HuddleController() {
   useEffect(() => {
     if (!active) return;
     let cancelled = false;
+    let oursToCancel = !!active.startedHere;
     const ws = wsFor(active);
     const send = (msg: Record<string, unknown>) => ws.send(msg);
 
@@ -185,6 +195,7 @@ export function HuddleController() {
 
       send(joinMessage(active));
       joinedRef.current = true;
+      oursToCancel = false;
       announceLocalState('everyone');
 
       let transport: SfuTransport;
@@ -219,6 +230,7 @@ export function HuddleController() {
       globalEventBus.on('huddle.ended', (event) => {
         if (event.huddle_id !== active.huddleId) return;
         joinedRef.current = false;
+        oursToCancel = false;
         leaveWith(i18n.t('huddle:errors.ended'));
       }),
       globalEventBus.on('huddle.members', (event) => {
@@ -280,6 +292,7 @@ export function HuddleController() {
       offReconnect();
       for (const off of unsubs) off();
       if (joined) send({ type: 'huddle.leave', huddle_id: active.huddleId });
+      else if (oursToCancel) void cancelHuddle(active);
       transportRef.current?.close();
       transportRef.current = null;
       bgProcessorRef.current?.stop();

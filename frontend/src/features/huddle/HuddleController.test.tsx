@@ -17,13 +17,18 @@ const network = vi.hoisted(() => ({
   blur: vi.fn(),
   blurStopped: vi.fn(),
   openSfu: vi.fn(),
+  cancel: vi.fn(),
   reconnected: () => {},
   replaced: null as string | null,
 }));
 let controls: HuddleControls;
 
 vi.mock('@/shared/components/Toast', () => ({ toast: { error: vi.fn() } }));
-vi.mock('@/shared/hooks/useCurrentApi', () => ({ getApiForInstance: () => ({ typed: network.ice }) }));
+vi.mock('@/shared/hooks/useCurrentApi', () => ({
+  getApiForInstance: () => ({
+    typed: (request: (client: unknown) => unknown) => request({ GET: network.ice, POST: network.cancel }),
+  }),
+}));
 vi.mock('@/lib/instances', () => ({
   instanceManager: {
     get: () => ({
@@ -76,6 +81,11 @@ const stream = {
   getTracks: () => [microphone],
 } as unknown as MediaStream;
 const nextHuddle: ActiveHuddle = { ...huddle, huddleId: 'h-2' };
+const ownHuddle: ActiveHuddle = { ...huddle, startedHere: true };
+const cancelled = [
+  '/workspaces/{ws_id}/huddles/{huddle_id}/cancel',
+  { params: { path: { ws_id: 'ws-1', huddle_id: 'h-1' } } },
+] as const;
 const device = (id: string) => {
   const track = { id, stop: vi.fn(), getSettings: () => ({}) } as unknown as MediaStreamTrack;
   const source = {
@@ -116,9 +126,9 @@ function opening() {
   };
 }
 
-async function join() {
+async function join(entering: ActiveHuddle = huddle) {
   render(<HuddleController />);
-  await act(async () => store().setActive(huddle));
+  await act(async () => store().setActive(entering));
 }
 
 function granting<T>(prompt: Mock) {
@@ -173,6 +183,7 @@ describe('HuddleController', () => {
       steps.push('livekit');
       return sfu;
     });
+    network.cancel.mockResolvedValue({ status: 'ended' });
     sfu.announceTracks.mockReset();
     vi.stubGlobal('MediaStream', class {});
   });
@@ -363,6 +374,74 @@ describe('HuddleController', () => {
     expect(store().active).toBeNull();
     expect(sent).toEqual([]);
     expect(network.openSfu).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['the call cannot be set up', () => network.ice.mockRejectedValue(new Error('offline'))],
+    [
+      'the microphone is refused',
+      () => network.mic.mockRejectedValue(new DOMException('', 'NotAllowedError')),
+    ],
+  ] as const)('cancels a huddle it started when %s', async (_why, fails) => {
+    fails();
+    await join(ownHuddle);
+    expect(toast.error).toHaveBeenCalledOnce();
+    expect(store().active).toBeNull();
+    expect(network.cancel).toHaveBeenCalledExactlyOnceWith(...cancelled);
+    expect(sent).toEqual([]);
+  });
+
+  it('cancels a huddle it started when the person leaves before the microphone is granted', async () => {
+    const grant = granting<MediaStream>(network.mic);
+    await join(ownHuddle);
+    act(() => controls.leave());
+    expect(network.cancel).toHaveBeenCalledExactlyOnceWith(...cancelled);
+
+    await grant(stream);
+    expect(microphone.stop).toHaveBeenCalled();
+    expect(sent).toEqual([]);
+  });
+
+  it('leaves a huddle somebody else started to them when it cannot get in', async () => {
+    network.mic.mockRejectedValue(new DOMException('', 'NotAllowedError'));
+    await join();
+    expect(store().active).toBeNull();
+    expect(network.cancel).not.toHaveBeenCalled();
+  });
+
+  it('leaves a huddle it started and got into, and cancels nothing', async () => {
+    await join(ownHuddle);
+    await waitFor(() => expect(store().connected).toBe(true));
+    act(() => controls.leave());
+    expect(frames('huddle.leave')).toEqual([{ type: 'huddle.leave', huddle_id: 'h-1' }]);
+    expect(network.cancel).not.toHaveBeenCalled();
+  });
+
+  it('leaves a huddle it started when LiveKit cannot be reached, which ends it without a cancel', async () => {
+    const connection = opening();
+    await join(ownHuddle);
+    await connection.fails();
+    expect(frames('huddle.leave')).toEqual([{ type: 'huddle.leave', huddle_id: 'h-1' }]);
+    expect(network.cancel).not.toHaveBeenCalled();
+  });
+
+  it('does not cancel a huddle it started that ended before it got in', async () => {
+    const grant = granting<MediaStream>(network.mic);
+    await join(ownHuddle);
+    act(() => globalEventBus.emit(ended('h-1')));
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith('This huddle has ended.');
+    expect(store().active).toBeNull();
+    await grant(stream);
+    expect(network.cancel).not.toHaveBeenCalled();
+  });
+
+  it('says nothing more when the cancel does not get through', async () => {
+    network.cancel.mockRejectedValue(new Error('offline'));
+    network.mic.mockRejectedValue(new DOMException('', 'NotAllowedError'));
+    await join(ownHuddle);
+    expect(network.cancel).toHaveBeenCalledOnce();
+    expect(toast.error).toHaveBeenCalledOnce();
+    expect(store().active).toBeNull();
   });
 
   it('says so and leaves the huddle when LiveKit cannot be reached', async () => {

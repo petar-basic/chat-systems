@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT h.id FROM huddle_sessions h\n              WHERE h.ended_at IS NULL\n                AND h.started_at < NOW() - make_interval(secs => $1)\n                AND NOT EXISTS (\n                        SELECT 1 FROM huddle_participants p WHERE p.huddle_id = h.id)\n              ORDER BY h.started_at\n              LIMIT $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "huddle_sessions",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Float8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "78cb04c0554070374bb58565434e039e9348e3066477c43b2a5967db30907c7d"
+}

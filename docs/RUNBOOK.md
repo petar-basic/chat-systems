@@ -16,7 +16,7 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml \
 | Container | What it does | Safe to scale? |
 |---|---|---|
 | `api` | REST API; applies migrations at startup | yes |
-| `worker` | Background consumers: outgoing webhooks, reminders, notifications, huddle history, call ringing, scheduled messages, email delivery, event outbox relay | yes |
+| `worker` | Background consumers: outgoing webhooks, reminders, notifications, huddle history, ending huddles nobody joined, call ringing, scheduled messages, email delivery, event outbox relay | yes |
 | `realtime` | WebSocket gateway | yes |
 
 Every consumer in `worker` either reads through a Redis Streams consumer group, which hands
@@ -1686,6 +1686,17 @@ rolling update) does not take anybody out of a huddle by itself:
   reconnect as above; somebody who closed the app at that moment and never comes back stays
   in the huddle's list, and a huddle they were the last in does not end. The connections the
   dead replica had stop counting within 90 seconds, so they keep nobody else in.
+
+A huddle that nobody got into ends by itself. The app that started it ends it when it could
+not get in, for example when the microphone was refused. When that app is gone too (a closed
+tab, a lost network), the `worker` ends the huddle two minutes after it was started: it looks
+every 15 seconds for huddles that old that nobody was ever in. Its message then says *Nobody
+joined*. Two minutes leaves time for the browser's microphone prompt, which waits for the
+person as long as they take. This needs the `worker` running and Redis answering; while
+either is down such a huddle stays open and is ended when both are back. The `worker` ends
+only huddles nobody was ever in: one that a killed replica left somebody listed in, as above,
+stays open. A call that is not answered rings for one minute on the other person's screen and
+then stops.
 
 ### How many people one LiveKit holds
 

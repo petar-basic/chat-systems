@@ -31,9 +31,13 @@ instead of building from source (see [Upgrade](docs/RUNBOOK.md#upgrade)).
 - Every API route moves from `/api` to `/api/v1`, and the realtime socket from `/ws` to
   `/ws/v1`. Nothing answers at the old paths, and nothing redirects. Restart `api`,
   `realtime`, `worker` and `frontend` together. The `api` runs migrations 128 to
-  130 on start: 128 moves the file links stored in profiles, workspace icons and messages to
-  the new path, 129 adds the table of phones that take pushes, and 130 adds a column to the
-  record of who is in a huddle and an index on the event outbox.
+  131 on start: 128 moves the file links stored in profiles, workspace icons and messages to
+  the new path, 129 adds the table of phones that take pushes, 130 adds a column to the
+  record of who is in a huddle and an index on the event outbox, and 131 adds an index on the
+  huddles that are still open.
+- The first time the new `worker` starts, it ends every old huddle that is still open and has
+  nobody recorded in it: up to 100 every 15 seconds, oldest first. The message of each then
+  says *Nobody joined*, and nobody is notified.
 - Every URL you registered somewhere else changes with it:
   - SSO: the redirect URI at your identity provider becomes
     `<PUBLIC_URL>/api/v1/auth/oidc/callback`.
@@ -138,6 +142,17 @@ instead of building from source (see [Upgrade](docs/RUNBOOK.md#upgrade)).
 - An incoming call stops ringing when its huddle ends, for example when the caller hangs up
   or could not connect, also for someone invited from outside the channel. Before, it rang
   until it was answered or declined.
+- A huddle that nobody got into now ends. When the person who started it could not get in
+  (the microphone was refused, the call could not be set up, or they left while the browser
+  was still asking for the microphone), their app ends it at once. When their app is gone too,
+  for example a closed tab, the `worker` ends it two minutes after it was started, which
+  leaves time for the browser's microphone prompt. Either way the other person's ring stops
+  and the huddle's message says *Nobody joined*. Before, the huddle never ended: the channel
+  went on showing it as running and its message offered *Join* until the app reconnected, the
+  message never said the call was over, and the other person's ring went on until they
+  answered or declined it.
+- An incoming call that nobody answers stops ringing after one minute. The call itself goes on
+  for as long as the caller stays in it.
 - Coming back to a workspace while in one of its huddles no longer plays back who left and
   joined it in the meantime, which made people in the call disappear and come back.
 - Desktop notifications from the browser show the app's icon.
