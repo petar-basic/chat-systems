@@ -2041,10 +2041,17 @@ a node holding one of the person's sockets. `presence.batch` carries each member
 (`STREAM_MAXLEN`, the worker's stream trimmer); an entry is about 0.8 KB, so a busy workspace
 holds about 8 MB, which is the headroom the worker's consumer group needs when it falls
 behind. A reconnecting client is replayed at most 1 000 events (`REPLAY_MAX_EVENTS`, under a
-megabyte through its socket). A longer gap, or a position the stream has already trimmed,
-answers `sync.refetch_required`, and the client refetches messages, threads, unread counts,
-pins, the sidebar, Activity, *Later*, workspaces with their channels and members, lists, custom
-emoji, apps and their Home, *Sent* and drafts.
+megabyte through its socket). A longer gap, a position the stream has trimmed past, or a stream
+that is gone answers `sync.refetch_required`, and the client refetches messages, threads, unread
+counts, pins, the sidebar, Activity, *Later*, workspaces with their channels and members, lists,
+custom emoji, apps and their Home, *Sent* and drafts. The trimmer leaves a quiet workspace's
+stream empty, so what was trimmed is read from `XINFO STREAM`: while entries remain, a position
+older than the oldest one; once none remain, a position older than `last-generated-id`, which
+outlives the entries. A client that subscribes without a position is handed `last-generated-id`
+for the same reason, so it has one to resume from in a workspace quiet for over an hour. If its
+socket drops before a frame reaches it, the reconnect is answered `sync.complete` when nothing
+was published meanwhile and `sync.refetch_required` when something was, because the stream
+cannot show that nothing was trimmed between that position and its oldest entry.
 
 **Huddle signaling (incoming client messages).** Mesh WebRTC uses this socket purely as the signaling channel — no media flows through the server. After membership is verified, the server relays via `events:huddle`:
 

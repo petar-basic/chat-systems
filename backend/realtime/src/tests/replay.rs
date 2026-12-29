@@ -3,7 +3,7 @@ use serde_json::json;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::replay::{replay_workspace, workspace_stream, Replay};
+use crate::replay::{current_tail, replay_workspace, workspace_stream, Replay};
 
 /// Writes an event into a workspace log the way the API's publisher does.
 async fn append(
@@ -38,6 +38,29 @@ async fn clear(
         .arg(workspace_stream(workspace_id))
         .query_async(&mut conn)
         .await;
+}
+
+async fn trim_every_entry_as_too_old(
+    cm: &std::sync::Arc<crate::connection_manager::ConnectionManager>,
+    workspace_id: Uuid,
+) {
+    let mut conn = cm.redis();
+    let key = workspace_stream(workspace_id);
+    let after_every_entry = chrono::Utc::now().timestamp_millis() + 60_000;
+    let _: i64 = redis::cmd("XTRIM")
+        .arg(&key)
+        .arg("MINID")
+        .arg("~")
+        .arg(after_every_entry)
+        .query_async(&mut conn)
+        .await
+        .expect("trim the workspace log");
+    let left: i64 = redis::cmd("XLEN")
+        .arg(&key)
+        .query_async(&mut conn)
+        .await
+        .expect("measure the workspace log");
+    assert_eq!(left, 0, "the worker's trim leaves the log empty");
 }
 
 fn types(rx: &mut tokio::sync::mpsc::Receiver<axum::extract::ws::Message>) -> Vec<String> {
@@ -196,4 +219,138 @@ async fn replaying_an_empty_gap_delivers_nothing(pool: PgPool) {
     let outcome = replay_workspace(&cm, conn_id, workspace, &position).await;
     assert!(matches!(outcome, Replay::Caught { events: 0, .. }));
     assert!(types(&mut rx).is_empty(), "nothing to replay, nothing sent");
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_log_trimmed_to_nothing_asks_a_client_that_was_behind_to_refetch(pool: PgPool) {
+    let cm = manager(pool).await;
+    let workspace = Uuid::new_v4();
+    let channel = Uuid::new_v4();
+    let user = Uuid::new_v4();
+    clear(&cm, workspace).await;
+
+    let position = append(
+        &cm,
+        workspace,
+        "message.created",
+        json!({ "id": Uuid::new_v4(), "channel_id": channel, "content": "seen" }),
+    )
+    .await;
+    append(
+        &cm,
+        workspace,
+        "message.created",
+        json!({ "id": Uuid::new_v4(), "channel_id": channel, "content": "missed" }),
+    )
+    .await;
+    trim_every_entry_as_too_old(&cm, workspace).await;
+
+    let (conn_id, mut rx) = fake_conn(&cm, user);
+    cm.subscribe_workspace(&conn_id, workspace);
+    cm.join_channel(&conn_id, channel);
+
+    let outcome = replay_workspace(&cm, conn_id, workspace, &position).await;
+    assert_eq!(
+        outcome,
+        Replay::RefetchRequired,
+        "the missed event is gone from the log, so the client is not caught up"
+    );
+    assert!(types(&mut rx).is_empty(), "nothing is left to replay");
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_log_trimmed_to_nothing_has_nothing_for_a_client_that_saw_its_last_event(pool: PgPool) {
+    let cm = manager(pool).await;
+    let workspace = Uuid::new_v4();
+    let user = Uuid::new_v4();
+    clear(&cm, workspace).await;
+
+    let position = append(
+        &cm,
+        workspace,
+        "message.created",
+        json!({ "id": Uuid::new_v4(), "channel_id": Uuid::new_v4(), "content": "seen" }),
+    )
+    .await;
+    trim_every_entry_as_too_old(&cm, workspace).await;
+
+    let (conn_id, mut rx) = fake_conn(&cm, user);
+    cm.subscribe_workspace(&conn_id, workspace);
+
+    let outcome = replay_workspace(&cm, conn_id, workspace, &position).await;
+    assert_eq!(
+        outcome,
+        Replay::Caught {
+            events: 0,
+            last_id: None
+        },
+        "a quiet workspace does not cost a refetch on every reconnect"
+    );
+    assert!(types(&mut rx).is_empty(), "nothing to replay, nothing sent");
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_log_that_is_gone_asks_a_client_with_a_position_to_refetch(pool: PgPool) {
+    let cm = manager(pool).await;
+    let workspace = Uuid::new_v4();
+    let user = Uuid::new_v4();
+    clear(&cm, workspace).await;
+
+    let (conn_id, _rx) = fake_conn(&cm, user);
+    cm.subscribe_workspace(&conn_id, workspace);
+
+    let outcome = replay_workspace(&cm, conn_id, workspace, "1-0").await;
+    assert_eq!(outcome, Replay::RefetchRequired);
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_first_subscribe_to_a_log_trimmed_to_nothing_still_gets_a_position(pool: PgPool) {
+    let cm = manager(pool).await;
+    let workspace = Uuid::new_v4();
+    let channel = Uuid::new_v4();
+    let user = Uuid::new_v4();
+    clear(&cm, workspace).await;
+
+    let newest = append(
+        &cm,
+        workspace,
+        "message.created",
+        json!({ "id": Uuid::new_v4(), "channel_id": channel, "content": "long ago" }),
+    )
+    .await;
+    trim_every_entry_as_too_old(&cm, workspace).await;
+
+    let handed_out = current_tail(&cm, workspace).await;
+    assert_eq!(
+        handed_out.as_deref(),
+        Some(newest.as_str()),
+        "without a position the client has nothing to resume from"
+    );
+
+    append(
+        &cm,
+        workspace,
+        "message.created",
+        json!({ "id": Uuid::new_v4(), "channel_id": channel, "content": "missed" }),
+    )
+    .await;
+
+    let (conn_id, _rx) = fake_conn(&cm, user);
+    cm.subscribe_workspace(&conn_id, workspace);
+    cm.join_channel(&conn_id, channel);
+
+    let outcome = replay_workspace(&cm, conn_id, workspace, &newest).await;
+    assert!(
+        !matches!(outcome, Replay::Caught { events: 0, .. }),
+        "the client is not told it missed nothing: {outcome:?}"
+    );
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_log_that_never_existed_hands_out_no_position(pool: PgPool) {
+    let cm = manager(pool).await;
+    let workspace = Uuid::new_v4();
+    clear(&cm, workspace).await;
+
+    assert_eq!(current_tail(&cm, workspace).await, None);
 }

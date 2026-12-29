@@ -1,4 +1,4 @@
-use redis::streams::StreamRangeReply;
+use redis::streams::{StreamInfoStreamReply, StreamRangeReply};
 use std::sync::Arc;
 
 use tracing::warn;
@@ -48,19 +48,23 @@ fn is_older(a: &str, b: &str) -> bool {
     }
 }
 
-async fn oldest_id(
+async fn log_info(
     conn: &mut redis::aio::ConnectionManager,
     key: &str,
-) -> redis::RedisResult<Option<String>> {
-    let entries: StreamRangeReply = redis::cmd("XRANGE")
+) -> redis::RedisResult<StreamInfoStreamReply> {
+    redis::cmd("XINFO")
+        .arg("STREAM")
         .arg(key)
-        .arg("-")
-        .arg("+")
-        .arg("COUNT")
-        .arg(1)
         .query_async(conn)
-        .await?;
-    Ok(entries.ids.into_iter().next().map(|entry| entry.id))
+        .await
+}
+
+fn oldest_resumable(log: &StreamInfoStreamReply) -> &str {
+    if log.length == 0 {
+        &log.last_generated_id
+    } else {
+        &log.first_entry.id
+    }
 }
 
 /// The newest position in a workspace log.
@@ -71,16 +75,10 @@ async fn oldest_id(
 /// falls back to the old at-most-once behaviour.
 pub async fn current_tail(cm: &Arc<ConnectionManager>, workspace_id: Uuid) -> Option<String> {
     let mut conn = cm.redis();
-    let entries: StreamRangeReply = redis::cmd("XREVRANGE")
-        .arg(workspace_stream(workspace_id))
-        .arg("+")
-        .arg("-")
-        .arg("COUNT")
-        .arg(1)
-        .query_async(&mut conn)
+    let log = log_info(&mut conn, &workspace_stream(workspace_id))
         .await
         .ok()?;
-    entries.ids.into_iter().next().map(|entry| entry.id)
+    Some(log.last_generated_id)
 }
 
 /// Hands a reconnecting client the events it missed, through the same fan-out
@@ -94,14 +92,16 @@ pub async fn replay_workspace(
     let mut conn = cm.redis();
     let key = workspace_stream(workspace_id);
 
-    // A position older than anything still in the log means the gap has been
+    // A position older than the log can resume from means the gap has been
     // trimmed away — there is no way to know what was in it, so say so rather
     // than silently delivering a partial backlog.
-    match oldest_id(&mut conn, &key).await {
-        Ok(Some(oldest)) if is_older(last_event_id, &oldest) => return Replay::RefetchRequired,
+    match log_info(&mut conn, &key).await {
+        Ok(log) if is_older(last_event_id, oldest_resumable(&log)) => {
+            return Replay::RefetchRequired
+        }
         Ok(_) => {}
         Err(e) => {
-            warn!(workspace_id = %workspace_id, "replay: XRANGE probe failed: {}", e);
+            warn!(workspace_id = %workspace_id, "replay: XINFO STREAM failed: {}", e);
             return Replay::RefetchRequired;
         }
     }
@@ -188,5 +188,40 @@ mod tests {
     fn an_unparseable_id_is_not_treated_as_older() {
         assert!(!is_older("garbage", "100-0"));
         assert!(!is_older("100-0", "garbage"));
+    }
+
+    fn log(length: usize, first_entry: &str, last_generated_id: &str) -> StreamInfoStreamReply {
+        StreamInfoStreamReply {
+            length,
+            last_generated_id: last_generated_id.into(),
+            first_entry: redis::streams::StreamId {
+                id: first_entry.into(),
+                ..Default::default()
+            },
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_log_with_entries_resumes_from_its_oldest_one() {
+        let kept = log(2, "200-0", "300-0");
+        assert!(is_older("199-9", oldest_resumable(&kept)));
+        assert!(!is_older("200-0", oldest_resumable(&kept)));
+        assert!(!is_older("250-0", oldest_resumable(&kept)));
+    }
+
+    #[test]
+    fn a_log_trimmed_to_nothing_resumes_only_from_the_last_id_it_generated() {
+        let emptied = log(0, "", "300-0");
+        assert!(is_older("200-0", oldest_resumable(&emptied)));
+        assert!(!is_older("300-0", oldest_resumable(&emptied)));
+        assert!(!is_older("301-0", oldest_resumable(&emptied)));
+    }
+
+    #[test]
+    fn a_log_that_never_held_an_entry_resumes_from_anywhere() {
+        let unused = log(0, "", "0-0");
+        assert!(!is_older("0-0", oldest_resumable(&unused)));
+        assert!(!is_older("100-0", oldest_resumable(&unused)));
     }
 }
