@@ -47,6 +47,14 @@ impl ThreadRepo {
         .execute(&mut *conn)
         .await?;
 
+        self.follow_on_reply_for_others_in(conn, follows).await
+    }
+
+    pub async fn follow_on_reply_for_others_in(
+        &self,
+        conn: &mut PgConnection,
+        follows: ReplyFollows<'_>,
+    ) -> sqlx::Result<()> {
         sqlx::query!(
             r#"
             INSERT INTO thread_follows (user_id, workspace_id, root_message_id, following, last_read_at)

@@ -196,7 +196,9 @@ before and listed in the report.
 A bot is a member of its workspace and nothing more. It reads and writes only in the
 channels it has been added to, with `/invite @App` or *Channel details → Members*, even
 public ones; `chat:write.public` is the one exception, and only for posting. A DM is a channel
-whose members are the people in it, so a bot reads a DM it started.
+whose members are the people in it, so a bot reads a DM it started. An `in_channel` answer through
+a [`response_url`](#response_url) goes by what the person who asked for it may do, not by where the
+bot is.
 
 Everything else that applies to a member applies to it unchanged: an announcement channel
 takes posts only from its moderators, an archived channel takes none, and retention deletes
@@ -449,6 +451,11 @@ the options counts as none.
 `replace_original` and `delete_original` work only on a message the app posted: the
 `response_url` of a [message shortcut](#app-home-and-shortcuts) used on somebody else's message
 answers `403 An app changes only its own messages`. A sixth use, a late one, and one after the app was turned off are refused.
+
+`in_channel` posts on behalf of the person who used the element, as a command's answer does. It
+needs neither the app's membership of the channel nor `chat:write`, and is refused with `403` when
+that person could not post there themselves: the channel is archived, it is an announcement
+channel they do not moderate, or they no longer have access to it.
 
 ### Modals
 
