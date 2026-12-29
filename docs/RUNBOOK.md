@@ -1183,6 +1183,13 @@ messages are still saved and read, but until there is room again:
   once a minute, so it arrives late, and its notifications, outgoing webhooks and workflow
   runs with it. The query under *Realtime events go through an outbox too* counts what is
   waiting.
+- A workspace whose first event arrived just before Redis filled up waits for its
+  notifications, outgoing webhooks and workflow runs, because the `worker` cannot start
+  reading a new workspace's events while Redis refuses writes. Its log says
+  `failed to create group on stream:ws:<workspace id>` every thirty seconds for each of its
+  consumers, and every other workspace is handled as usual. Once there is room the `worker`
+  reads that workspace's events from the first one, less those that passed the one-hour mark
+  in the meantime.
 - Signing in by password, emailed code or passkey answers `503`, and so does a password reset
   request. Starting an SSO sign-in or connecting an app answers `500`. People who are signed
   in stay signed in.

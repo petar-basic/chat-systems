@@ -100,6 +100,10 @@ instead of building from source (see [Upgrade](docs/RUNBOOK.md#upgrade)).
   events before the `worker` had handled them, or the record that ends a suspended person's
   sessions. It now refuses new writes instead: an event waits in PostgreSQL and arrives late,
   and nothing Redis holds is dropped.
+- When the `worker` could not start reading one workspace's events, it stopped handling
+  events for every workspace until it could. A full Redis causes that for a workspace that
+  has only just become active. The `worker` now handles the others and tries that one again
+  every 30 seconds.
 - A scheduled message is no longer lost when the `worker` stops or loses the database while
   sending it. It stays due and is tried again. If the server keeps failing for 10 minutes after
   the first try, the message is marked as not sent and its author gets a notification.
