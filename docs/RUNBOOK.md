@@ -1655,14 +1655,41 @@ every `realtime` replica finishes the ones that are due, so a replica that resta
 15 seconds loses none and nothing needs configuring for more than one replica. While Redis
 refuses writes there is no wait: the person is gone for the others at once, as before.
 
+Redis also records through which connections a person is in a huddle (`huddle:<id>:sockets`),
+and a person leaves when the last of them is gone. Several `realtime` replicas therefore need
+no sticky routing for huddles: a person whose connection moved to another replica, or who has
+the app open twice through two replicas, is not taken out when the other replica closes the
+connection it had.
+
+Stopping a `realtime` replica (`docker compose stop`, `restart`, `up -d` after an upgrade, a
+rolling update) does not take anybody out of a huddle by itself:
+
+- On SIGTERM the replica starts the 15-second wait for every connection it has in a huddle,
+  which takes a moment, and then exits. It logs
+  `held the leave of N huddle sockets`. Leave it the default 10 seconds between SIGTERM and
+  SIGKILL, or more.
+- People reconnect by themselves, to another replica or to this one when it is back, and
+  nobody sees them leave. Whoever does not reconnect is taken out and recorded as having left
+  at the moment the replica stopped.
+- A replica takes nobody out in its first 35 seconds. With one replica, a restart that lasts
+  longer than 15 seconds would otherwise take everybody out the moment it is back, before
+  their apps have tried again, and end the huddles. So after a restart of the only replica, a
+  person who left during it stays listed for up to 35 seconds after it is back.
+- A replica that is killed (SIGKILL, out of memory, a host that dies) starts no wait. People
+  reconnect as above; somebody who closed the app at that moment and never comes back stays
+  in the huddle's list, and a huddle they were the last in does not end. The connections the
+  dead replica had stop counting within 90 seconds, so they keep nobody else in.
+
 A huddle that nobody got into ends by itself. The app that started it ends it when it could
 not get in, for example when the microphone was refused. When that app is gone too (a closed
 tab, a lost network), the `worker` ends the huddle two minutes after it was started: it looks
-every 15 seconds for huddles that old with nobody in them. Its message then says *Nobody
+every 15 seconds for huddles that old that nobody was ever in. Its message then says *Nobody
 joined*. Two minutes leaves time for the browser's microphone prompt, which waits for the
 person as long as they take. This needs the `worker` running and Redis answering; while
-either is down such a huddle stays open and is ended when both are back. A call that is not
-answered rings for one minute on the other person's screen and then stops.
+either is down such a huddle stays open and is ended when both are back. The `worker` ends
+only huddles nobody was ever in: one that a killed replica left somebody listed in, as above,
+stays open. A call that is not answered rings for one minute on the other person's screen and
+then stops.
 
 ### How many people one LiveKit holds
 

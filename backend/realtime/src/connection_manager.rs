@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use axum::extract::ws::{CloseFrame, Message};
 use dashmap::DashMap;
@@ -40,8 +41,32 @@ pub const HUDDLE_TTL_SECS: i64 = 120;
 
 pub const HUDDLE_LEAVE_GRACE: std::time::Duration = std::time::Duration::from_secs(15);
 pub const HELD_LEAVE_SWEEP: std::time::Duration = std::time::Duration::from_secs(1);
+pub const HELD_LEAVE_STARTUP_WAIT: std::time::Duration = std::time::Duration::from_secs(35);
 const HELD_LEAVES_KEY: &str = "huddles:leaving";
 const HELD_LEAVE_BATCH: usize = 100;
+
+pub const HUDDLE_SOCKET_TTL: std::time::Duration = std::time::Duration::from_secs(90);
+
+const HUDDLE_SOCKETS_LUA: &str = r"
+local function now_ms()
+    local time = redis.call('TIME')
+    return time[1] * 1000 + math.floor(time[2] / 1000)
+end
+local function holds_a_socket(sockets, user)
+    redis.call('ZREMRANGEBYSCORE', sockets, '-inf', now_ms())
+    local prefix = user .. ':'
+    for _, socket in ipairs(redis.call('ZRANGE', sockets, 0, -1)) do
+        if string.sub(socket, 1, string.len(prefix)) == prefix then
+            return true
+        end
+    end
+    return false
+end
+";
+
+fn huddle_script(body: &str) -> redis::Script {
+    redis::Script::new(&format!("{HUDDLE_SOCKETS_LUA}{body}"))
+}
 
 pub const DEFAULT_HUDDLE_LIMIT: usize = 100;
 
@@ -56,6 +81,26 @@ pub enum HuddleJoin {
     Full { limit: usize },
     Joined,
     Resumed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HuddleHold {
+    Held,
+    StillIn,
+    Refused,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HuddleLeave {
+    StillIn,
+    Left { was_held: bool },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HuddleSocket {
+    pub huddle_id: Uuid,
+    pub user_id: Uuid,
+    pub conn_id: Uuid,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -148,6 +193,8 @@ pub struct ConnectionManager {
     huddle_limit: usize,
     huddle_leave_grace: std::time::Duration,
     held_leaves_key: String,
+    huddle_socket_ttl: std::time::Duration,
+    closing: AtomicBool,
     draw_budget: DashMap<Uuid, (f32, std::time::Instant)>,
 }
 
@@ -170,6 +217,8 @@ impl ConnectionManager {
             huddle_limit: DEFAULT_HUDDLE_LIMIT,
             huddle_leave_grace: HUDDLE_LEAVE_GRACE,
             held_leaves_key: HELD_LEAVES_KEY.to_string(),
+            huddle_socket_ttl: HUDDLE_SOCKET_TTL,
+            closing: AtomicBool::new(false),
             draw_budget: DashMap::new(),
         }
     }
@@ -183,6 +232,12 @@ impl ConnectionManager {
     pub fn holding_leaves(mut self, grace: std::time::Duration, key: &str) -> Self {
         self.huddle_leave_grace = grace;
         self.held_leaves_key = key.to_string();
+        self
+    }
+
+    #[cfg(test)]
+    pub fn forgetting_sockets_after(mut self, ttl: std::time::Duration) -> Self {
+        self.huddle_socket_ttl = ttl;
         self
     }
 
@@ -415,6 +470,30 @@ impl ConnectionManager {
         self.connections
             .iter()
             .any(|c| c.user_id == user_id && c.subscribed_huddles.contains(&huddle_id))
+    }
+
+    pub fn is_closing(&self) -> bool {
+        self.closing.load(Ordering::SeqCst)
+    }
+
+    pub fn stop_admitting_to_huddles(&self) -> Vec<HuddleSocket> {
+        self.closing.store(true, Ordering::SeqCst);
+        let mut sockets = Vec::new();
+        for mut conn in self.connections.iter_mut() {
+            let conn_id = *conn.key();
+            let user_id = conn.user_id;
+            conn.huddle_threads.clear();
+            sockets.extend(
+                conn.subscribed_huddles
+                    .drain()
+                    .map(|huddle_id| HuddleSocket {
+                        huddle_id,
+                        user_id,
+                        conn_id,
+                    }),
+            );
+        }
+        sockets
     }
 
     fn enqueue(&self, conn_id: &Uuid, message: &str) -> Option<Uuid> {
@@ -1054,6 +1133,14 @@ impl ConnectionManager {
         format!("huddle:{huddle_id}:leaving")
     }
 
+    fn huddle_sockets_key(huddle_id: &Uuid) -> String {
+        format!("huddle:{huddle_id}:sockets")
+    }
+
+    fn huddle_socket(user_id: Uuid, conn_id: Uuid) -> String {
+        format!("{user_id}:{conn_id}")
+    }
+
     pub fn allow_draw(&self, user_id: Uuid) -> bool {
         let now = std::time::Instant::now();
         let mut budget = self.draw_budget.entry(user_id).or_insert((DRAW_BURST, now));
@@ -1128,6 +1215,7 @@ impl ConnectionManager {
         matches!(answer, Ok((true, Some(state))) if state == SCREEN_DRAWING_ON)
     }
 
+    #[cfg(test)]
     pub async fn huddle_redis_join(&self, huddle_id: Uuid, user_id: Uuid) {
         let mut conn = self.redis.clone();
         let key = Self::huddle_members_key(&huddle_id);
@@ -1138,8 +1226,13 @@ impl ConnectionManager {
             .await;
     }
 
-    pub async fn huddle_redis_try_join(&self, huddle_id: Uuid, user_id: Uuid) -> HuddleJoin {
-        let script = redis::Script::new(
+    pub async fn huddle_redis_try_join(
+        &self,
+        huddle_id: Uuid,
+        user_id: Uuid,
+        conn_id: Uuid,
+    ) -> HuddleJoin {
+        let script = huddle_script(
             r"
             local limit = tonumber(ARGV[2])
             if redis.call('SISMEMBER', KEYS[1], ARGV[1]) == 0
@@ -1147,7 +1240,9 @@ impl ConnectionManager {
                 return -limit
             end
             redis.call('SADD', KEYS[1], ARGV[1])
+            redis.call('ZADD', KEYS[3], now_ms() + tonumber(ARGV[5]), ARGV[4])
             redis.call('EXPIRE', KEYS[1], tonumber(ARGV[3]))
+            redis.call('EXPIRE', KEYS[3], tonumber(ARGV[3]))
             return 1 + redis.call('HDEL', KEYS[2], ARGV[1])
             ",
         );
@@ -1156,9 +1251,12 @@ impl ConnectionManager {
         let joined: redis::RedisResult<i64> = script
             .key(Self::huddle_members_key(&huddle_id))
             .key(&leaving)
+            .key(Self::huddle_sockets_key(&huddle_id))
             .arg(user_id.to_string())
             .arg(self.huddle_limit)
             .arg(HUDDLE_TTL_SECS)
+            .arg(Self::huddle_socket(user_id, conn_id))
+            .arg(self.huddle_socket_ttl.as_millis() as u64)
             .invoke_async(&mut conn)
             .await;
         match joined {
@@ -1175,30 +1273,42 @@ impl ConnectionManager {
         }
     }
 
-    pub async fn huddle_redis_hold_leave(&self, huddle_id: Uuid, user_id: Uuid) -> bool {
+    pub async fn huddle_redis_hold_leave(
+        &self,
+        huddle_id: Uuid,
+        user_id: Uuid,
+        conn_id: Uuid,
+        here: bool,
+    ) -> HuddleHold {
+        let script = huddle_script(
+            r"
+            redis.call('ZREM', KEYS[1], ARGV[2])
+            if ARGV[3] == '1' or holds_a_socket(KEYS[1], ARGV[1]) then return 0 end
+            redis.call('HSET', KEYS[2], ARGV[1], ARGV[4])
+            redis.call('ZADD', KEYS[3], ARGV[6], ARGV[5])
+            return 1
+            ",
+        );
         let hold = Uuid::new_v4().to_string();
         let mut conn = self.redis.clone();
-        let held: redis::RedisResult<()> = redis::pipe()
-            .atomic()
-            .hset(
-                Self::huddle_leaving_key(&huddle_id),
-                user_id.to_string(),
-                &hold,
-            )
-            .ignore()
-            .zadd(
-                &self.held_leaves_key,
-                format!("{huddle_id}:{user_id}:{hold}"),
-                chrono::Utc::now().timestamp_millis(),
-            )
-            .ignore()
-            .query_async(&mut conn)
+        let held: redis::RedisResult<i64> = script
+            .key(Self::huddle_sockets_key(&huddle_id))
+            .key(Self::huddle_leaving_key(&huddle_id))
+            .key(&self.held_leaves_key)
+            .arg(user_id.to_string())
+            .arg(Self::huddle_socket(user_id, conn_id))
+            .arg(if here { "1" } else { "0" })
+            .arg(&hold)
+            .arg(format!("{huddle_id}:{user_id}:{hold}"))
+            .arg(chrono::Utc::now().timestamp_millis())
+            .invoke_async(&mut conn)
             .await;
         match held {
-            Ok(()) => true,
+            Ok(1) => HuddleHold::Held,
+            Ok(_) => HuddleHold::StillIn,
             Err(e) => {
                 warn!("huddle_redis_hold_leave redis error huddle={huddle_id}: {e}");
-                false
+                HuddleHold::Refused
             }
         }
     }
@@ -1237,12 +1347,12 @@ impl ConnectionManager {
     }
 
     pub async fn huddle_redis_end_hold(&self, held: &HeldLeave) -> bool {
-        let script = redis::Script::new(
+        let script = huddle_script(
             r"
             redis.call('ZREM', KEYS[1], ARGV[1])
             if redis.call('HGET', KEYS[2], ARGV[2]) ~= ARGV[3] then return 0 end
             redis.call('HDEL', KEYS[2], ARGV[2])
-            if ARGV[4] == '1' then return 0 end
+            if ARGV[4] == '1' or holds_a_socket(KEYS[5], ARGV[2]) then return 0 end
             redis.call('SREM', KEYS[3], ARGV[2])
             redis.call('HDEL', KEYS[4], ARGV[2])
             return 1
@@ -1255,6 +1365,7 @@ impl ConnectionManager {
             .key(Self::huddle_leaving_key(&held.huddle_id))
             .key(Self::huddle_members_key(&held.huddle_id))
             .key(Self::huddle_screens_key(&held.huddle_id))
+            .key(Self::huddle_sockets_key(&held.huddle_id))
             .arg(&held.entry)
             .arg(held.user_id.to_string())
             .arg(&held.hold)
@@ -1273,22 +1384,73 @@ impl ConnectionManager {
         }
     }
 
-    pub async fn huddle_redis_leave(&self, huddle_id: Uuid, user_id: Uuid) -> bool {
+    pub async fn huddle_redis_leave(
+        &self,
+        huddle_id: Uuid,
+        user_id: Uuid,
+        conn_id: Uuid,
+        here: bool,
+    ) -> HuddleLeave {
+        let script = huddle_script(
+            r"
+            redis.call('ZREM', KEYS[1], ARGV[2])
+            if ARGV[3] == '1' or holds_a_socket(KEYS[1], ARGV[1]) then return -1 end
+            redis.call('HDEL', KEYS[3], ARGV[1])
+            redis.call('HDEL', KEYS[4], ARGV[1])
+            return redis.call('SREM', KEYS[2], ARGV[1])
+            ",
+        );
         let mut conn = self.redis.clone();
-        let key = Self::huddle_members_key(&huddle_id);
-        let removed: redis::RedisResult<i64> = conn.srem(&key, user_id.to_string()).await;
-        let _: redis::RedisResult<()> = conn
-            .hdel(Self::huddle_screens_key(&huddle_id), user_id.to_string())
-            .await;
-        let _: redis::RedisResult<()> = conn
-            .hdel(Self::huddle_leaving_key(&huddle_id), user_id.to_string())
+        let removed: redis::RedisResult<i64> = script
+            .key(Self::huddle_sockets_key(&huddle_id))
+            .key(Self::huddle_members_key(&huddle_id))
+            .key(Self::huddle_screens_key(&huddle_id))
+            .key(Self::huddle_leaving_key(&huddle_id))
+            .arg(user_id.to_string())
+            .arg(Self::huddle_socket(user_id, conn_id))
+            .arg(if here { "1" } else { "0" })
+            .invoke_async(&mut conn)
             .await;
         match removed {
-            Ok(removed) => removed > 0,
+            Ok(removed) if removed < 0 => HuddleLeave::StillIn,
+            Ok(removed) => HuddleLeave::Left {
+                was_held: removed > 0,
+            },
             Err(e) => {
                 warn!("huddle_redis_leave redis error huddle={huddle_id}: {e}");
-                true
+                if here {
+                    HuddleLeave::StillIn
+                } else {
+                    HuddleLeave::Left { was_held: true }
+                }
             }
+        }
+    }
+
+    async fn huddle_redis_renew(&self, huddle_id: Uuid, user_id: Uuid, conn_id: Uuid) {
+        let script = huddle_script(
+            r"
+            redis.call('SADD', KEYS[1], ARGV[1])
+            redis.call('ZADD', KEYS[2], now_ms() + tonumber(ARGV[4]), ARGV[2])
+            for _, key in ipairs(KEYS) do
+                redis.call('EXPIRE', key, tonumber(ARGV[3]))
+            end
+            return 1
+            ",
+        );
+        let mut conn = self.redis.clone();
+        let renewed: redis::RedisResult<i64> = script
+            .key(Self::huddle_members_key(&huddle_id))
+            .key(Self::huddle_sockets_key(&huddle_id))
+            .key(Self::huddle_screens_key(&huddle_id))
+            .arg(user_id.to_string())
+            .arg(Self::huddle_socket(user_id, conn_id))
+            .arg(HUDDLE_TTL_SECS)
+            .arg(self.huddle_socket_ttl.as_millis() as u64)
+            .invoke_async(&mut conn)
+            .await;
+        if let Err(e) = renewed {
+            warn!("huddle_redis_renew redis error huddle={huddle_id}: {e}");
         }
     }
 
@@ -1317,7 +1479,7 @@ impl ConnectionManager {
 
     pub async fn huddle_redis_refresh_conn(&self, conn_id: &Uuid, user_id: Uuid) {
         for huddle_id in self.huddle_ids_for_conn(conn_id) {
-            self.huddle_redis_join(huddle_id, user_id).await;
+            self.huddle_redis_renew(huddle_id, user_id, *conn_id).await;
         }
     }
 
