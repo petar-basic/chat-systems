@@ -1,5 +1,8 @@
+use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
+use chrono::{DateTime, Utc};
 use tracing::{info, warn};
 use uuid::Uuid;
 
@@ -8,10 +11,30 @@ use crate::authz;
 use crate::messaging::models::NewMessage;
 use crate::notifications::models::{NotificationData, NotificationType, SystemNotice};
 use crate::state::AppState;
+use shared_common::errors::AppError;
 
 const TICK_SECS: u64 = 15;
+pub(crate) const RETRY_FOR: Duration = Duration::from_secs(10 * 60);
 
-/// Why a claimed message never went out. The reason reaches the author's client,
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Trigger {
+    Due,
+    SendNow,
+}
+
+impl Trigger {
+    fn accepts_failed(self) -> bool {
+        self == Self::SendNow
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Outcome {
+    Sent,
+    Superseded,
+}
+
+/// Why a scheduled message never went out. The reason reaches the author's client,
 /// so it is a stable slug rather than a formatted error — the text of a database
 /// message is not something a UI should be translating.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -22,6 +45,7 @@ pub enum DeliveryFailure {
     RecipientLeft,
     WorkspaceUnavailable,
     ThreadGone,
+    AttachmentGone,
     Internal(String),
 }
 
@@ -34,6 +58,7 @@ impl DeliveryFailure {
             Self::RecipientLeft => "recipient_left",
             Self::WorkspaceUnavailable => "workspace_unavailable",
             Self::ThreadGone => "thread_gone",
+            Self::AttachmentGone => "attachment_gone",
             Self::Internal(_) => "internal_error",
         }
     }
@@ -46,14 +71,21 @@ impl DeliveryFailure {
             Self::RecipientLeft => "The person you wrote to has left the workspace.",
             Self::WorkspaceUnavailable => "The workspace is no longer available.",
             Self::ThreadGone => "The thread it replied to is gone.",
+            Self::AttachmentGone => "A file attached to it is no longer available.",
             Self::Internal(_) => "The server could not deliver it.",
         }
     }
 
-    /// An authorization failure is terminal: the claim already marked the row
-    /// sent, and retrying a permission the author does not have never succeeds.
-    fn tell_the_author(&self) -> bool {
-        !matches!(self, Self::Internal(_) | Self::AuthorInactive)
+    fn is_retried(&self, trigger: Trigger) -> bool {
+        trigger == Trigger::Due && matches!(self, Self::Internal(_))
+    }
+
+    fn tell_the_author(&self, trigger: Trigger) -> bool {
+        match self {
+            Self::AuthorInactive => false,
+            Self::Internal(_) => trigger == Trigger::Due,
+            _ => true,
+        }
     }
 }
 
@@ -70,50 +102,107 @@ fn internal(e: impl std::fmt::Display) -> DeliveryFailure {
     DeliveryFailure::Internal(e.to_string())
 }
 
-pub async fn start_dispatcher(state: Arc<AppState>) {
-    info!("Scheduled message dispatcher started");
-
-    loop {
-        tokio::time::sleep(std::time::Duration::from_secs(TICK_SECS)).await;
-
-        let due = match state.scheduled_repo.claim_due().await {
-            Ok(due) => due,
-            Err(e) => {
-                warn!("Failed to claim due scheduled messages: {}", e);
-                continue;
-            }
-        };
-
-        for scheduled in due {
-            if let Err(failure) = deliver_now(&state, &scheduled).await {
-                warn!(
-                    scheduled_id = %scheduled.id,
-                    "Scheduled message delivery failed: {}", failure
-                );
-            }
-        }
+fn refused(e: AppError, refusal: DeliveryFailure) -> DeliveryFailure {
+    match e {
+        AppError::Database(_) | AppError::Internal(_) => internal(e),
+        _ => refusal,
     }
 }
 
-pub(crate) async fn deliver_now(
+pub async fn start_dispatcher(state: Arc<AppState>) {
+    info!("Scheduled message dispatcher started");
+
+    let mut dispatcher = Dispatcher::default();
+    loop {
+        tokio::time::sleep(Duration::from_secs(TICK_SECS)).await;
+        dispatcher.pass(&state, Instant::now()).await;
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct Dispatcher {
+    first_failed: HashMap<(Uuid, DateTime<Utc>), Instant>,
+}
+
+impl Dispatcher {
+    pub(crate) async fn pass(&mut self, state: &AppState, now: Instant) -> usize {
+        let first_failed = std::mem::take(&mut self.first_failed);
+        let due = match state.scheduled_repo.due().await {
+            Ok(due) => due,
+            Err(e) => {
+                warn!("Failed to list due scheduled messages: {}", e);
+                return 0;
+            }
+        };
+
+        let mut sent = 0;
+        for scheduled in &due {
+            let failure = match deliver(state, scheduled, Trigger::Due).await {
+                Ok(Outcome::Sent) => {
+                    sent += 1;
+                    continue;
+                }
+                Ok(Outcome::Superseded) => continue,
+                Err(failure) => failure,
+            };
+            warn!(
+                scheduled_id = %scheduled.id,
+                "Scheduled message delivery failed: {}", failure
+            );
+            if !failure.is_retried(Trigger::Due) {
+                continue;
+            }
+            let key = (scheduled.id, scheduled.send_at);
+            let since = first_failed.get(&key).copied().unwrap_or(now);
+            let given_up = now.duration_since(since) >= RETRY_FOR
+                && settle_failure(state, scheduled, Trigger::Due, &failure).await;
+            if !given_up {
+                self.first_failed.insert(key, since);
+            }
+        }
+        sent
+    }
+}
+
+pub(crate) async fn deliver(
     state: &AppState,
     scheduled: &ScheduledMessage,
-) -> Result<(), DeliveryFailure> {
-    let result = deliver(state, scheduled).await;
+    trigger: Trigger,
+) -> Result<Outcome, DeliveryFailure> {
+    let result = post(state, scheduled, trigger).await;
     if let Err(failure) = &result {
-        let _ = state
-            .scheduled_repo
-            .record_failure(scheduled.id, failure.as_str())
-            .await;
-        if failure.tell_the_author() {
-            notify_author(state, scheduled, failure).await;
+        if !failure.is_retried(trigger) {
+            settle_failure(state, scheduled, trigger, failure).await;
         }
     }
     result
 }
 
-async fn deliver(state: &AppState, scheduled: &ScheduledMessage) -> Result<(), DeliveryFailure> {
-    deliver_to_channel(state, scheduled, scheduled.channel_id).await
+async fn settle_failure(
+    state: &AppState,
+    scheduled: &ScheduledMessage,
+    trigger: Trigger,
+    failure: &DeliveryFailure,
+) -> bool {
+    match state
+        .scheduled_repo
+        .record_failure(scheduled, failure.as_str(), trigger.accepts_failed())
+        .await
+    {
+        Ok(recorded) => {
+            if recorded && failure.tell_the_author(trigger) {
+                notify_author(state, scheduled, failure).await;
+            }
+            true
+        }
+        Err(e) => {
+            warn!(
+                scheduled_id = %scheduled.id,
+                "could not record why a scheduled message failed: {}", e
+            );
+            false
+        }
+    }
 }
 
 /// The message was authorized when it was scheduled, possibly days ago. Between
@@ -124,7 +213,6 @@ async fn deliver(state: &AppState, scheduled: &ScheduledMessage) -> Result<(), D
 async fn authorize_channel(
     state: &AppState,
     scheduled: &ScheduledMessage,
-    channel_id: Uuid,
 ) -> Result<(), DeliveryFailure> {
     if authz::still_acting(state, scheduled.workspace_id, scheduled.user_id, None)
         .await
@@ -133,9 +221,9 @@ async fn authorize_channel(
     {
         return Err(DeliveryFailure::AuthorInactive);
     }
-    let access = authz::require_channel_access(state, channel_id, scheduled.user_id)
+    let access = authz::require_channel_access(state, scheduled.channel_id, scheduled.user_id)
         .await
-        .map_err(|_| DeliveryFailure::NotAuthorized)?;
+        .map_err(|e| refused(e, DeliveryFailure::NotAuthorized))?;
     match authz::posting_blocked(state, &access)
         .await
         .map_err(internal)?
@@ -158,36 +246,45 @@ async fn authorize_channel(
     }
 }
 
-async fn deliver_to_channel(
+async fn post(
     state: &AppState,
     scheduled: &ScheduledMessage,
-    channel_id: Uuid,
-) -> Result<(), DeliveryFailure> {
-    authorize_channel(state, scheduled, channel_id).await?;
+    trigger: Trigger,
+) -> Result<Outcome, DeliveryFailure> {
+    authorize_channel(state, scheduled).await?;
     let root = match scheduled.thread_parent_id {
         Some(parent_id) => Some(
-            crate::messaging::routes::thread_root(state, channel_id, parent_id)
+            crate::messaging::routes::thread_root(state, scheduled.channel_id, parent_id)
                 .await
-                .map_err(|_| DeliveryFailure::ThreadGone)?,
+                .map_err(|e| refused(e, DeliveryFailure::ThreadGone))?,
         ),
         None => None,
     };
 
     let mentioned = crate::messaging::routes::expand_mentions(
         state,
-        channel_id,
+        scheduled.channel_id,
         scheduled.user_id,
         &scheduled.content,
     )
     .await;
 
     let mut tx = state.pool.begin().await.map_err(internal)?;
+    let completed = state
+        .scheduled_repo
+        .complete_in(&mut tx, scheduled, trigger.accepts_failed())
+        .await
+        .map_err(internal)?;
+    if !completed {
+        tx.rollback().await.map_err(internal)?;
+        return Ok(Outcome::Superseded);
+    }
     let message = state
         .message_repo
         .create_message_in(
             &mut tx,
             NewMessage {
-                channel_id,
+                channel_id: scheduled.channel_id,
                 user_id: scheduled.user_id,
                 content: &scheduled.content,
                 thread_parent_id: root.as_ref().map(|root| root.id),
@@ -210,7 +307,7 @@ async fn deliver_to_channel(
         scheduled.user_id,
     )
     .await
-    .map_err(internal)?;
+    .map_err(|e| refused(e, DeliveryFailure::AttachmentGone))?;
     if let Some(root) = &root {
         state
             .thread_repo
@@ -240,7 +337,7 @@ async fn deliver_to_channel(
         crate::threads::routes::announce_reply(state, root.id, scheduled.workspace_id).await;
     }
 
-    Ok(())
+    Ok(Outcome::Sent)
 }
 
 /// A message that silently evaporates is worse than one that fails loudly. The

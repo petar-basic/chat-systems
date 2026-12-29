@@ -66,7 +66,10 @@ function systemText(t: Translate, data: NotificationData, said: string, sender: 
     case 'not_delivered':
       return {
         title: t('activity.notDelivered'),
-        body: t(`messages:scheduled.reasons.${failureKey(data.failure)}`),
+        body:
+          data.failure === 'internal_error'
+            ? t('activity.notDeliveredServer')
+            : t(`messages:scheduled.reasons.${failureKey(data.failure)}`),
       };
     default:
       return { title: t('activity.notice'), body: said };

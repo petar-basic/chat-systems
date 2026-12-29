@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use shared_common::errors::{AppError, AppResult};
 
+use super::executor::{self, Outcome, Trigger};
 use super::models::*;
 use super::repo::NewScheduledMessage;
 use crate::authz;
@@ -81,6 +82,7 @@ async fn create_scheduled(
     };
     hold_attachments(
         &state,
+        &mut *state.pool.acquire().await?,
         &req.attachment_ids,
         ws_id,
         auth.user_id,
@@ -107,6 +109,7 @@ async fn create_scheduled(
 
 async fn hold_attachments(
     state: &AppState,
+    conn: &mut sqlx::PgConnection,
     ids: &[Uuid],
     workspace_id: Uuid,
     user_id: Uuid,
@@ -117,7 +120,7 @@ async fn hold_attachments(
     }
     let held = state
         .file_repo
-        .hold_drafts(ids, workspace_id, user_id, until)
+        .hold_drafts_in(conn, ids, workspace_id, user_id, until)
         .await?;
     if held != ids.len() as u64 {
         return Err(AppError::Validation(
@@ -151,6 +154,16 @@ async fn owned_open(state: &AppState, id: Uuid, user_id: Uuid) -> AppResult<Sche
     Ok(scheduled)
 }
 
+async fn no_longer_open(state: &AppState, seen: &ScheduledMessage) -> AppError {
+    match owned_open(state, seen.id, seen.user_id).await {
+        Err(e) => e,
+        Ok(now) if now.send_at != seen.send_at => {
+            AppError::Conflict("That message was moved to another time".into())
+        }
+        Ok(_) => AppError::Conflict("That message is already on its way".into()),
+    }
+}
+
 #[utoipa::path(patch, path = "/scheduled-messages/{id}", tag = "scheduled", request_body = RescheduleRequest, responses((status = 200, body = ScheduledMessage)))]
 async fn reschedule(
     State(state): State<Arc<AppState>>,
@@ -160,15 +173,25 @@ async fn reschedule(
 ) -> AppResult<Json<ScheduledMessage>> {
     req.validate()?;
     let scheduled = owned_open(&state, id, auth.user_id).await?;
+    let mut tx = state.pool.begin().await?;
+    let Some(updated) = state
+        .scheduled_repo
+        .reschedule_in(&mut tx, id, req.send_at)
+        .await?
+    else {
+        drop(tx);
+        return Err(no_longer_open(&state, &scheduled).await);
+    };
     hold_attachments(
         &state,
-        &scheduled.attachment_ids,
-        scheduled.workspace_id,
+        &mut tx,
+        &updated.attachment_ids,
+        updated.workspace_id,
         auth.user_id,
         attachments_kept_until(req.send_at),
     )
     .await?;
-    let updated = state.scheduled_repo.reschedule(id, req.send_at).await?;
+    tx.commit().await?;
     Ok(Json(updated))
 }
 
@@ -179,11 +202,16 @@ async fn cancel_scheduled(
     Path(id): Path<Uuid>,
 ) -> AppResult<Json<StatusResponse>> {
     let scheduled = owned_open(&state, id, auth.user_id).await?;
-    state.scheduled_repo.cancel(id).await?;
+    let mut tx = state.pool.begin().await?;
+    if !state.scheduled_repo.cancel_in(&mut tx, id).await? {
+        drop(tx);
+        return Err(no_longer_open(&state, &scheduled).await);
+    }
     if !scheduled.attachment_ids.is_empty() {
         state
             .file_repo
-            .hold_drafts(
+            .hold_drafts_in(
+                &mut tx,
                 &scheduled.attachment_ids,
                 scheduled.workspace_id,
                 auth.user_id,
@@ -191,6 +219,7 @@ async fn cancel_scheduled(
             )
             .await?;
     }
+    tx.commit().await?;
     Ok(Json(StatusResponse::new("canceled")))
 }
 
@@ -200,14 +229,10 @@ async fn send_now(
     auth: AuthUser,
     Path(id): Path<Uuid>,
 ) -> AppResult<Json<StatusResponse>> {
-    owned_open(&state, id, auth.user_id).await?;
-    let claimed = state
-        .scheduled_repo
-        .claim_now(id)
-        .await?
-        .ok_or_else(|| AppError::Conflict("That message is already on its way".into()))?;
-    super::executor::deliver_now(&state, &claimed)
-        .await
-        .map_err(|failure| AppError::Conflict(failure.author_message().into()))?;
-    Ok(Json(StatusResponse::new("sent")))
+    let scheduled = owned_open(&state, id, auth.user_id).await?;
+    match executor::deliver(&state, &scheduled, Trigger::SendNow).await {
+        Ok(Outcome::Sent) => Ok(Json(StatusResponse::new("sent"))),
+        Ok(Outcome::Superseded) => Err(no_longer_open(&state, &scheduled).await),
+        Err(failure) => Err(AppError::Conflict(failure.author_message().into())),
+    }
 }

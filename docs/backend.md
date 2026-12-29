@@ -492,19 +492,25 @@ capped at 120 days out.
 | Method | Route | Input | Output |
 |--------|-------|-------|--------|
 | GET | `/workspaces/:ws_id/scheduled-messages` | — | `{ data: ScheduledMessage[] }` — the caller's pending queue |
-| POST | `/workspaces/:ws_id/scheduled-messages` | `{ channel_id, content, send_at, attachment_ids?, thread_parent_id?, also_to_channel? }` | `ScheduledMessage` — the drafts are held until a day after `send_at` and attached at delivery; a `thread_parent_id` delivers it as a reply, and one whose thread is gone by then fails with `thread_gone` |
-| PATCH | `/scheduled-messages/:id` | `{ send_at }` | `ScheduledMessage` — author only, pending or failed; a failed one is queued again |
-| DELETE | `/scheduled-messages/:id` | — | `{ status: "canceled" }` — author only, pending or failed |
-| POST | `/scheduled-messages/:id/send` | — | `{ status: "sent" }` — author only, pending or failed: delivers it now; 409 with the reason when delivery is refused, which is also recorded as its `failure` |
+| POST | `/workspaces/:ws_id/scheduled-messages` | `{ channel_id, content, send_at, attachment_ids?, thread_parent_id?, also_to_channel? }` | `ScheduledMessage` — the drafts are held until a day after `send_at` and attached at delivery; a `thread_parent_id` delivers it as a reply, and one whose thread is gone by then fails with `thread_gone`, as one whose file is gone fails with `attachment_gone` |
+| PATCH | `/scheduled-messages/:id` | `{ send_at }` | `ScheduledMessage` — author only, pending or failed; a failed one is queued again; 409 once it has been sent or canceled |
+| DELETE | `/scheduled-messages/:id` | — | `{ status: "canceled" }` — author only, pending or failed; 409 once it has been sent or canceled |
+| POST | `/scheduled-messages/:id/send` | — | `{ status: "sent" }` — author only, pending or failed: delivers it now; 409 with the reason when delivery is refused, which is also recorded as its `failure`, and 409 when it was sent, canceled or moved meanwhile |
 
-A background dispatcher ticks every 15s and claims due rows with
-`UPDATE … WHERE id IN (SELECT … FOR UPDATE SKIP LOCKED) RETURNING *`, so several api replicas
-can run it without delivering a message twice. Delivery reuses the normal send path — mentions
-are expanded and `message.created` is published — and a failure is recorded on the row instead
-of retried. The author is checked again when it fires: a suspended account fails with
-`author_inactive`, a lost channel or workspace with `not_authorized`, and a DM whose other
-person left the workspace with `recipient_left`. The executor asks `authz::posting_blocked`,
-the same question the message route, `invoke` and a command's later answer ask.
+A background dispatcher in the worker ticks every 15s, lists the due rows and sends each one in
+a single transaction. Its first statement stamps the row as sent, and the message, its
+attachments and its `message.created` event are written after it, so a worker that stops halfway
+leaves the message due, and two workers cannot both send it. Delivery reuses the normal send
+path, mentions included. A refusal is recorded on the row at the first try and the author gets a
+notification; so does a file that is gone by then (`attachment_gone`). A server error leaves the
+row due and is retried on each tick. When it has kept failing for 10 minutes, counted from the
+first failed try and not from `send_at`, it is recorded as `internal_error` and the author is told.
+The count is kept in the memory of the worker, so a restart, or a tick that cannot read the queue,
+starts it again. The author is checked again when it fires: a suspended account fails with
+`author_inactive` and gets no notification, a lost channel or workspace with `not_authorized`,
+and a DM whose other person left the workspace with `recipient_left`. The executor asks
+`authz::posting_blocked`, the same question the message route, `invoke` and a command's later
+answer ask.
 
 ---
 

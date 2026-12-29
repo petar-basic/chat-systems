@@ -73,6 +73,32 @@ pub async fn app_and_state_with(pool: sqlx::PgPool, config: AppConfig) -> (Route
     (app, state)
 }
 
+pub async fn wait_until_blocked(pool: &sqlx::PgPool, waiting: i64) {
+    tokio::time::timeout(std::time::Duration::from_secs(20), async {
+        loop {
+            let blocked: i64 = sqlx::query_scalar(
+                "SELECT COUNT(*) FROM pg_stat_activity \
+                  WHERE datname = current_database() AND wait_event_type = 'Lock'",
+            )
+            .fetch_one(pool)
+            .await
+            .expect("read pg_stat_activity");
+            if blocked >= waiting {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(15)).await;
+        }
+    })
+    .await
+    .expect("the other connections wait on a lock");
+}
+
+pub async fn dispatch_due(state: &AppState) -> usize {
+    crate::scheduled::executor::Dispatcher::default()
+        .pass(state, std::time::Instant::now())
+        .await
+}
+
 pub fn unique_email(prefix: &str) -> String {
     format!("{prefix}-{}@test.local", Uuid::new_v4())
 }

@@ -40,7 +40,7 @@ function ScheduledRow({
   target: string;
   busy: boolean;
   onCancel: () => void;
-  onReschedule: (sendAt: Date) => Promise<void>;
+  onReschedule: (sendAt: Date) => Promise<boolean>;
   onSendNow: () => void;
 }) {
   const { t } = useTranslation(['messages', 'common']);
@@ -178,14 +178,9 @@ function ScheduledRow({
                 }
                 setError(null);
                 setSaving(true);
-                try {
-                  await onReschedule(at);
-                  setEditingTime(null);
-                } catch (err) {
-                  setError(toUserMessage(err, t('scheduled.moveFailed')));
-                } finally {
-                  setSaving(false);
-                }
+                const moved = await onReschedule(at);
+                setSaving(false);
+                if (moved) setEditingTime(null);
               }}
               disabled={saving}
               data-qa="scheduled-reschedule-submit"
@@ -251,7 +246,13 @@ export default function ScheduledList({ workspaceId, instanceUrl, channels, conv
             }}
             onReschedule={async (sendAt) => {
               setError(null);
-              await reschedule.mutateAsync({ id: message.id, sendAt });
+              try {
+                await reschedule.mutateAsync({ id: message.id, sendAt });
+                return true;
+              } catch (err) {
+                setError(toUserMessage(err, t('scheduled.moveFailed')));
+                return false;
+              }
             }}
             onSendNow={() => {
               setError(null);
