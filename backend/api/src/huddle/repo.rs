@@ -97,6 +97,22 @@ impl HuddleRepo {
         .await
     }
 
+    pub async fn list_unjoined(&self, older_than_secs: f64, limit: i64) -> sqlx::Result<Vec<Uuid>> {
+        sqlx::query_scalar!(
+            "SELECT h.id FROM huddle_sessions h
+              WHERE h.ended_at IS NULL
+                AND h.started_at < NOW() - make_interval(secs => $1)
+                AND NOT EXISTS (
+                        SELECT 1 FROM huddle_participants p WHERE p.huddle_id = h.id)
+              ORDER BY h.started_at
+              LIMIT $2",
+            older_than_secs,
+            limit
+        )
+        .fetch_all(&self.pool)
+        .await
+    }
+
     pub async fn list_open_channel_sessions(
         &self,
         workspace_id: Uuid,

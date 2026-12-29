@@ -9667,6 +9667,45 @@
         }
       }
     },
+    "/workspaces/{ws_id}/huddles/{huddle_id}/cancel": {
+      "post": {
+        "tags": [
+          "huddles"
+        ],
+        "operationId": "cancel_huddle",
+        "parameters": [
+          {
+            "name": "ws_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "huddle_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/workspaces/{ws_id}/huddles/{huddle_id}/invite": {
       "post": {
         "tags": [
