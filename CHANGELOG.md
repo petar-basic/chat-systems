@@ -136,6 +136,18 @@ instead of building from source (see [Upgrade](docs/RUNBOOK.md#upgrade)).
   `realtime` which connection a new one replaces, and the old one stops counting at once. An
   app or a browser tab that is still on the version before behaves as it did until it is
   updated or reloaded. Nothing to configure.
+- A person who leaves a huddle while their app has no connection to `realtime` is no longer
+  listed in it for up to two minutes more. It happened when the network dropped or changed and
+  the person pressed *Leave*, or the call gave up, before the app was connected again: the app
+  had nothing to send the leave over and dropped it, and the connection it had lost stayed open
+  on `realtime` and kept them in the huddle. The others saw them in the call, and a huddle they
+  were the last in ended that much later. The app now checks its connection when a person
+  leaves, and a leave it cannot tell arrived goes out again over its next connection, together
+  with the connection that one replaces; `realtime` then takes the person out at once. An app
+  that is closed before it is connected again is still listed until `realtime` closes the old
+  connection, and so is an app or a browser tab on the version before. Nothing to configure.
+  For WebSocket clients: `huddle.leave` takes the optional `replaces_connection_id` that
+  `huddle.join` takes.
 - Joining a huddle that has ended says that it has ended and closes the window. Before, the
   app said it could not connect, or, after a lost connection, left the window open with
   nobody in it.

@@ -758,7 +758,7 @@ async fn the_sharer_turning_drawing_off_drops_strokes_until_it_is_back_on(pool: 
     send(&cm, &sharer_conn, sharer, share(false)).await;
     send(&cm, &sharer_conn, sharer, share(true)).await;
     send(&cm, &viewer_conn, viewer, stroke(huddle, sharer, 4)).await;
-    cm.huddle_redis_leave(huddle, sharer, sharer_conn, &[])
+    cm.huddle_redis_leave(huddle, sharer, sharer_conn, None, &[])
         .await;
     cm.huddle_redis_join(huddle, sharer).await;
     send(&cm, &viewer_conn, viewer, stroke(huddle, sharer, 5)).await;
@@ -2176,6 +2176,7 @@ async fn a_leave_that_names_another_persons_connection_takes_nothing_from_them(p
     send(&other, &second, person, join(huddle)).await;
 
     let (theirs, _their_rx) = fake_conn(&other, somebody_else);
+    send(&other, &theirs, somebody_else, join(huddle)).await;
     send(
         &other,
         &theirs,
@@ -2228,6 +2229,39 @@ async fn a_leave_sent_again_on_the_next_socket_is_told_only_once(pool: PgPool) {
     assert_eq!(
         staged_types(&staged(cm.db(), huddle).await),
         ["huddle.member_joined", "huddle.member_left"]
+    );
+
+    forget_log(&cm, ws).await;
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_leave_that_names_a_socket_writes_nothing_for_a_huddle_the_person_is_not_in(
+    pool: PgPool,
+) {
+    let cm = manager(pool).await;
+    let (person, ws, ch) = seed_member_in_channel(cm.db()).await;
+    let outsider = channel_member(cm.db(), ws, ch).await;
+    let huddle = seed_huddle(cm.db(), ws, Some(ch), person, None).await;
+    forget_log(&cm, ws).await;
+    let (conn, _rx) = fake_conn(&cm, outsider);
+
+    send(
+        &cm,
+        &conn,
+        outsider,
+        leave_replacing(huddle, Uuid::new_v4()),
+    )
+    .await;
+
+    let mut redis = cm.redis();
+    let kept: i64 = redis::cmd("EXISTS")
+        .arg(format!("huddle:{huddle}:replaced"))
+        .query_async(&mut redis)
+        .await
+        .expect("ask Redis");
+    assert_eq!(
+        kept, 0,
+        "nobody can fill Redis with sockets of huddles they are not in"
     );
 
     forget_log(&cm, ws).await;

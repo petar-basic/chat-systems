@@ -36,15 +36,6 @@ const wsFor = (active: ActiveHuddle) => instanceManager.get(active.instanceUrl).
 
 const isOver = (call: ActiveHuddle) => useHuddleStore.getState().active !== call;
 
-const joinMessage = (active: ActiveHuddle) => {
-  const replaced = wsFor(active).replacedConnectionId();
-  return {
-    type: 'huddle.join',
-    huddle_id: active.huddleId,
-    ...(replaced ? { replaces_connection_id: replaced } : {}),
-  };
-};
-
 const cancelHuddle = (started: ActiveHuddle) =>
   getApiForInstance(started.instanceUrl)
     .typed((c) =>
@@ -129,7 +120,6 @@ export function HuddleController() {
     let cancelled = false;
     let oursToCancel = !!active.startedHere;
     const ws = wsFor(active);
-    const send = (msg: Record<string, unknown>) => ws.send(msg);
 
     const over = () => cancelled || isOver(active);
 
@@ -193,7 +183,7 @@ export function HuddleController() {
       micStreamRef.current = stream;
       useHuddleStore.getState().setLocalStream(stream);
 
-      send(joinMessage(active));
+      ws.joinHuddle(active.huddleId);
       joinedRef.current = true;
       oursToCancel = false;
       announceLocalState('everyone');
@@ -291,7 +281,7 @@ export function HuddleController() {
       joinedRef.current = false;
       offReconnect();
       for (const off of unsubs) off();
-      if (joined) send({ type: 'huddle.leave', huddle_id: active.huddleId });
+      if (joined) ws.leaveHuddle(active.huddleId);
       else if (oursToCancel) void cancelHuddle(active);
       transportRef.current?.close();
       transportRef.current = null;
@@ -384,7 +374,7 @@ export function HuddleController() {
     try {
       useHuddleStore.getState().resetParticipants();
       transportRef.current?.announceTracks();
-      wsFor(a).send(joinMessage(a));
+      wsFor(a).joinHuddle(a.huddleId);
       announceLocalState('everyone');
     } finally {
       rejoiningRef.current = false;

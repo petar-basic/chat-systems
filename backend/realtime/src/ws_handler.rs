@@ -283,7 +283,7 @@ async fn hold_huddle_leave(
     if hold != HuddleHold::Refused || !others_here.is_empty() {
         return;
     }
-    cm.huddle_redis_leave(huddle_id, user_id, conn_id, &[])
+    cm.huddle_redis_leave(huddle_id, user_id, conn_id, None, &[])
         .await;
     cm.publish_huddle(
         "huddle.member_left",
@@ -558,10 +558,8 @@ async fn route_client_message(
             if cm.is_closing() {
                 return;
             }
-            let replaces =
-                msg_uuid(msg, "replaces_connection_id").filter(|replaced| replaced != conn_id);
             let join = cm
-                .huddle_redis_try_join(huddle_id, user_id, *conn_id, replaces)
+                .huddle_redis_try_join(huddle_id, user_id, *conn_id, replaced_socket(msg, conn_id))
                 .await;
             if let HuddleJoin::Full { limit } = join {
                 let full = ServerFrame::HuddleFull { huddle_id, limit };
@@ -598,7 +596,13 @@ async fn route_client_message(
             let was_let_in = cm.leave_huddle(conn_id, huddle_id);
             let others_here = cm.huddle_sockets_local(user_id, huddle_id);
             let leave = cm
-                .huddle_redis_leave(huddle_id, user_id, *conn_id, &others_here)
+                .huddle_redis_leave(
+                    huddle_id,
+                    user_id,
+                    *conn_id,
+                    replaced_socket(msg, conn_id),
+                    &others_here,
+                )
                 .await;
             if let HuddleLeave::Left { was_held } = leave {
                 if was_let_in || was_held {
@@ -820,6 +824,10 @@ fn msg_uuid(msg: &serde_json::Value, key: &str) -> Option<Uuid> {
     msg.get(key)
         .and_then(|v| v.as_str())
         .and_then(|s| s.parse::<Uuid>().ok())
+}
+
+fn replaced_socket(msg: &serde_json::Value, conn_id: &Uuid) -> Option<Uuid> {
+    msg_uuid(msg, "replaces_connection_id").filter(|replaced| replaced != conn_id)
 }
 
 fn frame_text(frame: &ServerFrame) -> String {

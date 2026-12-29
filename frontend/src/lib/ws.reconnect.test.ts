@@ -563,3 +563,172 @@ describe('WebSocketClient naming the socket it replaced', () => {
     expect(client.replacedConnectionId()).toBe('conn-1');
   });
 });
+
+function huddleFrames(socket: FakeSocket) {
+  return socket.sent.filter((frame) => JSON.stringify(frame).includes('"huddle.'));
+}
+
+async function networkIsBack() {
+  const before = FakeSocket.all.length;
+  window.dispatchEvent(new Event('online'));
+  await vi.waitFor(() => expect(FakeSocket.all).toHaveLength(before + 1));
+  latestSocket().open();
+}
+
+async function inAHuddleOn(connectionId: string) {
+  const client = await connectedClient();
+  receiveAll(hello(connectionId));
+  client.joinHuddle('h-1');
+  return client;
+}
+
+describe('WebSocketClient leaving a huddle over a socket that may be dead', () => {
+  it('names no socket on a join or a leave while it is on its first one', async () => {
+    const client = await inAHuddleOn('conn-1');
+    client.leaveHuddle('h-1');
+
+    expect(huddleFrames(latestSocket())).toEqual([
+      { type: 'huddle.join', huddle_id: 'h-1' },
+      { type: 'huddle.leave', huddle_id: 'h-1' },
+    ]);
+  });
+
+  it('names the socket it had before on a join and a leave, so the gateway stops counting that one', async () => {
+    const client = await inAHuddleOn('conn-1');
+    await reconnect();
+    client.joinHuddle('h-1');
+    client.leaveHuddle('h-1');
+
+    expect(huddleFrames(latestSocket())).toEqual([
+      { type: 'huddle.join', huddle_id: 'h-1', replaces_connection_id: 'conn-1' },
+      { type: 'huddle.leave', huddle_id: 'h-1', replaces_connection_id: 'conn-1' },
+    ]);
+  });
+
+  it('sends a leave it could not send on the next socket, naming the one the person was in the huddle on', async () => {
+    const client = await inAHuddleOn('conn-1');
+    const dead = latestSocket();
+    dead.drop();
+    await vi.advanceTimersByTimeAsync(1);
+
+    client.leaveHuddle('h-1');
+    expect(huddleFrames(dead)).toEqual([{ type: 'huddle.join', huddle_id: 'h-1' }]);
+
+    await networkIsBack();
+    expect(huddleFrames(latestSocket())).toEqual([
+      { type: 'huddle.leave', huddle_id: 'h-1', replaces_connection_id: 'conn-1' },
+    ]);
+
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(FakeSocket.all, 'the socket that took the leave is left alone').toHaveLength(2);
+  });
+
+  it('asks a socket that looks open whether it is when a leave goes out, and sends the leave again when it is not', async () => {
+    const client = await inAHuddleOn('conn-1');
+    const silent = latestSocket();
+    await vi.advanceTimersByTimeAsync(1);
+    client.leaveHuddle('h-1');
+    expect(silent.sent.slice(-2)).toEqual([{ type: 'huddle.leave', huddle_id: 'h-1' }, { type: 'ping' }]);
+
+    await vi.advanceTimersByTimeAsync(2_000);
+    await vi.waitFor(() => expect(FakeSocket.all).toHaveLength(2));
+    latestSocket().open();
+
+    expect(huddleFrames(latestSocket())).toEqual([
+      { type: 'huddle.leave', huddle_id: 'h-1', replaces_connection_id: 'conn-1' },
+    ]);
+  });
+
+  it('sends a leave once more when the socket that repeated it dies before saying anything', async () => {
+    const client = await inAHuddleOn('conn-1');
+    latestSocket().drop();
+    client.leaveHuddle('h-1');
+    await networkIsBack();
+
+    await reconnect();
+    expect(huddleFrames(latestSocket())).toEqual([
+      { type: 'huddle.leave', huddle_id: 'h-1', replaces_connection_id: 'conn-1' },
+    ]);
+  });
+
+  it('does not send a leave again once the socket it went out on has said something since', async () => {
+    const client = await inAHuddleOn('conn-1');
+    client.leaveHuddle('h-1');
+    receiveAll({ type: 'pong' });
+
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(FakeSocket.all, 'a socket that answered is kept').toHaveLength(1);
+    await reconnect();
+    expect(huddleFrames(latestSocket())).toEqual([]);
+  });
+
+  it('sends no leave for a huddle the person joined again before the socket was back', async () => {
+    const client = await inAHuddleOn('conn-1');
+    client.addReconnectListener(() => client.joinHuddle('h-1'));
+    latestSocket().drop();
+
+    client.leaveHuddle('h-1');
+    client.leaveHuddle('h-2');
+    client.joinHuddle('h-1');
+
+    await networkIsBack();
+    expect(huddleFrames(latestSocket())).toEqual([
+      { type: 'huddle.leave', huddle_id: 'h-2', replaces_connection_id: 'conn-1' },
+      { type: 'huddle.join', huddle_id: 'h-1', replaces_connection_id: 'conn-1' },
+    ]);
+  });
+
+  it('gives up on a leave by the time the gateway has closed the dead socket itself', async () => {
+    const client = await inAHuddleOn('conn-1');
+    latestSocket().drop();
+    client.leaveHuddle('h-1');
+
+    await vi.advanceTimersByTimeAsync(135_001);
+    latestSocket().open();
+
+    expect(huddleFrames(latestSocket())).toEqual([]);
+  });
+
+  it('still sends a leave that is just short of that old', async () => {
+    const client = await inAHuddleOn('conn-1');
+    latestSocket().drop();
+    client.leaveHuddle('h-1');
+
+    await vi.advanceTimersByTimeAsync(134_000);
+    latestSocket().open();
+
+    expect(huddleFrames(latestSocket())).toEqual([
+      { type: 'huddle.leave', huddle_id: 'h-1', replaces_connection_id: 'conn-1' },
+    ]);
+  });
+
+  it('forgets a leave when the server is removed', async () => {
+    const client = await inAHuddleOn('conn-1');
+    latestSocket().drop();
+    client.leaveHuddle('h-1');
+
+    client.disconnect();
+    client.connect();
+    await vi.waitFor(() => expect(FakeSocket.all).toHaveLength(2));
+    latestSocket().open();
+
+    expect(huddleFrames(latestSocket())).toEqual([]);
+  });
+});
+
+describe('WebSocketClient telling a dead socket from one it gave up itself', () => {
+  it('keeps a leave when a socket it has already replaced still says something', async () => {
+    const client = await inAHuddleOn('conn-1');
+    const replaced = latestSocket();
+    client.connect();
+    await vi.waitFor(() => expect(FakeSocket.all).toHaveLength(2));
+
+    client.leaveHuddle('h-1');
+    replaced.receive({ type: 'pong' });
+    latestSocket().open();
+
+    expect(huddleFrames(latestSocket())).toEqual([
+      { type: 'huddle.leave', huddle_id: 'h-1', replaces_connection_id: 'conn-1' },
+    ]);
+  });
+});
