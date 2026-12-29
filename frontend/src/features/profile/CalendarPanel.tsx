@@ -5,7 +5,7 @@ import { AppIcon } from '@/shared/components/AppIcon/AppIcon';
 import { Checkbox } from '@/shared/components/Form/Checkbox';
 import { TextInput } from '@/shared/components/Form/TextInput';
 import { QueryState } from '@/shared/components/QueryState/QueryState';
-import { useAppActions } from '@/features/workspace';
+import { useAppActions } from '@/features/workspace/data';
 import { formatDateTime } from '@/lib/datetime';
 import { useWorkspaceStore } from '@/stores/workspace';
 import { useCalendars, useUpdateCalendar, type CalendarState } from './hooks/useCalendars';

@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { components } from '@/api/schema';
 import { useCurrentApi } from '@/shared/hooks/useCurrentApi';
 import { QUERY_KEYS } from '@/shared/constants';
-import { fromChannelContext } from '@/features/channel';
+import { fromChannelContext } from '@/features/channel/context';
 
 export type ActiveApp = components['schemas']['ActiveApp'];
 export type AppShortcut = components['schemas']['AppShortcut'];

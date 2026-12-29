@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/shared/components/Button/Button';
 import { Modal } from '@/shared/components/Modal/Modal';
 import { TextInput } from '@/shared/components/Form/TextInput';
-import { CHANNEL_NAME_MAX, channelNameFrom } from '@/features/channel';
+import { CHANNEL_NAME_MAX, channelNameFrom } from '@/features/channel/data';
 import type { Channel } from '@/stores/workspace';
 import { useConvertConversation } from './hooks/useConversations';
 

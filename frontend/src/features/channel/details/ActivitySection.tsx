@@ -1,7 +1,7 @@
 import { QueryState } from '@/shared/components/QueryState/QueryState';
 import { useTranslation } from 'react-i18next';
 import type { Channel } from '@/stores/workspace';
-import { dayLabel, dayOf } from '@/features/workspace';
+import { dayLabel, dayOf } from '@/features/workspace/data';
 import { useChannelAnalytics } from '../hooks/useChannelAnalytics';
 
 function Stat({ label, value, hint, qa }: { label: string; value: string; hint?: string; qa: string }) {

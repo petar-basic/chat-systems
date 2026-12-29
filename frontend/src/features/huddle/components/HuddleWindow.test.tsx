@@ -6,7 +6,7 @@ import { useWorkspaceStore } from '@/stores/workspace';
 import { HuddleWindow } from './HuddleWindow';
 import type { HuddleControls } from '../HuddleController';
 
-vi.mock('@/features/workspace', () => ({ useWorkspaceMembers: () => ({ data: [] }) }));
+vi.mock('@/features/workspace/data', () => ({ useWorkspaceMembers: () => ({ data: [] }) }));
 const thread = vi.hoisted(() => ({
   root: { id: 'm-root', channel_id: 'ch-1' } as { id: string; channel_id: string } | undefined,
   inChannel: true,

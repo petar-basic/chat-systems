@@ -37,7 +37,7 @@ vi.mock('@/shared/components/Toast', () => ({
   toast: { error: toastError, info: toastInfo, success: vi.fn() },
 }));
 
-vi.mock('@/features/channel', () => ({
+vi.mock('@/features/channel/data', () => ({
   useChannelModeration: () => ({ canPost: true, canModerate: true, members: [] }),
 }));
 

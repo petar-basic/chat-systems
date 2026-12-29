@@ -54,7 +54,7 @@ vi.mock('@/features/messaging', async () => ({
   useComposerAttachments: () => ({ take: () => [] }),
   GalleryProvider: ({ children }: { children: ReactNode }) => children,
 }));
-vi.mock('@/features/channel', () => ({
+vi.mock('@/features/channel/data', () => ({
   useChannelModeration: () => ({ canBroadcast: false, members: [] }),
   useChannelPreview: (channelId?: string) => ({ data: channelId ? panel.fetched : undefined }),
 }));

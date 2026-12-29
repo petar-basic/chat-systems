@@ -5,9 +5,9 @@ import { AnchoredPopover } from '@/shared/components/Popover/AnchoredPopover';
 import { IconButton } from '@/shared/components/IconButton/IconButton';
 import { toast } from '@/shared/components/Toast';
 import { useWorkspaceStore } from '@/stores/workspace';
-import { useWorkspaceChannels } from '@/features/workspace';
+import { useWorkspaceChannels } from '@/features/workspace/data';
 import { useConversations } from '@/features/messaging';
-import { useSetChannelMuted } from '@/features/channel';
+import { useSetChannelMuted } from '@/features/channel/data';
 import {
   useNotifyDefault,
   useSetNotifyLevel,

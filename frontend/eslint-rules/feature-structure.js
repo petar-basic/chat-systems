@@ -2,6 +2,8 @@ import path from 'node:path';
 
 const ROOTS = ['features', 'shared', 'pages', 'lib', 'stores', 'api', 'test', 'types'];
 const ROOT_FILES = ['App.tsx', 'main.tsx', 'vite-env.d.ts'];
+const PUBLIC_ENTRIES = ['index', 'context', 'data'];
+const DATA_ENTRY = /^features\/[^/]+\/(data|context)\.ts$/;
 
 function srcPath(context, file) {
   return path.relative(path.join(context.cwd, 'src'), file).split(path.sep).join('/');
@@ -23,7 +25,10 @@ export default {
     type: 'problem',
     messages: {
       placement: 'Frontend code lives under src/{{roots}}; "{{file}}" belongs in one of them.',
-      internals: 'Import "{{spec}}" through @/features/{{feature}}, its index, not from inside the feature.',
+      internals:
+        'Import "{{spec}}" through @/features/{{feature}} or its data or context entry, not from inside the feature.',
+      ownIndex:
+        '"{{file}}" is a public entry without UI; import from the defining file, not from "{{spec}}".',
     },
     schema: [],
   },
@@ -46,9 +51,15 @@ export default {
       const resolved = target(context, context.filename, source.value);
       if (!resolved) return;
       const feature = featureOf(resolved);
-      if (!feature || feature === own) return;
+      if (!feature) return;
       const rest = resolved.split('/').slice(2);
-      if (rest.length === 0 || (rest.length === 1 && rest[0] === 'index')) return;
+      if (feature === own) {
+        if (DATA_ENTRY.test(file) && (rest.length === 0 || /^index(\.tsx?)?$/.test(rest.join('/')))) {
+          context.report({ node: source, messageId: 'ownIndex', data: { file, spec: source.value } });
+        }
+        return;
+      }
+      if (rest.length === 0 || (rest.length === 1 && PUBLIC_ENTRIES.includes(rest[0]))) return;
       context.report({ node: source, messageId: 'internals', data: { spec: source.value, feature } });
     };
     return {

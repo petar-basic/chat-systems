@@ -3,7 +3,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useLocation, useMatch, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ROUTE_PATTERNS, ROUTES } from '@/shared/constants';
 import { messagePath, useMessageLocation } from '@/features/messaging';
-import { useChannelPreview } from '@/features/channel';
+import { useChannelPreview } from '@/features/channel/data';
 import i18n from '@/lib/i18n';
 import { toast } from '@/shared/components/Toast';
 import { useWorkspaceStore, type Message, type Workspace, type Channel } from '@/stores/workspace';

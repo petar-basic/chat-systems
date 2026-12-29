@@ -11,7 +11,7 @@ import { TextArea } from '@/shared/components/Form/TextArea';
 import { TextInput } from '@/shared/components/Form/TextInput';
 import { IconButton } from '@/shared/components/IconButton/IconButton';
 import type { Channel } from '@/stores/workspace';
-import { useUserGroups } from '@/features/workspace';
+import { useUserGroups } from '@/features/workspace/data';
 import { VariablePicker } from './VariablePicker';
 import { useVariableInsert } from './useVariableInsert';
 import {
