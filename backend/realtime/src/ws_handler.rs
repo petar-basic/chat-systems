@@ -245,7 +245,7 @@ pub(crate) async fn renew_activity(
     }
 }
 
-async fn cleanup(
+pub(crate) async fn cleanup(
     cm: &Arc<ConnectionManager>,
     conn_id: &Uuid,
     user_id: Uuid,
@@ -256,15 +256,15 @@ async fn cleanup(
     cm.activity_set(user_id, *conn_id, false).await;
 
     for huddle_id in huddles {
-        if !cm.user_in_huddle_local(user_id, huddle_id)
-            && cm.huddle_redis_leave(huddle_id, user_id).await
-        {
-            cm.publish_huddle(
-                "huddle.member_left",
-                serde_json::json!({ "huddle_id": huddle_id, "user_id": user_id }),
-            )
-            .await;
+        if cm.user_in_huddle_local(user_id, huddle_id) {
+            continue;
         }
+        cm.huddle_redis_leave(huddle_id, user_id).await;
+        cm.publish_huddle(
+            "huddle.member_left",
+            serde_json::json!({ "huddle_id": huddle_id, "user_id": user_id }),
+        )
+        .await;
     }
 
     if let Some((uid, was_last)) = removed {
@@ -532,15 +532,16 @@ async fn route_client_message(
             let Some(huddle_id) = msg_uuid(msg, "huddle_id") else {
                 return;
             };
-            cm.leave_huddle(conn_id, huddle_id);
-            if !cm.user_in_huddle_local(user_id, huddle_id)
-                && cm.huddle_redis_leave(huddle_id, user_id).await
-            {
-                cm.publish_huddle(
-                    "huddle.member_left",
-                    serde_json::json!({ "huddle_id": huddle_id, "user_id": user_id }),
-                )
-                .await;
+            let was_let_in = cm.leave_huddle(conn_id, huddle_id);
+            if !cm.user_in_huddle_local(user_id, huddle_id) {
+                let was_held = cm.huddle_redis_leave(huddle_id, user_id).await;
+                if was_let_in || was_held {
+                    cm.publish_huddle(
+                        "huddle.member_left",
+                        serde_json::json!({ "huddle_id": huddle_id, "user_id": user_id }),
+                    )
+                    .await;
+                }
             }
             info!("User {} left huddle {}", user_id, huddle_id);
         }

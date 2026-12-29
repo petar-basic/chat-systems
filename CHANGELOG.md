@@ -21,9 +21,10 @@ instead of building from source (see [Upgrade](docs/RUNBOOK.md#upgrade)).
 
 - Every API route moves from `/api` to `/api/v1`, and the realtime socket from `/ws` to
   `/ws/v1`. Nothing answers at the old paths, and nothing redirects. Restart `api`,
-  `realtime`, `worker` and `frontend` together. The `api` runs migrations 128 and
-  129 on start: 128 moves the file links stored in profiles, workspace icons and messages to
-  the new path, and 129 adds the table of phones that take pushes.
+  `realtime`, `worker` and `frontend` together. The `api` runs migrations 128 to
+  130 on start: 128 moves the file links stored in profiles, workspace icons and messages to
+  the new path, 129 adds the table of phones that take pushes, and 130 adds a column to the
+  record of who is in a huddle and an index on the event outbox.
 - Every URL you registered somewhere else changes with it:
   - SSO: the redirect URI at your identity provider becomes
     `<PUBLIC_URL>/api/v1/auth/oidc/callback`.
@@ -104,6 +105,13 @@ instead of building from source (see [Upgrade](docs/RUNBOOK.md#upgrade)).
   events for every workspace until it could. A full Redis causes that for a workspace that
   has only just become active. The `worker` now handles the others and tries that one again
   every 30 seconds.
+- A person who joined or left a huddle while Redis was full or unreachable could be missing
+  from the call's record, or stay in it as still there. A call whose last leave was lost
+  never ended: its message never said how long it lasted, and somebody invited from outside
+  the channel kept its thread. The join or the leave now waits in PostgreSQL like every other
+  event and is recorded when Redis takes writes again, in whatever order the two arrive.
+  Somebody who showed up in a huddle's list while Redis refused their join is also taken off
+  it when they leave, instead of staying there for the rest of the call.
 - A scheduled message is no longer lost when the `worker` stops or loses the database while
   sending it. It stays due and is tried again. If the server keeps failing for 10 minutes after
   the first try, the message is marked as not sent and its author gets a notification.

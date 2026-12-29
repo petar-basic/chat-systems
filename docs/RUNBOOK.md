@@ -754,9 +754,10 @@ unconfigured the whole feature is off and logs nothing.
 membership, rings) is written to `event_outbox` inside the transaction that writes the row
 it describes, published to Redis right after the commit, and marked `published_at`. If the
 API crashed or Redis was down at that moment, the worker's relay publishes it within a few
-seconds and the client sees it late rather than never. Rows are pruned a day after
-publishing. A growing count here means Redis is unreachable from the API, or full
-(see [Redis memory](#redis-memory)):
+seconds and the client sees it late rather than never. A join or a leave of a huddle is
+written there by `realtime`, where it happens, and reaches the call's record of who is in it
+the same way. Rows are pruned a day after publishing. A growing count here means Redis is
+unreachable from the API or from `realtime`, or full (see [Redis memory](#redis-memory)):
 
 ```sql
 SELECT event_type, COUNT(*) FROM event_outbox WHERE published_at IS NULL GROUP BY 1;
@@ -1199,8 +1200,9 @@ messages are still saved and read, but until there is room again:
 - The write rate limits let everything through
   (`rate_limit_backend_failures_total{policy="open"}` rises).
 - People show as offline or away, and `@here` reaches nobody.
-- Nobody can join a huddle. One that is running carries on, but a person who leaves it in
-  that time may stay in its call record as still there.
+- Nobody can join a huddle. One that is running carries on. A person who leaves it in that
+  time is gone for the others at once, and the call's record catches up when there is room
+  again: the leave waits in `event_outbox` with the other events.
 - Each link is fetched again for every message it is in, instead of once a day.
 
 Typing, drafts, *Later* and whatever else is not kept for replay still arrive live. This list

@@ -44,6 +44,10 @@ fn is_durable(event_type: &str) -> bool {
     )
 }
 
+fn is_announced_by_the_gateway(event_type: &str) -> bool {
+    matches!(event_type, "huddle.member_joined" | "huddle.member_left")
+}
+
 pub struct EventPublisher {
     redis: redis::aio::ConnectionManager,
     pool: PgPool,
@@ -167,6 +171,19 @@ impl EventPublisher {
         event: &mut Event,
         workspace_id: Option<Uuid>,
     ) -> AppResult<()> {
+        self.append(event, workspace_id).await?;
+        self.announce(event).await
+    }
+
+    pub(crate) async fn relay(&self, event: &mut Event, workspace_id: Uuid) -> AppResult<()> {
+        self.append(event, Some(workspace_id)).await?;
+        if is_announced_by_the_gateway(&event.event_type) {
+            return Ok(());
+        }
+        self.announce(event).await
+    }
+
+    async fn append(&self, event: &mut Event, workspace_id: Option<Uuid>) -> AppResult<()> {
         let mut conn = self.redis.clone();
 
         if let Some(workspace_id) = workspace_id.filter(|_| is_durable(&event.event_type)) {
@@ -195,7 +212,13 @@ impl EventPublisher {
             event.stream_id = Some(appended);
         }
 
-        let json = serde_json::to_string(&event)
+        Ok(())
+    }
+
+    async fn announce(&self, event: &Event) -> AppResult<()> {
+        let mut conn = self.redis.clone();
+
+        let json = serde_json::to_string(event)
             .map_err(|e| AppError::Internal(format!("Event serialize failed: {e}")))?;
 
         let channel = format!(
