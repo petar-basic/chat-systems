@@ -63,6 +63,7 @@
     "started": "<name>{{name}}</name> さんが通話を開始しました",
     "join": "参加",
     "lasted": "通話時間: {{duration}}",
+    "nobodyJoined": "誰も参加しませんでした",
     "underMinute": "1 分未満",
     "minutes_other": "{{count}} 分",
     "hours": "{{hours}} 時間 {{minutes}} 分",

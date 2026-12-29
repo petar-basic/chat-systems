@@ -940,3 +940,346 @@ async fn nobody_can_be_invited_when_calls_are_off(pool: PgPool) {
             .expect("count invites");
     assert_eq!(invited, 0);
 }
+
+type Announced = std::pin::Pin<Box<dyn futures_util::Stream<Item = redis::Msg> + Send>>;
+
+async fn listening_for_huddles(state: &crate::state::AppState) -> Announced {
+    let mut pubsub = redis::Client::open(state.config.redis_url.as_str())
+        .expect("redis url")
+        .get_async_pubsub()
+        .await
+        .expect("pubsub");
+    pubsub.subscribe("events:huddle").await.expect("subscribe");
+    Box::pin(pubsub.into_on_message())
+}
+
+async fn hears_it_ended(announced: &mut Announced, huddle_id: uuid::Uuid) -> serde_json::Value {
+    use futures_util::StreamExt;
+
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        let next = tokio::time::timeout_at(deadline, announced.next())
+            .await
+            .expect("huddle.ended is announced")
+            .expect("an open subscription");
+        let ended = next
+            .get_payload::<String>()
+            .ok()
+            .and_then(|raw| serde_json::from_str::<shared_events::Event>(&raw).ok())
+            .filter(|event| {
+                event.event_type == "huddle.ended" && event.payload["huddle_id"] == json!(huddle_id)
+            });
+        if let Some(event) = ended {
+            return event.payload;
+        }
+    }
+}
+
+struct Call {
+    ws_id: uuid::Uuid,
+    caller_id: uuid::Uuid,
+    caller: String,
+    callee_id: uuid::Uuid,
+    callee: String,
+    huddle_id: uuid::Uuid,
+    root: uuid::Uuid,
+}
+
+async fn unanswered_call(app: &axum::Router, state: &crate::state::AppState, name: &str) -> Call {
+    let (caller_id, _, caller) = seed_and_login(app, state, &format!("{name}-caller"), false).await;
+    let (callee_id, _, callee) = seed_and_login(app, state, &format!("{name}-callee"), false).await;
+    let ws_id = seed_workspace(state, caller_id, name).await;
+    add_ws_member(state, ws_id, callee_id, "member").await;
+    let (status, body) = send(
+        app,
+        "POST",
+        &format!("/api/v1/workspaces/{ws_id}/huddles"),
+        Some(&caller),
+        Some(json!({ "dm_partner_id": callee_id })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "start: {body:?}");
+    let id = |key: &str| body[key].as_str().expect(key).parse().expect("uuid");
+    Call {
+        ws_id,
+        caller_id,
+        caller,
+        callee_id,
+        callee,
+        huddle_id: id("huddle_id"),
+        root: id("message_id"),
+    }
+}
+
+async fn nobody_came_for(
+    state: &crate::state::AppState,
+    huddle_id: uuid::Uuid,
+    how_long: std::time::Duration,
+) {
+    sqlx::query(
+        "UPDATE huddle_sessions SET started_at = NOW() - make_interval(secs => $2) WHERE id = $1",
+    )
+    .bind(huddle_id)
+    .bind(how_long.as_secs_f64())
+    .execute(&state.pool)
+    .await
+    .expect("age the huddle");
+}
+
+async fn is_ended(state: &crate::state::AppState, huddle_id: uuid::Uuid) -> bool {
+    sqlx::query_scalar("SELECT ended_at IS NOT NULL FROM huddle_sessions WHERE id = $1")
+        .bind(huddle_id)
+        .fetch_one(&state.pool)
+        .await
+        .expect("session")
+}
+
+async fn summary(state: &crate::state::AppState, root: uuid::Uuid) -> serde_json::Value {
+    sqlx::query_scalar("SELECT metadata FROM messages WHERE id = $1")
+        .bind(root)
+        .fetch_one(&state.pool)
+        .await
+        .expect("root")
+}
+
+async fn summaries_sent(state: &crate::state::AppState, root: uuid::Uuid) -> i64 {
+    sqlx::query_scalar(
+        "SELECT count(*) FROM event_outbox
+          WHERE event_type = 'message.updated' AND payload->>'id' = $1",
+    )
+    .bind(root.to_string())
+    .fetch_one(&state.pool)
+    .await
+    .expect("outbox")
+}
+
+fn joined(huddle_id: uuid::Uuid, user_id: uuid::Uuid) -> shared_events::Event {
+    shared_events::Event::new(
+        "huddle.member_joined",
+        json!({ "huddle_id": huddle_id, "user_id": user_id }),
+    )
+}
+
+async fn still_in_the_outbox(
+    state: &crate::state::AppState,
+    ws_id: uuid::Uuid,
+    event: &shared_events::Event,
+) {
+    sqlx::query(
+        "INSERT INTO event_outbox (event_id, event_type, workspace_id, payload, created_at)
+         VALUES ($1, $2, $3, $4, $5)",
+    )
+    .bind(event.id)
+    .bind(&event.event_type)
+    .bind(ws_id)
+    .bind(&event.payload)
+    .bind(event.timestamp)
+    .execute(&state.pool)
+    .await
+    .expect("stage the event");
+}
+
+async fn cancel(
+    app: &axum::Router,
+    token: Option<&str>,
+    ws_id: uuid::Uuid,
+    huddle_id: uuid::Uuid,
+) -> (StatusCode, serde_json::Value) {
+    send(
+        app,
+        "POST",
+        &format!("/api/v1/workspaces/{ws_id}/huddles/{huddle_id}/cancel"),
+        token,
+        None,
+    )
+    .await
+}
+
+const LONGER_THAN_ANYBODY_TAKES_TO_JOIN: std::time::Duration =
+    std::time::Duration::from_secs(crate::huddle::expiry::JOIN_GRACE.as_secs() + 1);
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn the_worker_ends_a_huddle_nobody_joined_and_says_so_once(pool: PgPool) {
+    let (app, state) = app_and_state(pool).await;
+    let call = unanswered_call(&app, &state, "unjoined").await;
+    let mut announced = listening_for_huddles(&state).await;
+
+    crate::huddle::expiry::run(&state).await;
+    assert!(
+        !is_ended(&state, call.huddle_id).await,
+        "the caller may still be answering the microphone prompt"
+    );
+
+    nobody_came_for(&state, call.huddle_id, LONGER_THAN_ANYBODY_TAKES_TO_JOIN).await;
+    crate::huddle::expiry::run(&state).await;
+    assert!(is_ended(&state, call.huddle_id).await);
+
+    let ended = hears_it_ended(&mut announced, call.huddle_id).await;
+    assert_eq!(ended["workspace_id"], json!(call.ws_id));
+    assert_eq!(ended["initiator_id"], json!(call.caller_id));
+    assert_eq!(
+        ended["dm_partner_id"],
+        json!(call.callee_id),
+        "the gateway stops the ring of the person who was called"
+    );
+
+    let metadata = summary(&state, call.root).await;
+    assert!(metadata["ended_at"].is_string(), "{metadata}");
+    assert_eq!(metadata["participant_ids"], json!([]));
+
+    crate::huddle::expiry::run(&state).await;
+    assert_eq!(
+        summaries_sent(&state, call.root).await,
+        1,
+        "the message is written once"
+    );
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn the_worker_leaves_a_huddle_whose_first_join_is_still_on_its_way(pool: PgPool) {
+    let (app, state) = app_and_state(pool).await;
+    let call = unanswered_call(&app, &state, "late-join").await;
+    nobody_came_for(&state, call.huddle_id, LONGER_THAN_ANYBODY_TAKES_TO_JOIN).await;
+
+    let join = joined(call.huddle_id, call.caller_id);
+    still_in_the_outbox(&state, call.ws_id, &join).await;
+    crate::huddle::expiry::run(&state).await;
+    assert!(
+        !is_ended(&state, call.huddle_id).await,
+        "the join is in the outbox and the record has not heard of it yet"
+    );
+
+    crate::huddle::consumer::handle(&state, &join)
+        .await
+        .expect("join");
+    crate::huddle::expiry::run(&state).await;
+    assert!(
+        !is_ended(&state, call.huddle_id).await,
+        "the caller is in the huddle"
+    );
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn the_worker_leaves_a_huddle_while_somebody_is_in_its_room(pool: PgPool) {
+    use redis::AsyncCommands;
+
+    let (app, state) = app_and_state(pool).await;
+    let call = unanswered_call(&app, &state, "in-the-room").await;
+    nobody_came_for(&state, call.huddle_id, LONGER_THAN_ANYBODY_TAKES_TO_JOIN).await;
+
+    let room = format!("huddle:{}:members", call.huddle_id);
+    let mut conn = state.redis.clone();
+    let _: i64 = conn
+        .sadd(&room, call.caller_id.to_string())
+        .await
+        .expect("join the room");
+    crate::huddle::expiry::run(&state).await;
+    assert!(
+        !is_ended(&state, call.huddle_id).await,
+        "the gateway let somebody in whose join the record does not have yet"
+    );
+
+    let _: i64 = conn.del(&room).await.expect("empty the room");
+    crate::huddle::expiry::run(&state).await;
+    assert!(is_ended(&state, call.huddle_id).await);
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn whoever_started_a_huddle_nobody_joined_can_cancel_it(pool: PgPool) {
+    let (app, state) = app_and_state(pool).await;
+    let call = unanswered_call(&app, &state, "cancelled").await;
+    let mut announced = listening_for_huddles(&state).await;
+
+    let (status, body) = cancel(&app, Some(&call.caller), call.ws_id, call.huddle_id).await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(body["status"], "ended");
+    assert!(is_ended(&state, call.huddle_id).await);
+
+    let ended = hears_it_ended(&mut announced, call.huddle_id).await;
+    assert_eq!(
+        ended["dm_partner_id"],
+        json!(call.callee_id),
+        "the person who was called stops ringing at once"
+    );
+    let metadata = summary(&state, call.root).await;
+    assert!(metadata["ended_at"].is_string(), "{metadata}");
+    assert_eq!(metadata["participant_ids"], json!([]));
+
+    let (status, body) = cancel(&app, Some(&call.caller), call.ws_id, call.huddle_id).await;
+    assert_eq!(status, StatusCode::OK, "{body:?}");
+    assert_eq!(
+        body["status"], "ended",
+        "cancelling again says the same thing"
+    );
+    assert_eq!(summaries_sent(&state, call.root).await, 1);
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn cancelling_leaves_a_huddle_somebody_is_in_or_on_their_way_into(pool: PgPool) {
+    use redis::AsyncCommands;
+
+    let (app, state) = app_and_state(pool).await;
+
+    let answered = unanswered_call(&app, &state, "answered").await;
+    crate::huddle::consumer::handle(&state, &joined(answered.huddle_id, answered.callee_id))
+        .await
+        .expect("join");
+
+    let arriving = unanswered_call(&app, &state, "arriving").await;
+    still_in_the_outbox(
+        &state,
+        arriving.ws_id,
+        &joined(arriving.huddle_id, arriving.callee_id),
+    )
+    .await;
+
+    let let_in = unanswered_call(&app, &state, "let-in").await;
+    let room = format!("huddle:{}:members", let_in.huddle_id);
+    let mut conn = state.redis.clone();
+    let _: i64 = conn
+        .sadd(&room, let_in.callee_id.to_string())
+        .await
+        .expect("join the room");
+
+    for (why, call) in [
+        ("the callee is in it", &answered),
+        ("the callee's join is in the outbox", &arriving),
+        ("the gateway let the callee in", &let_in),
+    ] {
+        let (status, body) = cancel(&app, Some(&call.caller), call.ws_id, call.huddle_id).await;
+        assert_eq!(status, StatusCode::OK, "{why}: {body:?}");
+        assert_eq!(body["status"], "active", "{why}");
+        assert!(!is_ended(&state, call.huddle_id).await, "{why}");
+    }
+
+    let _: i64 = conn.del(&room).await.expect("empty the room");
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn only_the_person_who_started_a_huddle_can_cancel_it(pool: PgPool) {
+    let (app, state) = app_and_state(pool).await;
+    let call = unanswered_call(&app, &state, "not-yours").await;
+    let (_, _, outsider) = seed_and_login(&app, &state, "not-yours-outsider", false).await;
+    let elsewhere = seed_workspace(&state, call.caller_id, "Elsewhere").await;
+
+    let (status, _) = cancel(&app, Some(&call.callee), call.ws_id, call.huddle_id).await;
+    assert_eq!(
+        status,
+        StatusCode::FORBIDDEN,
+        "the person who was called cannot end it under the caller"
+    );
+    let (status, _) = cancel(&app, Some(&outsider), call.ws_id, call.huddle_id).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "nor can somebody outside");
+    let (status, _) = cancel(&app, None, call.ws_id, call.huddle_id).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, _) = cancel(&app, Some(&call.caller), elsewhere, call.huddle_id).await;
+    assert_eq!(
+        status,
+        StatusCode::NOT_FOUND,
+        "a huddle is cancelled in its own workspace"
+    );
+    let (status, _) = cancel(&app, Some(&call.caller), call.ws_id, uuid::Uuid::new_v4()).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    assert!(!is_ended(&state, call.huddle_id).await);
+}

@@ -114,6 +114,7 @@ function UserCardBody({
         instanceUrl,
         selfUserId: self.id,
         scope: { kind: 'dm', partnerId: userId },
+        startedHere: true,
       });
     } catch (err) {
       logger.error('UserHoverCard', 'startHuddle', err);

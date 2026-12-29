@@ -64,6 +64,7 @@
     "started": "<name>{{name}}</name> started a huddle",
     "join": "Join",
     "lasted": "Lasted {{duration}}",
+    "nobodyJoined": "Nobody joined",
     "underMinute": "less than a minute",
     "minutes_one": "{{count}} minute",
     "minutes_other": "{{count}} minutes",
