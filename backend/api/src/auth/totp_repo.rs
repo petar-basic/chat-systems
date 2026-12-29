@@ -150,6 +150,15 @@ impl TotpRepo {
         Ok(rows.into_iter().map(|r| (r.id, r.code_hash)).collect())
     }
 
+    pub async fn unused_recovery_count(&self, user_id: Uuid) -> sqlx::Result<i64> {
+        sqlx::query_scalar!(
+            r#"SELECT COUNT(*) AS "count!" FROM totp_recovery_codes WHERE user_id = $1 AND used_at IS NULL"#,
+            user_id
+        )
+        .fetch_one(&self.pool)
+        .await
+    }
+
     /// Marks it used only if it was not: a recovery code is single-use, and two
     /// concurrent attempts must not both succeed.
     pub async fn consume_recovery_code(&self, id: Uuid) -> sqlx::Result<bool> {

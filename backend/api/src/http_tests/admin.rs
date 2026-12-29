@@ -14,6 +14,34 @@ async fn stats_as_admin_returns_200(pool: PgPool) {
 }
 
 #[test_macros::db_test(migrations = "../migrations")]
+async fn stats_count_people_workspaces_messages_and_files(pool: PgPool) {
+    let (app, state) = app_and_state(pool).await;
+    let (admin_id, _email, token) = seed_and_login(&app, &state, "admin-counts", true).await;
+    let _ = seed(&state, "counted", false).await;
+    let ws_id = seed_workspace(&state, admin_id, "Counted").await;
+    let ch_id = seed_channel(&state, ws_id, admin_id, "counting", false).await;
+    let messages_uri = format!("/api/v1/channels/{ch_id}/messages");
+    for content in ["one", "two", "three"] {
+        let (status, body) = send(
+            &app,
+            "POST",
+            &messages_uri,
+            Some(&token),
+            Some(json!({ "content": content })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "send message: {body:?}");
+    }
+
+    let (status, body) = send(&app, "GET", "/api/v1/admin/stats", Some(&token), None).await;
+    assert_eq!(status, StatusCode::OK, "stats: {body:?}");
+    assert_eq!(body["users"], 2, "stats body: {body:?}");
+    assert_eq!(body["workspaces"], 1, "stats body: {body:?}");
+    assert_eq!(body["messages"], 3, "stats body: {body:?}");
+    assert_eq!(body["files"], 0, "stats body: {body:?}");
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
 async fn stats_without_token_returns_401(pool: PgPool) {
     let (app, _state) = app_and_state(pool).await;
     let (status, _body) = send(&app, "GET", "/api/v1/admin/stats", None, None).await;

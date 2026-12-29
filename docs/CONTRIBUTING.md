@@ -117,7 +117,8 @@ docs/         this folder
 - **Feature-modular layering.** Each feature owns `mod / models / repo / routes`, plus
   `service / publisher / consumer / executor / storage` where warranted. Routes parse +
   authorize + delegate; **all SQL lives in repos**; features don't reach into another
-  feature's repo. See [backend.md](./backend.md) for the full contract.
+  feature's repo. CI refuses a query in a route file (`.github/scripts/check-route-sql.sh`).
+  See [backend.md](./backend.md) for the full contract.
 - **No `unwrap` / `expect` / `panic` in request paths** — return `AppError`. Startup
   config validation is the only place that fails fast.
 - **Parameterized SQL only** (sqlx bind params) — never string-built queries.

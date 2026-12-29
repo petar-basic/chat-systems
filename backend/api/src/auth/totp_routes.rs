@@ -51,12 +51,7 @@ async fn status(State(state): State<Arc<AppState>>, auth: AuthUser) -> AppResult
         .await?
         .ok_or_else(|| AppError::NotFound("User not found".into()))?;
     let enrolment = state.totp_repo.find(auth.user_id).await?;
-    let remaining = sqlx::query_scalar!(
-        r#"SELECT COUNT(*) AS "count!" FROM totp_recovery_codes WHERE user_id = $1 AND used_at IS NULL"#,
-        auth.user_id
-    )
-    .fetch_one(&state.pool)
-    .await?;
+    let remaining = state.totp_repo.unused_recovery_count(auth.user_id).await?;
 
     Ok(Json(TotpStatus {
         enrolled: enrolment.map(|e| e.is_active()).unwrap_or(false),

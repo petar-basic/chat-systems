@@ -1422,6 +1422,12 @@ impl MessageRepo {
         .await?;
         Ok(result.rows_affected())
     }
+
+    pub async fn count(&self) -> sqlx::Result<i64> {
+        sqlx::query_scalar!(r#"SELECT COUNT(*) AS "count!" FROM messages"#)
+            .fetch_one(&self.pool)
+            .await
+    }
 }
 
 #[cfg(test)]
