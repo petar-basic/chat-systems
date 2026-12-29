@@ -129,6 +129,13 @@ instead of building from source (see [Upgrade](docs/RUNBOOK.md#upgrade)).
   seconds does not end every huddle before people's apps have reconnected. A replica that is
   killed instead of stopped still leaves such people listed; see
   [Huddle SFU (LiveKit)](docs/RUNBOOK.md#huddle-sfu-livekit) in the RUNBOOK.
+- A person who leaves a huddle, or closes the app, soon after their network changed is no
+  longer listed in it for up to two minutes more. The connection their app had lost could
+  stay open on `realtime` that long and kept them in the huddle: the others saw them in the
+  call, and a huddle they were the last in ended that much later. The app now tells
+  `realtime` which connection a new one replaces, and the old one stops counting at once. An
+  app or a browser tab that is still on the version before behaves as it did until it is
+  updated or reloaded. Nothing to configure.
 - Joining a huddle that has ended says that it has ended and closes the window. Before, the
   app said it could not connect, or, after a lost connection, left the window open with
   nobody in it.

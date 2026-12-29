@@ -276,14 +276,14 @@ async fn hold_huddle_leave(
     user_id: Uuid,
     conn_id: Uuid,
 ) {
-    let here = cm.user_in_huddle_local(user_id, huddle_id);
+    let others_here = cm.huddle_sockets_local(user_id, huddle_id);
     let hold = cm
-        .huddle_redis_hold_leave(huddle_id, user_id, conn_id, here)
+        .huddle_redis_hold_leave(huddle_id, user_id, conn_id, &others_here)
         .await;
-    if hold != HuddleHold::Refused || here {
+    if hold != HuddleHold::Refused || !others_here.is_empty() {
         return;
     }
-    cm.huddle_redis_leave(huddle_id, user_id, conn_id, false)
+    cm.huddle_redis_leave(huddle_id, user_id, conn_id, &[])
         .await;
     cm.publish_huddle(
         "huddle.member_left",
@@ -558,7 +558,11 @@ async fn route_client_message(
             if cm.is_closing() {
                 return;
             }
-            let join = cm.huddle_redis_try_join(huddle_id, user_id, *conn_id).await;
+            let replaces =
+                msg_uuid(msg, "replaces_connection_id").filter(|replaced| replaced != conn_id);
+            let join = cm
+                .huddle_redis_try_join(huddle_id, user_id, *conn_id, replaces)
+                .await;
             if let HuddleJoin::Full { limit } = join {
                 let full = ServerFrame::HuddleFull { huddle_id, limit };
                 cm.send_to_conn(*conn_id, &frame_text(&full));
@@ -592,9 +596,9 @@ async fn route_client_message(
                 return;
             };
             let was_let_in = cm.leave_huddle(conn_id, huddle_id);
-            let here = cm.user_in_huddle_local(user_id, huddle_id);
+            let others_here = cm.huddle_sockets_local(user_id, huddle_id);
             let leave = cm
-                .huddle_redis_leave(huddle_id, user_id, *conn_id, here)
+                .huddle_redis_leave(huddle_id, user_id, *conn_id, &others_here)
                 .await;
             if let HuddleLeave::Left { was_held } = leave {
                 if was_let_in || was_held {

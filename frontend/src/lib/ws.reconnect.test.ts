@@ -512,3 +512,54 @@ describe('WebSocketClient noticing a gap', () => {
     expect(refetches).toEqual(['w-2']);
   });
 });
+
+function hello(connectionId: string) {
+  return { type: 'hello', user_id: 'u-1', connection_id: connectionId };
+}
+
+describe('WebSocketClient naming the socket it replaced', () => {
+  it('has replaced nothing on its first socket', async () => {
+    const client = await connectedClient();
+    receiveAll(hello('conn-1'));
+
+    expect(client.replacedConnectionId()).toBeNull();
+  });
+
+  it('names the socket before this one by the time it tells its listeners it is back', async () => {
+    const client = await connectedClient();
+    receiveAll(hello('conn-1'));
+    const namedOnReconnect: Array<string | null> = [];
+    client.addReconnectListener(() => namedOnReconnect.push(client.replacedConnectionId()));
+
+    await reconnect();
+    expect(namedOnReconnect, 'before the new socket has said hello').toEqual(['conn-1']);
+    receiveAll(hello('conn-2'));
+    expect(client.replacedConnectionId()).toBe('conn-1');
+
+    await reconnect();
+    expect(namedOnReconnect).toEqual(['conn-1', 'conn-2']);
+  });
+
+  it('names a socket that stopped answering once it has been replaced', async () => {
+    const client = await connectedClient();
+    receiveAll(hello('conn-1'));
+    await vi.advanceTimersByTimeAsync(1);
+
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(2_000);
+    await vi.waitFor(() => expect(FakeSocket.all).toHaveLength(2));
+    latestSocket().open();
+
+    expect(client.replacedConnectionId()).toBe('conn-1');
+  });
+
+  it('keeps naming the last socket that said hello when the one after it never did', async () => {
+    const client = await connectedClient();
+    receiveAll(hello('conn-1'));
+
+    await reconnect();
+    await reconnect();
+
+    expect(client.replacedConnectionId()).toBe('conn-1');
+  });
+});

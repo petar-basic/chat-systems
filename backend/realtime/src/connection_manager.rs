@@ -46,6 +46,7 @@ const HELD_LEAVES_KEY: &str = "huddles:leaving";
 const HELD_LEAVE_BATCH: usize = 100;
 
 pub const HUDDLE_SOCKET_TTL: std::time::Duration = std::time::Duration::from_secs(90);
+pub const HUDDLE_REPLACED_TTL: std::time::Duration = std::time::Duration::from_secs(5 * 60);
 
 const HUDDLE_SOCKETS_LUA: &str = r"
 local function now_ms()
@@ -57,6 +58,17 @@ local function holds_a_socket(sockets, user)
     local prefix = user .. ':'
     for _, socket in ipairs(redis.call('ZRANGE', sockets, 0, -1)) do
         if string.sub(socket, 1, string.len(prefix)) == prefix then
+            return true
+        end
+    end
+    return false
+end
+local function was_replaced(replaced, socket)
+    return redis.call('ZSCORE', replaced, socket) ~= false
+end
+local function counts_here(replaced, first)
+    for i = first, #ARGV do
+        if not was_replaced(replaced, ARGV[i]) then
             return true
         end
     end
@@ -466,10 +478,19 @@ impl ConnectionManager {
             .unwrap_or_default()
     }
 
-    pub fn user_in_huddle_local(&self, user_id: Uuid, huddle_id: Uuid) -> bool {
-        self.connections
-            .iter()
-            .any(|c| c.user_id == user_id && c.subscribed_huddles.contains(&huddle_id))
+    pub fn huddle_sockets_local(&self, user_id: Uuid, huddle_id: Uuid) -> Vec<Uuid> {
+        let conn_ids: Vec<Uuid> = match self.user_connections.get(&user_id) {
+            Some(conns) => conns.iter().copied().collect(),
+            None => return Vec::new(),
+        };
+        conn_ids
+            .into_iter()
+            .filter(|conn_id| {
+                self.connections
+                    .get(conn_id)
+                    .is_some_and(|conn| conn.subscribed_huddles.contains(&huddle_id))
+            })
+            .collect()
     }
 
     pub fn is_closing(&self) -> bool {
@@ -1137,8 +1158,19 @@ impl ConnectionManager {
         format!("huddle:{huddle_id}:sockets")
     }
 
+    fn huddle_replaced_key(huddle_id: &Uuid) -> String {
+        format!("huddle:{huddle_id}:replaced")
+    }
+
     fn huddle_socket(user_id: Uuid, conn_id: Uuid) -> String {
         format!("{user_id}:{conn_id}")
+    }
+
+    fn huddle_sockets(user_id: Uuid, conn_ids: &[Uuid]) -> Vec<String> {
+        conn_ids
+            .iter()
+            .map(|conn_id| Self::huddle_socket(user_id, *conn_id))
+            .collect()
     }
 
     pub fn allow_draw(&self, user_id: Uuid) -> bool {
@@ -1231,6 +1263,7 @@ impl ConnectionManager {
         huddle_id: Uuid,
         user_id: Uuid,
         conn_id: Uuid,
+        replaces: Option<Uuid>,
     ) -> HuddleJoin {
         let script = huddle_script(
             r"
@@ -1239,24 +1272,38 @@ impl ConnectionManager {
                 and redis.call('SCARD', KEYS[1]) >= limit then
                 return -limit
             end
+            local now = now_ms()
+            redis.call('ZREM', KEYS[4], ARGV[4])
+            if ARGV[6] ~= '' then
+                redis.call('ZREM', KEYS[3], ARGV[6])
+                redis.call('ZREMRANGEBYSCORE', KEYS[4], '-inf', now)
+                redis.call('ZADD', KEYS[4], now + tonumber(ARGV[7]), ARGV[6])
+                redis.call('PEXPIRE', KEYS[4], tonumber(ARGV[7]))
+            end
             redis.call('SADD', KEYS[1], ARGV[1])
-            redis.call('ZADD', KEYS[3], now_ms() + tonumber(ARGV[5]), ARGV[4])
+            redis.call('ZADD', KEYS[3], now + tonumber(ARGV[5]), ARGV[4])
             redis.call('EXPIRE', KEYS[1], tonumber(ARGV[3]))
             redis.call('EXPIRE', KEYS[3], tonumber(ARGV[3]))
             return 1 + redis.call('HDEL', KEYS[2], ARGV[1])
             ",
         );
         let leaving = Self::huddle_leaving_key(&huddle_id);
+        let replaced = replaces
+            .map(|replaced| Self::huddle_socket(user_id, replaced))
+            .unwrap_or_default();
         let mut conn = self.redis.clone();
         let joined: redis::RedisResult<i64> = script
             .key(Self::huddle_members_key(&huddle_id))
             .key(&leaving)
             .key(Self::huddle_sockets_key(&huddle_id))
+            .key(Self::huddle_replaced_key(&huddle_id))
             .arg(user_id.to_string())
             .arg(self.huddle_limit)
             .arg(HUDDLE_TTL_SECS)
             .arg(Self::huddle_socket(user_id, conn_id))
             .arg(self.huddle_socket_ttl.as_millis() as u64)
+            .arg(replaced)
+            .arg(HUDDLE_REPLACED_TTL.as_millis() as u64)
             .invoke_async(&mut conn)
             .await;
         match joined {
@@ -1278,14 +1325,19 @@ impl ConnectionManager {
         huddle_id: Uuid,
         user_id: Uuid,
         conn_id: Uuid,
-        here: bool,
+        others_here: &[Uuid],
     ) -> HuddleHold {
         let script = huddle_script(
             r"
             redis.call('ZREM', KEYS[1], ARGV[2])
-            if ARGV[3] == '1' or holds_a_socket(KEYS[1], ARGV[1]) then return 0 end
-            redis.call('HSET', KEYS[2], ARGV[1], ARGV[4])
-            redis.call('ZADD', KEYS[3], ARGV[6], ARGV[5])
+            if counts_here(KEYS[4], 6) or holds_a_socket(KEYS[1], ARGV[1]) then return 0 end
+            if was_replaced(KEYS[4], ARGV[2])
+                and (redis.call('SISMEMBER', KEYS[5], ARGV[1]) == 0
+                    or redis.call('HEXISTS', KEYS[2], ARGV[1]) == 1) then
+                return 0
+            end
+            redis.call('HSET', KEYS[2], ARGV[1], ARGV[3])
+            redis.call('ZADD', KEYS[3], ARGV[5], ARGV[4])
             return 1
             ",
         );
@@ -1295,12 +1347,14 @@ impl ConnectionManager {
             .key(Self::huddle_sockets_key(&huddle_id))
             .key(Self::huddle_leaving_key(&huddle_id))
             .key(&self.held_leaves_key)
+            .key(Self::huddle_replaced_key(&huddle_id))
+            .key(Self::huddle_members_key(&huddle_id))
             .arg(user_id.to_string())
             .arg(Self::huddle_socket(user_id, conn_id))
-            .arg(if here { "1" } else { "0" })
             .arg(&hold)
             .arg(format!("{huddle_id}:{user_id}:{hold}"))
             .arg(chrono::Utc::now().timestamp_millis())
+            .arg(Self::huddle_sockets(user_id, others_here))
             .invoke_async(&mut conn)
             .await;
         match held {
@@ -1352,13 +1406,13 @@ impl ConnectionManager {
             redis.call('ZREM', KEYS[1], ARGV[1])
             if redis.call('HGET', KEYS[2], ARGV[2]) ~= ARGV[3] then return 0 end
             redis.call('HDEL', KEYS[2], ARGV[2])
-            if ARGV[4] == '1' or holds_a_socket(KEYS[5], ARGV[2]) then return 0 end
+            if counts_here(KEYS[6], 4) or holds_a_socket(KEYS[5], ARGV[2]) then return 0 end
             redis.call('SREM', KEYS[3], ARGV[2])
             redis.call('HDEL', KEYS[4], ARGV[2])
             return 1
             ",
         );
-        let here = self.user_in_huddle_local(held.user_id, held.huddle_id);
+        let here = self.huddle_sockets_local(held.user_id, held.huddle_id);
         let mut conn = self.redis.clone();
         let ended: redis::RedisResult<i64> = script
             .key(&self.held_leaves_key)
@@ -1366,10 +1420,11 @@ impl ConnectionManager {
             .key(Self::huddle_members_key(&held.huddle_id))
             .key(Self::huddle_screens_key(&held.huddle_id))
             .key(Self::huddle_sockets_key(&held.huddle_id))
+            .key(Self::huddle_replaced_key(&held.huddle_id))
             .arg(&held.entry)
             .arg(held.user_id.to_string())
             .arg(&held.hold)
-            .arg(if here { "1" } else { "0" })
+            .arg(Self::huddle_sockets(held.user_id, &here))
             .invoke_async(&mut conn)
             .await;
         match ended {
@@ -1389,12 +1444,16 @@ impl ConnectionManager {
         huddle_id: Uuid,
         user_id: Uuid,
         conn_id: Uuid,
-        here: bool,
+        others_here: &[Uuid],
     ) -> HuddleLeave {
         let script = huddle_script(
             r"
             redis.call('ZREM', KEYS[1], ARGV[2])
-            if ARGV[3] == '1' or holds_a_socket(KEYS[1], ARGV[1]) then return -1 end
+            if counts_here(KEYS[5], 3) or holds_a_socket(KEYS[1], ARGV[1]) then return -1 end
+            if was_replaced(KEYS[5], ARGV[2])
+                and redis.call('SISMEMBER', KEYS[2], ARGV[1]) == 0 then
+                return -1
+            end
             redis.call('HDEL', KEYS[3], ARGV[1])
             redis.call('HDEL', KEYS[4], ARGV[1])
             return redis.call('SREM', KEYS[2], ARGV[1])
@@ -1406,9 +1465,10 @@ impl ConnectionManager {
             .key(Self::huddle_members_key(&huddle_id))
             .key(Self::huddle_screens_key(&huddle_id))
             .key(Self::huddle_leaving_key(&huddle_id))
+            .key(Self::huddle_replaced_key(&huddle_id))
             .arg(user_id.to_string())
             .arg(Self::huddle_socket(user_id, conn_id))
-            .arg(if here { "1" } else { "0" })
+            .arg(Self::huddle_sockets(user_id, others_here))
             .invoke_async(&mut conn)
             .await;
         match removed {
@@ -1418,10 +1478,10 @@ impl ConnectionManager {
             },
             Err(e) => {
                 warn!("huddle_redis_leave redis error huddle={huddle_id}: {e}");
-                if here {
-                    HuddleLeave::StillIn
-                } else {
+                if others_here.is_empty() {
                     HuddleLeave::Left { was_held: true }
+                } else {
+                    HuddleLeave::StillIn
                 }
             }
         }
@@ -1430,10 +1490,11 @@ impl ConnectionManager {
     async fn huddle_redis_renew(&self, huddle_id: Uuid, user_id: Uuid, conn_id: Uuid) {
         let script = huddle_script(
             r"
+            if was_replaced(KEYS[4], ARGV[2]) then return 0 end
             redis.call('SADD', KEYS[1], ARGV[1])
             redis.call('ZADD', KEYS[2], now_ms() + tonumber(ARGV[4]), ARGV[2])
-            for _, key in ipairs(KEYS) do
-                redis.call('EXPIRE', key, tonumber(ARGV[3]))
+            for key = 1, 3 do
+                redis.call('EXPIRE', KEYS[key], tonumber(ARGV[3]))
             end
             return 1
             ",
@@ -1443,6 +1504,7 @@ impl ConnectionManager {
             .key(Self::huddle_members_key(&huddle_id))
             .key(Self::huddle_sockets_key(&huddle_id))
             .key(Self::huddle_screens_key(&huddle_id))
+            .key(Self::huddle_replaced_key(&huddle_id))
             .arg(user_id.to_string())
             .arg(Self::huddle_socket(user_id, conn_id))
             .arg(HUDDLE_TTL_SECS)
