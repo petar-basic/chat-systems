@@ -95,6 +95,10 @@ instead of building from source (see [Upgrade](docs/RUNBOOK.md#upgrade)).
 - A scheduled message whose attached file was deleted says so and tells its author.
 - Rescheduling or canceling a scheduled message at the moment it goes out answers that it was
   already sent, instead of sending it twice or saying it was canceled.
+- With `WEBHOOK_ALLOW_PRIVATE_TARGETS` on, an outgoing webhook to a private address was saved
+  and then never delivered: the `worker` refused the address whatever the setting said, though
+  slash commands and apps were let through. It is delivered now. With the setting off, as it
+  is unless you turn it on, nothing changes.
 
 ## [4.9.0] — 2026-12-28
 

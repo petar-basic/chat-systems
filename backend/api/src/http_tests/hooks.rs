@@ -1368,6 +1368,16 @@ async fn outgoing_hook(
     ws: uuid::Uuid,
     ch: uuid::Uuid,
 ) -> uuid::Uuid {
+    outgoing_hook_to(app, token, ws, ch, "https://example.com/out").await
+}
+
+async fn outgoing_hook_to(
+    app: &axum::Router,
+    token: &str,
+    ws: uuid::Uuid,
+    ch: uuid::Uuid,
+    url: &str,
+) -> uuid::Uuid {
     let (status, hook) = send(
         app,
         "POST",
@@ -1376,7 +1386,7 @@ async fn outgoing_hook(
         Some(json!({
             "hook_type": "outgoing_webhook",
             "name": "Mirror",
-            "config": { "url": "https://example.com/out", "channel_ids": [ch] }
+            "config": { "url": url, "channel_ids": [ch] }
         })),
     )
     .await;
@@ -1568,4 +1578,74 @@ async fn a_retry_for_one_webhook_leaves_the_one_already_called_alone(pool: PgPoo
     assert!(crate::hooks::executor::dispatch_delivery(&http, &state, &event).await);
     assert_eq!(executions(&state, called).await, before);
     assert_eq!(executions(&state, refused).await.len(), 1);
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn an_outgoing_webhook_reaches_a_private_address_when_the_operator_allows_them(pool: PgPool) {
+    let (app, state) = app_and_state(pool).await;
+    assert!(state.config.webhook_allow_private_targets);
+    let (owner_id, _, token) = seed_and_login(&app, &state, "hook-owner", false).await;
+    let ws = seed_workspace(&state, owner_id, "Private WS").await;
+    let ch = seed_channel(&state, ws, owner_id, "deploys", false).await;
+    let receiver = super::interactions::fake_app().await;
+    let hook = outgoing_hook_to(&app, &token, ws, ch, &receiver.url).await;
+    let (message, event) = posted_in(&state, ws, ch, owner_id).await;
+    let http = reqwest::Client::new();
+
+    assert!(crate::hooks::executor::dispatch_delivery(&http, &state, &event).await);
+    let sent = json!({ "id": message, "workspace_id": ws, "channel_id": ch, "content": "hi" });
+    assert_eq!(
+        receiver.payloads(),
+        std::slice::from_ref(&sent),
+        "the operator allowed private targets, so the one on this machine is called"
+    );
+    assert_eq!(
+        executions(&state, hook).await,
+        [(
+            Some(event.id),
+            Some("message.created".to_string()),
+            Some(sent),
+            Some(200),
+            Some(String::new())
+        )]
+    );
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn an_outgoing_webhook_to_a_private_address_is_saved_but_not_called_by_default(pool: PgPool) {
+    let config = crate::config::AppConfig {
+        webhook_allow_private_targets: false,
+        ..test_config()
+    };
+    let (app, state) = app_and_state_with(pool, config).await;
+    let (owner_id, _, token) = seed_and_login(&app, &state, "hook-owner", false).await;
+    let ws = seed_workspace(&state, owner_id, "Strict WS").await;
+    let ch = seed_channel(&state, ws, owner_id, "deploys", false).await;
+    let receiver = super::interactions::fake_app().await;
+    let hook = outgoing_hook_to(&app, &token, ws, ch, &receiver.url).await;
+    let (_, event) = posted_in(&state, ws, ch, owner_id).await;
+    let http = reqwest::Client::new();
+
+    assert!(
+        crate::hooks::executor::dispatch_delivery(&http, &state, &event).await,
+        "a refused target is settled, not retried"
+    );
+    assert!(
+        receiver.payloads().is_empty(),
+        "nothing is sent to a private address the operator did not allow"
+    );
+    let recorded = executions(&state, hook).await;
+    assert_eq!(recorded.len(), 1);
+    let (event_id, event_type, _, response_status, response_body) = &recorded[0];
+    assert_eq!(*event_id, Some(event.id));
+    assert_eq!(event_type.as_deref(), Some("message.created"));
+    assert_eq!(*response_status, None);
+    assert_eq!(
+        response_body.as_deref(),
+        Some(
+            "url failed SSRF validation: Bad request: url points at a disallowed \
+             (private/loopback/link-local) address"
+        ),
+        "the log says why it was not sent"
+    );
 }
