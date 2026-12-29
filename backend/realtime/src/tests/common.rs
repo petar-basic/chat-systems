@@ -148,6 +148,51 @@ pub async fn closed_by_the_gateway(socket: &mut TcpStream, within: Duration) -> 
     .is_ok()
 }
 
+pub async fn reach_the_node(cm: &ConnectionManager, user_id: Uuid) {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while !cm.has_local_connection(user_id) {
+            settle().await;
+        }
+    })
+    .await
+    .expect("the socket reaches the node");
+}
+
+pub struct GatewayClose {
+    pub code: u16,
+    pub frames_before: usize,
+}
+
+pub async fn close_frame_from_the_gateway(
+    socket: &mut TcpStream,
+    within: Duration,
+) -> Option<GatewayClose> {
+    tokio::time::timeout(within, async {
+        let mut frames_before = 0;
+        loop {
+            let opcode = socket.read_u8().await.ok()? & 0x0f;
+            let length = match socket.read_u8().await.ok()? & 0x7f {
+                126 => u64::from(socket.read_u16().await.ok()?),
+                127 => socket.read_u64().await.ok()?,
+                short => u64::from(short),
+            };
+            let mut payload = vec![0u8; usize::try_from(length).ok()?];
+            socket.read_exact(&mut payload).await.ok()?;
+            if opcode == 0x8 {
+                let code = u16::from_be_bytes(payload.get(..2)?.try_into().ok()?);
+                return Some(GatewayClose {
+                    code,
+                    frames_before,
+                });
+            }
+            frames_before += 1;
+        }
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
 pub fn next_json(rx: &mut mpsc::Receiver<Message>) -> Option<Value> {
     match rx.try_recv() {
         Ok(Message::Text(t)) => serde_json::from_str(&t).ok(),

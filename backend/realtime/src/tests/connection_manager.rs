@@ -379,3 +379,20 @@ async fn a_connection_the_node_gave_up_on_is_sent_nothing_more(pool: PgPool) {
         "a later frame would hide the ones the client missed, so it gets none until it reconnects"
     );
 }
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_client_the_node_drops_for_falling_behind_is_told_why_in_the_close_frame(pool: PgPool) {
+    let cm = manager(pool).await;
+    let user = seed_user(cm.db()).await;
+    let mut socket = open_socket(serve(cm.clone()).await, user).await;
+    reach_the_node(&cm, user).await;
+
+    fall_behind(&cm, user).await;
+
+    let close = close_frame_from_the_gateway(&mut socket, std::time::Duration::from_secs(5)).await;
+    assert_eq!(
+        close.map(|close| close.code),
+        Some(crate::connection_manager::BACKPRESSURE_CLOSE_CODE),
+        "a client that is still reading learns from the close frame that it fell behind"
+    );
+}
