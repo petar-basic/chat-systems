@@ -1249,8 +1249,9 @@ again first: if that says calls are off, the toast says so and the call buttons 
 for anything else, such as a channel that is gone, gets the ordinary toast.
 A reconnect of the gateway socket sends `huddle.join` again and re-announces the local state,
 and does not touch the LiveKit connection. `WebSocketClient` keeps the `connection_id` from
-each socket's `hello`, and every `huddle.join` carries the one of the socket before the current
-one as `replaces_connection_id` (`replacedConnectionId()`). The old socket may have died without
+each socket's `hello`, and every `huddle.join` and `huddle.leave` (`joinHuddle` and `leaveHuddle`)
+carries the one of the socket before the current one as `replaces_connection_id`
+(`replacedConnectionId()`). The old socket may have died without
 the gateway noticing, after a network change for example, and the gateway would count it for up
 to two minutes; named like this it stops counting at once, so leaving right after a reconnect
 takes the person out. The gateway keeps the person in the huddle for 15
@@ -1262,6 +1263,25 @@ answers with what they have on. When the person is back later than that, the oth
 LiveKit connection for that person's tracks again (`SfuTransport.announceTracks`), because
 LiveKit, which was never interrupted, sends no new track event. The person's own raised hand
 stays up through the reconnect.
+
+**A leave the gateway may not have got.** A person can leave while the gateway socket is down:
+they press *Leave* during an outage, or `livekit-client` gives up on a network that changed and
+the controller takes them out. `send` drops a frame when the socket is not open, and a socket
+that still looks open to the browser may already be dead, so either way the frame goes nowhere
+and the gateway keeps the person in the huddle through the dead socket. `leaveHuddle` therefore
+keeps each leave as in doubt until the socket it went out on delivers a frame, which shows that
+the socket was alive after the leave was written to it. To find out soon, it sends the `ping`
+that waking up sends: a socket that looks open and answers nothing within 2 seconds is replaced.
+When a socket opens while a leave is in doubt, the leave is sent on it, before the reconnect
+listeners run, and names the socket that one replaces: the gateway takes the dead socket out
+and the person with it. A leave that had arrived after all changes nothing when it is sent
+again. `joinHuddle` forgets the leave of the huddle it joins, so a person who went back into the
+huddle before the socket was back is not taken out of it, and `disconnect()` forgets them all.
+A leave older than 135 seconds (`DEAD_SOCKET_HOLDS_PERSON_MS`: the gateway's 30-second
+heartbeat, its 90-second pong timeout and the 15 seconds it holds a leave) is dropped, because
+by then the gateway has closed the dead socket and taken the person out by itself. An app or a
+tab that is closed before it has a socket again sends nothing: that person stays listed until
+the gateway closes the dead socket and the 15 seconds after it have passed.
 
 `huddle.ended` for the huddle the person is in takes them out with *This huddle has ended.*
 and sends no `huddle.leave`. The gateway sends it in answer to a `huddle.join` for a huddle
