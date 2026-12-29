@@ -30,6 +30,7 @@ export function HuddleStartButton({ workspaceId, instanceUrl, partnerId, current
       instanceUrl,
       selfUserId: currentUserId,
       scope: { kind: 'dm', partnerId },
+      startedHere: true,
     });
   };
 

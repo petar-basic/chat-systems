@@ -22,20 +22,21 @@ export function HuddleBar({ channelId }: { channelId: string }) {
 
   const busy = !!active || start.isPending;
 
-  const enter = (huddleId: string) => {
+  const enter = (huddleId: string, startedHere = false) => {
     useHuddleStore.getState().setActive({
       huddleId,
       workspaceId: currentWorkspace.id,
       instanceUrl: currentWorkspace.instanceUrl,
       selfUserId: currentUserId,
       scope: { kind: 'channel', channelId },
+      startedHere,
     });
   };
 
   const onStart = async () => {
     if (busy) return;
     const res = await start.mutateAsync({ channel_id: channelId }).catch(() => null);
-    if (res) enter(res.huddle_id);
+    if (res) enter(res.huddle_id, true);
   };
 
   if (channelHuddle) {

@@ -9,6 +9,8 @@ import { useUserCache } from '@/stores/users';
 import { displayNameOf } from '@/lib/userHelpers';
 import { playNotificationSound } from '@/lib/notifications';
 
+export const RING_GIVES_UP_AFTER_MS = 60_000;
+
 export function IncomingCallRing({ call }: { call: IncomingCall }) {
   const { t } = useTranslation('huddle');
   const { getUser } = useUserCache();
@@ -18,8 +20,15 @@ export function IncomingCallRing({ call }: { call: IncomingCall }) {
   useEffect(() => {
     playNotificationSound();
     const interval = window.setInterval(playNotificationSound, 3000);
-    return () => window.clearInterval(interval);
-  }, []);
+    const givingUp = window.setTimeout(
+      () => useHuddleStore.getState().removeIncomingCall(call.huddleId),
+      RING_GIVES_UP_AFTER_MS,
+    );
+    return () => {
+      window.clearInterval(interval);
+      window.clearTimeout(givingUp);
+    };
+  }, [call.huddleId]);
 
   const decline = () => useHuddleStore.getState().removeIncomingCall(call.huddleId);
 

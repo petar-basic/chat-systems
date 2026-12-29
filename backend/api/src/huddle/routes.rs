@@ -17,7 +17,7 @@ use super::models::{
     NewSession, SfuToken, StartHuddleRequest,
 };
 use super::repo::HuddleRepo;
-use super::sfu;
+use super::{service, sfu};
 use crate::authz;
 use crate::conversations::service::{open_direct, require_reachable};
 use crate::dto::{DataList, StatusResponse};
@@ -32,6 +32,7 @@ pub fn router() -> OpenApiRouter<Arc<AppState>> {
         .routes(routes!(active_huddles))
         .routes(routes!(start_huddle))
         .routes(routes!(invite_to_huddle))
+        .routes(routes!(cancel_huddle))
         .routes(routes!(sfu_token))
         .routes(routes!(huddle_thread))
 }
@@ -138,6 +139,40 @@ async fn invite_to_huddle(
     }
 
     Ok(Json(StatusResponse::new("ok")))
+}
+
+#[utoipa::path(post, path = "/workspaces/{ws_id}/huddles/{huddle_id}/cancel", tag = "huddles", responses((status = 200, body = StatusResponse)))]
+async fn cancel_huddle(
+    State(state): State<Arc<AppState>>,
+    auth: AuthUser,
+    Path((ws_id, huddle_id)): Path<(Uuid, Uuid)>,
+) -> AppResult<Json<StatusResponse>> {
+    authz::require_workspace_member(&state, ws_id, auth.user_id).await?;
+    let session = state
+        .huddle_repo
+        .find(huddle_id)
+        .await?
+        .filter(|session| session.workspace_id == ws_id)
+        .ok_or_else(|| AppError::NotFound("Huddle not found".into()))?;
+    if session.initiated_by != auth.user_id {
+        return Err(AppError::Forbidden(
+            "Only the person who started a huddle can cancel it".into(),
+        ));
+    }
+
+    if session.ended_at.is_none() {
+        service::end_if_empty(&state, huddle_id).await?;
+    }
+    let open = state
+        .huddle_repo
+        .find_open(ws_id, huddle_id)
+        .await?
+        .is_some();
+    Ok(Json(StatusResponse::new(if open {
+        "active"
+    } else {
+        "ended"
+    })))
 }
 
 #[utoipa::path(post, path = "/workspaces/{ws_id}/huddles", tag = "huddles", request_body = StartHuddleRequest, responses((status = 200, body = HuddleStarted)))]

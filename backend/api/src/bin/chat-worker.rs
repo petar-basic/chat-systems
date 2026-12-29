@@ -427,6 +427,19 @@ fn spawn_consumers(state: &Arc<AppState>, redis_url: &str) {
     }
 
     {
+        let expiry_state = state.clone();
+        tokio::spawn(async move {
+            supervise("huddle_expiry", || {
+                let expiry_state = expiry_state.clone();
+                async move {
+                    huddle::expiry::start(expiry_state).await;
+                }
+            })
+            .await;
+        });
+    }
+
+    {
         let redis_url = redis_url.to_string();
         let analytics_repo = Arc::new(state.analytics_repo.clone());
         tokio::spawn(async move {
