@@ -9,7 +9,7 @@ history and in the docs it changed. A bug found mid-wave gets a suffixed number
 (`CS-005a`) so it lands where it belongs in the order without renumbering everything
 below it.
 
-**Every wave through 17 is done, bar the SFU in Wave 9.** Wave 12 was the un-ticketed
+**Every wave through 37 is done, and no ticket is open.** Wave 12 was the un-ticketed
 architecture review of 2026-09 (written up in [history.md](../history.md)). The E2E suite is
 green — desktop and a phone viewport — and the `e2e` job blocks merges. CS-047 measured the
 system at 500,000 messages and closed with Wave 12; what its numbers justified, CS-048, is
@@ -22,7 +22,7 @@ in 3.4.0. Wave 25, which moves the profile and notification settings to each wor
 in 3.5.0. Wave 26, which fixes what the 2026-10-27 product survey found, shipped in 3.6.0.
 Wave 27, which fixes what the 2026-10-28 survey of 3.6.0 found, shipped in 3.7.0. Wave 28, the
 feedback on 3.7.0 and CS-037, shipped in 4.0.0.
-After it, releases are bug fixes only for a while. Wave 29, a desktop app, shipped in 4.1.0. Wave 30,
+Wave 29, a desktop app, shipped in 4.1.0. Wave 30,
 themes per workspace and the preferences a team from Slack looks for, shipped in 4.2.0. Wave 31, passkeys
 and emailed sign-in codes, shipped in 4.3.0. Wave 32, analytics for admins, shipped in 4.4.0. Wave 32a,
 which fixes what the 2026-11-10 survey of 4.6.0 found, shipped in 4.7.0. Wave 32b, the emails, shipped
@@ -146,14 +146,15 @@ per ticket.
 ### Wave 8 — Compliance ✅ done
 
 CS-029 edit history · CS-030 retention · CS-031 export and erasure · CS-032 SSO and TOTP ·
-CS-033 SCIM deprovisioning. See [ROADMAP.md](../ROADMAP.md#wave-8--compliance--shipped).
+CS-033 SCIM deprovisioning. See
+[history.md](../history.md#wave-8--compliance--shipped).
 
-### Wave 9 — Product parity (partly done)
+### Wave 9 — Product parity ✅ done
 
 CS-034 search, CS-035 web push, CS-039 emoji/groups/bots/commands and CS-040 the small Slack
 gaps (DM threads, saved items, bookmarks, forwarding, status, reminders) and CS-036 the Slack
 importer are shipped — see
-[ROADMAP.md](../ROADMAP.md#wave-9--product-parity-partly-shipped). What is left:
+[history.md](../history.md#wave-9--product-parity-partly-shipped). CS-037 moved to Wave 20:
 
 | # | Ticket | Area |
 |---|---|---|
@@ -163,7 +164,7 @@ importer are shipped — see
 
 CS-041 guest directory · CS-042 guest DM scope · CS-043 announcement channels · CS-044
 revocation · CS-045 mention emails · CS-046 huddle consumers · CS-038 the responsive PWA.
-See [ROADMAP.md](../ROADMAP.md#wave-11--guest-containment-operational-readiness-and-mobile--shipped).
+See [history.md](../history.md#wave-11--guest-containment-operational-readiness-and-mobile--shipped).
 
 ### Wave 13 — What the scale measurement found ✅ done
 
