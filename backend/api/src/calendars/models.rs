@@ -118,6 +118,7 @@ pub struct DueReminder {
     pub title: Option<String>,
     pub private: bool,
     pub join_url: Option<String>,
+    pub starts_at: DateTime<Utc>,
     pub starts_local: NaiveDateTime,
     pub ends_local: NaiveDateTime,
     pub language: Option<String>,

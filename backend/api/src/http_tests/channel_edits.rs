@@ -80,7 +80,7 @@ async fn audited(state: &AppState, action: &str, by: Uuid, ch: Uuid) -> i64 {
 async fn channel(state: &AppState, ch: Uuid) -> crate::workspace::models::Channel {
     state
         .workspace_service
-        .repo
+        .repo()
         .find_channel_by_id(ch)
         .await
         .expect("query")
@@ -230,7 +230,7 @@ async fn a_member_who_posts_here_sets_the_topic_and_only_a_moderator_renames(poo
     add_ws_member(&state, ws_id, guest_id, "guest").await;
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(ch, guest_id, &ChannelRole::Member)
         .await
         .expect("guest joins");
@@ -291,7 +291,7 @@ async fn the_topic_command_follows_the_same_rule(pool: PgPool) {
     add_ws_member(&state, ws_id, guest_id, "guest").await;
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(ch, guest_id, &ChannelRole::Member)
         .await
         .expect("guest joins");
@@ -362,7 +362,7 @@ async fn invite_is_the_add_member_route_with_its_checks_and_its_audit(pool: PgPo
     add_ws_member(&state, ws_id, guest_id, "guest").await;
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(ch, guest_id, &ChannelRole::Member)
         .await
         .expect("guest joins");
@@ -411,7 +411,7 @@ async fn invite_is_the_add_member_route_with_its_checks_and_its_audit(pool: PgPo
     assert_eq!(status, StatusCode::FORBIDDEN, "{body:?}");
     let present = state
         .workspace_service
-        .repo
+        .repo()
         .get_channel_member(ch, frank_id)
         .await
         .expect("query");

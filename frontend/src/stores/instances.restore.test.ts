@@ -8,6 +8,7 @@ vi.mock('../lib/ws', () => ({
     onSessionRevoked = null;
     connect = vi.fn();
     disconnect = vi.fn();
+    dispose = vi.fn();
     addReconnectListener = vi.fn();
   },
 }));

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE calendar_events e SET reminded_at = $1\n                 FROM calendar_syncs s, workspace_apps a, users u\n                WHERE s.workspace_id = e.workspace_id AND s.user_id = e.user_id\n                  AND s.provider = e.provider\n                  AND a.workspace_id = e.workspace_id AND a.provider = e.provider AND a.enabled\n                  AND u.id = e.user_id\n                  AND s.reminders_on AND e.attending AND NOT e.all_day\n                  AND e.kind <> 'out_of_office' AND e.reminded_at IS NULL\n                  AND e.starts_at > $1::timestamptz - interval '30 seconds'\n                  AND e.starts_at <= $1::timestamptz + interval '60 seconds'\n            RETURNING e.workspace_id, e.user_id, e.provider, e.event_id, e.title, e.private,\n                      e.join_url,\n                      e.starts_at AT TIME ZONE COALESCE(u.timezone, 'UTC') AS \"starts_local!\",\n                      e.ends_at AT TIME ZONE COALESCE(u.timezone, 'UTC') AS \"ends_local!\",\n                      u.preferences->>'language' AS language,\n                      u.preferences->>'clock' AS clock",
+  "query": "SELECT e.workspace_id, e.user_id, e.provider, e.event_id, e.title, e.private,\n                      e.join_url, e.starts_at,\n                      e.starts_at AT TIME ZONE COALESCE(u.timezone, 'UTC') AS \"starts_local!\",\n                      e.ends_at AT TIME ZONE COALESCE(u.timezone, 'UTC') AS \"ends_local!\",\n                      u.preferences->>'language' AS language,\n                      u.preferences->>'clock' AS clock\n                 FROM calendar_events e\n                 JOIN calendar_syncs s\n                   ON s.workspace_id = e.workspace_id AND s.user_id = e.user_id\n                  AND s.provider = e.provider\n                 JOIN workspace_apps a\n                   ON a.workspace_id = e.workspace_id AND a.provider = e.provider AND a.enabled\n                 JOIN users u ON u.id = e.user_id\n                WHERE s.reminders_on AND e.attending AND NOT e.all_day\n                  AND e.kind <> 'out_of_office' AND e.reminded_at IS NULL\n                  AND e.starts_at > $1::timestamptz - interval '30 seconds'\n                  AND e.starts_at <= $1::timestamptz + interval '60 seconds'\n                ORDER BY e.starts_at",
   "describe": {
     "columns": [
       {
@@ -82,24 +82,35 @@
       },
       {
         "ordinal": 7,
+        "name": "starts_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "calendar_events",
+            "name": "starts_at"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
         "name": "starts_local!",
         "type_info": "Timestamp",
         "origin": "Expression"
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "ends_local!",
         "type_info": "Timestamp",
         "origin": "Expression"
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "language",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "clock",
         "type_info": "Text",
         "origin": "Expression"
@@ -118,11 +129,12 @@
       true,
       false,
       true,
+      false,
       null,
       null,
       null,
       null
     ]
   },
-  "hash": "8a1fa386fb7055ae92788316a0a596fd716a563fc0d866a8b7c879de34f145d5"
+  "hash": "907ba44075f777fdf20f03d1e2fee4f43b9263428e7329e04aed8c93d3312155"
 }

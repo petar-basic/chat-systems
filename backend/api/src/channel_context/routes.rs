@@ -26,11 +26,11 @@ async fn channel_context(
     Path(ch_id): Path<Uuid>,
 ) -> AppResult<Json<ChannelContext>> {
     let access = authz::require_channel_access(&state, ch_id, auth.user_id).await?;
-    let repo = &state.workspace_service.repo;
+    let workspaces = &state.workspace_service;
     let (members, pins, bookmarks, lists, workflow_shortcuts, message_shortcuts) = tokio::try_join!(
-        async { Ok::<_, AppError>(repo.list_channel_members(ch_id).await?) },
+        async { Ok::<_, AppError>(workspaces.channel_people(ch_id).await?) },
         async { Ok(state.message_repo.list_pinned(ch_id).await?) },
-        async { Ok(repo.list_channel_bookmarks(ch_id).await?) },
+        async { Ok(workspaces.channel_bookmarks(ch_id).await?) },
         lists::service::in_channel(&state, &access),
         async {
             if access.can_post() {

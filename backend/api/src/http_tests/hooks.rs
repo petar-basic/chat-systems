@@ -1016,7 +1016,7 @@ async fn a_hook_stops_when_its_creator_can_no_longer_read_its_channel(pool: PgPo
     add_ws_member(&state, ws, admin_id, "admin").await;
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(
             secret,
             admin_id,
@@ -1050,7 +1050,7 @@ async fn a_hook_stops_when_its_creator_can_no_longer_read_its_channel(pool: PgPo
 
     state
         .workspace_service
-        .repo
+        .repo()
         .remove_channel_member(secret, admin_id)
         .await
         .expect("leave");

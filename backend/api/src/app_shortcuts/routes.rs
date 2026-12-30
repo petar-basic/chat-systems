@@ -201,8 +201,7 @@ async fn run_app_shortcut(
             payload["channel"] = channel_of(&state, message.channel_id, auth.user_id).await?;
             let app_in_channel = state
                 .workspace_service
-                .repo
-                .get_channel_member(message.channel_id, app.bot_user_id)
+                .find_channel_member(message.channel_id, app.bot_user_id)
                 .await?
                 .is_some();
             if !app_in_channel {

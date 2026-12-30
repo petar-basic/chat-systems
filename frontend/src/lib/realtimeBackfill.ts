@@ -1,53 +1,40 @@
 import { queryClient } from './queryClient';
 import { logger } from './logger';
 import { windowInUse } from './windowInUse';
-import { QUERY_KEYS } from '@/shared/constants';
 
-const OPEN_VIEWS = [
-  QUERY_KEYS.messagesAll(),
-  QUERY_KEYS.notificationsAll(),
-  QUERY_KEYS.conversationsAll(),
-  QUERY_KEYS.huddlesActive(),
-];
+type QueryKeys = ReadonlyArray<readonly string[]>;
 
-const COUNTED_BY_EVENTS = [
-  QUERY_KEYS.threadsAll(),
-  QUERY_KEYS.followedThreadsAll(),
-  QUERY_KEYS.channels(),
-  QUERY_KEYS.unreadsAll(),
-  QUERY_KEYS.sidebarAll(),
-  QUERY_KEYS.laterAll(),
-];
+export interface Recovery {
+  openViews?: QueryKeys;
+  keptByFrames?: QueryKeys;
+  readOnlyInUse?: QueryKeys;
+}
 
-const KEPT_BY_LIVE_FRAMES = [
-  QUERY_KEYS.workspaces(),
-  QUERY_KEYS.listsAll(),
-  QUERY_KEYS.customEmojiAll(),
-  QUERY_KEYS.botAppsAll(),
-  QUERY_KEYS.appHomeAll(),
-  QUERY_KEYS.sentMessagesAll(),
-];
+const recoveries = new Set<Recovery>();
 
-function invalidate(keys: ReadonlyArray<readonly string[]>) {
-  for (const queryKey of keys) queryClient.invalidateQueries({ queryKey });
+export function recoverWith(recovery: Recovery): () => void {
+  recoveries.add(recovery);
+  return () => {
+    recoveries.delete(recovery);
+  };
+}
+
+function invalidate(keys: QueryKeys = [], refetchType: 'active' | 'none' = 'active') {
+  for (const queryKey of keys) queryClient.invalidateQueries({ queryKey, refetchType });
 }
 
 export function backfillAfterReconnect() {
-  logger.info(
-    'realtimeBackfill',
-    'backfillAfterReconnect',
-    'invalidating messages/notifications/conversations',
-  );
-  invalidate(OPEN_VIEWS);
+  logger.info('realtimeBackfill', 'backfillAfterReconnect', 'invalidating the open views');
+  for (const { openViews } of recoveries) invalidate(openViews);
 }
 
 export function refetchAfterGap() {
   logger.info('realtimeBackfill', 'refetchAfterGap', 'invalidating everything a missed event could change');
-  invalidate([...OPEN_VIEWS, ...COUNTED_BY_EVENTS, ...KEPT_BY_LIVE_FRAMES]);
-  queryClient.invalidateQueries({
-    queryKey: QUERY_KEYS.threadStateAll(),
-    refetchType: windowInUse() ? 'active' : 'none',
-  });
+  for (const { openViews, keptByFrames, readOnlyInUse } of recoveries) {
+    invalidate(openViews);
+    invalidate(keptByFrames);
+    invalidate(readOnlyInUse, windowInUse() ? 'active' : 'none');
+  }
 }
 
 export function refetchAfterOfflineStart() {

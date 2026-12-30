@@ -6,6 +6,7 @@ use futures_util::StreamExt;
 use tracing::{info, warn};
 
 use shared_events::frames::{Presence, ServerFrame};
+use shared_events::StreamPosition;
 
 use crate::connection_manager::Audience;
 
@@ -90,17 +91,14 @@ pub async fn start_event_consumer(
                     .and_then(|v| v.as_str())
                     .unwrap_or("");
                 let event_payload = event.get("payload").cloned().unwrap_or_default();
-                let stream_id = event
-                    .get("stream_id")
-                    .and_then(|v| v.as_str())
-                    .map(str::to_string);
+                let position = position_of(&event);
 
                 handle_event_for(
                     Audience::Everyone,
                     event_type,
                     &event_payload,
                     &cm,
-                    stream_id.as_deref(),
+                    position.as_ref(),
                 )
                 .await;
             }
@@ -128,16 +126,18 @@ pub(crate) async fn handle_event_for(
     event_type: &str,
     payload: &serde_json::Value,
     cm: &Arc<ConnectionManager>,
-    stream_id: Option<&str>,
+    position: Option<&StreamPosition>,
 ) {
     // Every frame carries the position it occupies in the workspace log, live or
     // replayed, because that is what the client sends back to resume.
     let framed = |frame: &ServerFrame| -> String {
         let mut value = serde_json::to_value(frame).unwrap_or_default();
-        if let Some(id) = stream_id {
-            if let Some(obj) = value.as_object_mut() {
-                obj.insert("stream_id".into(), serde_json::json!(id));
-            }
+        if let (Some(position), Some(obj)) = (position, value.as_object_mut()) {
+            obj.insert("stream_id".into(), serde_json::json!(position.id));
+            obj.insert(
+                "stream_workspace_id".into(),
+                serde_json::json!(position.workspace_id),
+            );
         }
         value.to_string()
     };
@@ -581,6 +581,14 @@ pub(crate) async fn handle_event_for(
             tracing::debug!("Unhandled event type: {}", event_type);
         }
     }
+}
+
+fn position_of(event: &serde_json::Value) -> Option<StreamPosition> {
+    let text = |name: &str| event.get(name).and_then(|v| v.as_str());
+    Some(StreamPosition {
+        workspace_id: text("stream_workspace_id")?.parse().ok()?,
+        id: text("stream_id")?.to_string(),
+    })
 }
 
 fn participant_ids(payload: &serde_json::Value) -> Vec<uuid::Uuid> {

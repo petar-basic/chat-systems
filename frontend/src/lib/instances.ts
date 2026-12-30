@@ -33,7 +33,7 @@ class InstanceManager {
     const key = this.normalize(instanceUrl);
     const clients = this.clients.get(key);
     if (clients) {
-      clients.ws.disconnect();
+      clients.ws.dispose();
       clients.api.stopMediaLinks();
       this.clients.delete(key);
     }

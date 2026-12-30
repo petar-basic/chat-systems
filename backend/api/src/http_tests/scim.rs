@@ -51,7 +51,7 @@ async fn deactivating_ends_the_sessions_and_the_memberships(pool: sqlx::PgPool) 
     let channel_id = seed_channel(&state, ws_id, owner_id, "private-plans", true).await;
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(
             channel_id,
             leaver_id,

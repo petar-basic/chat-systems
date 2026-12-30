@@ -25,6 +25,14 @@ pub struct Event {
     /// for events that are not replayable — typing, presence, signalling.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stream_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stream_workspace_id: Option<Uuid>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StreamPosition {
+    pub workspace_id: Uuid,
+    pub id: String,
 }
 
 impl Event {
@@ -35,6 +43,12 @@ impl Event {
             payload,
             timestamp: chrono::Utc::now(),
             stream_id: None,
+            stream_workspace_id: None,
         }
+    }
+
+    pub fn placed_at(&mut self, position: StreamPosition) {
+        self.stream_workspace_id = Some(position.workspace_id);
+        self.stream_id = Some(position.id);
     }
 }

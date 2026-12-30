@@ -15,11 +15,10 @@ use super::models::{
 use super::repo::CustomResponseRepo;
 use crate::audit::{self, AuditAction, AuditEntry, ClientIp};
 use crate::authz;
+use crate::messaging::posting::{self, Followers, Kind, Post};
 use crate::messaging::publisher::{EventPublisher, Staged};
 use crate::messaging::service::thread_root;
 use crate::state::AppState;
-use crate::threads::publisher::announce_reply;
-use crate::threads::repo::ReplyFollows;
 use crate::workspace::models::{WhoMay, WorkspaceMember, WorkspaceRole};
 use crate::workspace_bots::models::{WorkspaceBot, WorkspaceBotKind};
 use crate::workspace_bots::repo::{BotIdentity, WorkspaceBotRepo};
@@ -63,10 +62,8 @@ async fn require_viewer(
     }
     let workspace = state
         .workspace_service
-        .repo
-        .find_workspace_by_id(workspace_id)
-        .await?
-        .ok_or_else(|| AppError::NotFound("Workspace not found".into()))?;
+        .require_workspace(workspace_id)
+        .await?;
     let can_edit = WhoMay::of(&workspace.settings, WhoMay::CUSTOM_RESPONDERS).allows(&member.role);
     Ok((member, can_edit))
 }
@@ -319,44 +316,26 @@ pub async fn answer(
         return Ok(None);
     };
     let (bot_id, joined) = ensure_bot_in(state, &mut tx, heard.workspace_id).await?;
-    let reply = state
-        .message_repo
-        .create_bot_reply_in(
-            &mut tx,
-            heard.channel_id,
-            root.as_ref().map(|root| root.id),
-            bot_id,
-            text,
-            &serde_json::json!({}),
-            &[],
-        )
-        .await?;
-    if let Some(root) = &root {
-        state
-            .thread_repo
-            .follow_on_reply_in(
-                &mut tx,
-                ReplyFollows {
-                    root_message_id: root.id,
-                    workspace_id: heard.workspace_id,
-                    replier_id: bot_id,
-                    root_author_id: root.user_id,
-                    mentioned: &[],
-                    replied_at: reply.created_at,
-                },
-            )
-            .await?;
-    }
+    let (reply, effects) = posting::post_in(
+        state,
+        &mut tx,
+        Post {
+            workspace_id: heard.workspace_id,
+            channel_id: heard.channel_id,
+            author_id: bot_id,
+            content: text,
+            root: root.as_ref(),
+            mentioned: &[],
+            kind: Kind::App {
+                metadata: &serde_json::json!({}),
+                followed_by: Followers::AuthorAndAddressed,
+            },
+        },
+    )
+    .await?;
     CustomResponseRepo::record_reply_in(&mut tx, heard.message_id, reply.id).await?;
-    let staged = state
-        .publisher
-        .stage_message_created(&mut tx, &reply, heard.workspace_id, &[])
-        .await?;
     tx.commit().await?;
     announce_bot(state, joined).await;
-    state.publisher.dispatch(staged).await;
-    if let Some(root) = &root {
-        announce_reply(state, root.id, heard.workspace_id).await;
-    }
+    effects.dispatch(state).await;
     Ok(Some(reply.id))
 }

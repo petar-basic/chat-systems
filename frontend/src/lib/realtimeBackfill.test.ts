@@ -1,41 +1,31 @@
-import { describe, it, expect, afterEach, vi } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { QueryObserver } from '@tanstack/react-query';
 import { queryClient } from './queryClient';
-import { backfillAfterReconnect, refetchAfterGap } from './realtimeBackfill';
+import { backfillAfterReconnect, recoverWith, refetchAfterGap } from './realtimeBackfill';
 import { QUERY_KEYS } from '@/shared/constants';
 
 describe('realtimeBackfill', () => {
+  let leave: Array<() => void> = [];
+
+  beforeEach(() => {
+    leave = [
+      recoverWith({
+        openViews: [QUERY_KEYS.messagesAll()],
+        keptByFrames: [QUERY_KEYS.channels()],
+        readOnlyInUse: [QUERY_KEYS.threadStateAll()],
+      }),
+      recoverWith({ keptByFrames: [QUERY_KEYS.listsAll()] }),
+    ];
+  });
+
   afterEach(() => {
+    for (const off of leave) off();
     queryClient.clear();
     vi.restoreAllMocks();
   });
 
-  it('after a gap too long to replay, marks everything a missed event could have changed as stale', () => {
-    const missed = [
-      QUERY_KEYS.messages('c1'),
-      QUERY_KEYS.channelPins('c1'),
-      QUERY_KEYS.channelsUnread('w1'),
-      QUERY_KEYS.unreads('w1'),
-      QUERY_KEYS.sidebar('w1'),
-      QUERY_KEYS.unreadThreads('w1'),
-      QUERY_KEYS.threadState('m1'),
-      QUERY_KEYS.notificationUnreadCount('w1'),
-      QUERY_KEYS.later('w1'),
-      QUERY_KEYS.workspacesList('https://one.test'),
-      QUERY_KEYS.workspaceChannels('w1'),
-      QUERY_KEYS.workspaceMembers('w1'),
-      QUERY_KEYS.formerMembers('w1'),
-      QUERY_KEYS.inviteRequests('w1'),
-      QUERY_KEYS.channelLists('w1', 'c1'),
-      QUERY_KEYS.list('l1'),
-      QUERY_KEYS.listItems('l1'),
-      QUERY_KEYS.listComments('i1'),
-      QUERY_KEYS.customEmoji('w1'),
-      QUERY_KEYS.botApps('w1'),
-      QUERY_KEYS.activeApps('w1'),
-      QUERY_KEYS.appHome('a1'),
-      QUERY_KEYS.sentMessages('w1'),
-    ];
+  it('after a gap too long to replay, marks what every feature registered as stale, and stops once it leaves', () => {
+    const missed = [QUERY_KEYS.messages('c1'), QUERY_KEYS.list('l1')];
     for (const key of missed) queryClient.setQueryData(key, { cached: true });
     queryClient.setQueryData(QUERY_KEYS.currentUser(), { cached: true });
 
@@ -45,6 +35,13 @@ describe('realtimeBackfill', () => {
       expect(queryClient.getQueryState(key)?.isInvalidated, JSON.stringify(key)).toBe(true);
     }
     expect(queryClient.getQueryState(QUERY_KEYS.currentUser())?.isInvalidated).toBe(false);
+
+    for (const off of leave) off();
+    for (const key of missed) queryClient.setQueryData(key, { cached: true });
+    refetchAfterGap();
+    for (const key of missed) {
+      expect(queryClient.getQueryState(key)?.isInvalidated, JSON.stringify(key)).toBe(false);
+    }
   });
 
   it.each([

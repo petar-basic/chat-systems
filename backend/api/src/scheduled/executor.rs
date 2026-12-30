@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use super::models::ScheduledMessage;
 use crate::authz;
-use crate::messaging::models::NewMessage;
+use crate::messaging::posting::{self, Kind, Personal, Post, PostError};
 use crate::notifications::models::{NotificationData, NotificationType, SystemNotice};
 use crate::state::AppState;
 use shared_common::errors::AppError;
@@ -236,8 +236,7 @@ async fn authorize_channel(
 
     let workspace = state
         .workspace_service
-        .repo
-        .find_workspace_by_id(access.channel.workspace_id)
+        .find_workspace(access.channel.workspace_id)
         .await
         .map_err(internal)?;
     match workspace {
@@ -279,63 +278,30 @@ async fn post(
         tx.rollback().await.map_err(internal)?;
         return Ok(Outcome::Superseded);
     }
-    let message = state
-        .message_repo
-        .create_message_in(
-            &mut tx,
-            NewMessage {
-                channel_id: scheduled.channel_id,
-                user_id: scheduled.user_id,
-                content: &scheduled.content,
-                thread_parent_id: root.as_ref().map(|root| root.id),
-                also_in_channel: scheduled.also_in_channel,
-                forwarded_from: None,
-                gif: None,
-                client_message_id: None,
-                mentioned: &mentioned,
-            },
-        )
-        .await
-        .map_err(internal)?;
-    let message = crate::messaging::service::attach_in(
+    let (_, effects) = posting::post_in(
         state,
         &mut tx,
-        message,
-        &scheduled.attachment_ids,
-        &[],
-        scheduled.workspace_id,
-        scheduled.user_id,
+        Post {
+            workspace_id: scheduled.workspace_id,
+            channel_id: scheduled.channel_id,
+            author_id: scheduled.user_id,
+            content: &scheduled.content,
+            root: root.as_ref(),
+            mentioned: &mentioned,
+            kind: Kind::Person(Personal {
+                also_in_channel: scheduled.also_in_channel,
+                attachment_ids: &scheduled.attachment_ids,
+                ..Personal::default()
+            }),
+        },
     )
     .await
-    .map_err(|e| refused(e, DeliveryFailure::AttachmentGone))?;
-    if let Some(root) = &root {
-        state
-            .thread_repo
-            .follow_on_reply_in(
-                &mut tx,
-                crate::threads::repo::ReplyFollows {
-                    root_message_id: root.id,
-                    workspace_id: scheduled.workspace_id,
-                    replier_id: scheduled.user_id,
-                    root_author_id: root.user_id,
-                    mentioned: &mentioned,
-                    replied_at: message.created_at,
-                },
-            )
-            .await
-            .map_err(internal)?;
-    }
-    let staged = state
-        .publisher
-        .stage_message_created(&mut tx, &message, scheduled.workspace_id, &mentioned)
-        .await
-        .map_err(internal)?;
+    .map_err(|e| match e {
+        PostError::Attachments(e) => refused(e, DeliveryFailure::AttachmentGone),
+        other => internal(AppError::from(other)),
+    })?;
     tx.commit().await.map_err(internal)?;
-
-    state.publisher.dispatch(staged).await;
-    if let Some(root) = &root {
-        crate::threads::publisher::announce_reply(state, root.id, scheduled.workspace_id).await;
-    }
+    effects.dispatch(state).await;
 
     Ok(Outcome::Sent)
 }

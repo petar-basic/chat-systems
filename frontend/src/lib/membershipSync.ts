@@ -1,9 +1,11 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { globalEventBus } from './globalEventBus';
+import { recoverWith } from './realtimeBackfill';
 import { QUERY_KEYS } from '@/shared/constants';
 
 export function syncMembershipFrames(queryClient: QueryClient): Array<() => void> {
   return [
+    recoverWith({ keptByFrames: [QUERY_KEYS.workspaces(), QUERY_KEYS.channels()] }),
     globalEventBus.on('workspace.joined', () => {
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.workspaces() });
     }),

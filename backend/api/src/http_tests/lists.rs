@@ -222,7 +222,7 @@ async fn a_list_is_seen_and_edited_exactly_as_its_conversation(pool: PgPool) {
 
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(
             public,
             guest_id,
@@ -1337,7 +1337,7 @@ async fn views_are_shared_checked_and_follow_their_columns(pool: PgPool) {
 async fn join(state: &crate::state::AppState, channel: Uuid, user: Uuid) {
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(
             channel,
             user,

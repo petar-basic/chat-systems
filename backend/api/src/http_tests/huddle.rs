@@ -133,7 +133,7 @@ async fn a_guest_rings_only_somebody_they_could_message(pool: PgPool) {
     for member in [mate_id, guest_id] {
         state
             .workspace_service
-            .repo
+            .repo()
             .add_channel_member(
                 shared,
                 member,
@@ -820,11 +820,9 @@ async fn seed_session(
     started_by: uuid::Uuid,
 ) -> uuid::Uuid {
     let huddle_id = uuid::Uuid::new_v4();
-    let mut tx = state.pool.begin().await.expect("begin");
     let message = state
         .message_repo
-        .create_system_message_in(
-            &mut tx,
+        .create_system_message(
             channel_id,
             started_by,
             "started a huddle",
@@ -832,6 +830,7 @@ async fn seed_session(
         )
         .await
         .expect("message");
+    let mut tx = state.pool.begin().await.expect("begin");
     HuddleRepo::start_session_in(
         &mut tx,
         NewSession {

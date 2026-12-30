@@ -481,53 +481,59 @@ impl CalendarRepo {
         Ok(result.rows_affected() > 0)
     }
 
-    pub async fn claim_reminders(&self, now: DateTime<Utc>) -> sqlx::Result<Vec<DueReminder>> {
+    pub async fn due_reminders(&self, now: DateTime<Utc>) -> sqlx::Result<Vec<DueReminder>> {
         sqlx::query_as!(
             DueReminder,
-            r#"UPDATE calendar_events e SET reminded_at = $1
-                 FROM calendar_syncs s, workspace_apps a, users u
-                WHERE s.workspace_id = e.workspace_id AND s.user_id = e.user_id
-                  AND s.provider = e.provider
-                  AND a.workspace_id = e.workspace_id AND a.provider = e.provider AND a.enabled
-                  AND u.id = e.user_id
-                  AND s.reminders_on AND e.attending AND NOT e.all_day
-                  AND e.kind <> 'out_of_office' AND e.reminded_at IS NULL
-                  AND e.starts_at > $1::timestamptz - interval '30 seconds'
-                  AND e.starts_at <= $1::timestamptz + interval '60 seconds'
-            RETURNING e.workspace_id, e.user_id, e.provider, e.event_id, e.title, e.private,
-                      e.join_url,
+            r#"SELECT e.workspace_id, e.user_id, e.provider, e.event_id, e.title, e.private,
+                      e.join_url, e.starts_at,
                       e.starts_at AT TIME ZONE COALESCE(u.timezone, 'UTC') AS "starts_local!",
                       e.ends_at AT TIME ZONE COALESCE(u.timezone, 'UTC') AS "ends_local!",
                       u.preferences->>'language' AS language,
-                      u.preferences->>'clock' AS clock"#,
+                      u.preferences->>'clock' AS clock
+                 FROM calendar_events e
+                 JOIN calendar_syncs s
+                   ON s.workspace_id = e.workspace_id AND s.user_id = e.user_id
+                  AND s.provider = e.provider
+                 JOIN workspace_apps a
+                   ON a.workspace_id = e.workspace_id AND a.provider = e.provider AND a.enabled
+                 JOIN users u ON u.id = e.user_id
+                WHERE s.reminders_on AND e.attending AND NOT e.all_day
+                  AND e.kind <> 'out_of_office' AND e.reminded_at IS NULL
+                  AND e.starts_at > $1::timestamptz - interval '30 seconds'
+                  AND e.starts_at <= $1::timestamptz + interval '60 seconds'
+                ORDER BY e.starts_at"#,
             now
         )
         .fetch_all(&self.pool)
         .await
     }
 
-    pub async fn release_reminder(&self, reminder: &DueReminder) -> sqlx::Result<()> {
-        sqlx::query!(
-            "UPDATE calendar_events SET reminded_at = NULL
-              WHERE workspace_id = $1 AND user_id = $2 AND provider = $3 AND event_id = $4",
+    pub async fn mark_reminded_in(
+        conn: &mut PgConnection,
+        reminder: &DueReminder,
+    ) -> sqlx::Result<bool> {
+        let result = sqlx::query!(
+            "UPDATE calendar_events SET reminded_at = NOW()
+              WHERE workspace_id = $1 AND user_id = $2 AND provider = $3 AND event_id = $4
+                AND starts_at = $5 AND reminded_at IS NULL",
             reminder.workspace_id,
             reminder.user_id,
             reminder.provider,
-            reminder.event_id
+            reminder.event_id,
+            reminder.starts_at
         )
-        .execute(&self.pool)
+        .execute(conn)
         .await?;
-        Ok(())
+        Ok(result.rows_affected() == 1)
     }
 
-    pub async fn claim_agendas(&self, now: DateTime<Utc>) -> sqlx::Result<Vec<DueAgenda>> {
+    pub async fn due_agendas(&self, now: DateTime<Utc>) -> sqlx::Result<Vec<DueAgenda>> {
         sqlx::query_as!(
             DueAgenda,
             r#"WITH due AS (
-                   SELECT s.workspace_id, s.user_id, s.provider,
+                   SELECT s.workspace_id, s.user_id, s.provider, s.agenda_at, s.agenda_sent_on,
                           COALESCE(u.timezone, 'UTC') AS timezone,
                           ($1 AT TIME ZONE COALESCE(u.timezone, 'UTC')) AS local_now,
-                          s.agenda_at,
                           u.preferences->>'language' AS language,
                           u.preferences->>'clock' AS clock
                      FROM calendar_syncs s
@@ -536,19 +542,39 @@ impl CalendarRepo {
                        ON a.workspace_id = s.workspace_id AND a.provider = s.provider AND a.enabled
                     WHERE s.agenda_on AND s.last_synced_at IS NOT NULL
                )
-               UPDATE calendar_syncs s SET agenda_sent_on = due.local_now::date
+               SELECT workspace_id, user_id, provider, local_now::date AS "day!",
+                      timezone AS "timezone!", language, clock
                  FROM due
-                WHERE s.workspace_id = due.workspace_id AND s.user_id = due.user_id
-                  AND s.provider = due.provider
-                  AND s.agenda_sent_on IS DISTINCT FROM due.local_now::date
-                  AND due.local_now >= due.local_now::date + due.agenda_at
-                  AND due.local_now < due.local_now::date + due.agenda_at + interval '2 hours'
-            RETURNING s.workspace_id, s.user_id, s.provider, due.local_now::date AS "day!",
-                      due.timezone AS "timezone!", due.language, due.clock"#,
+                WHERE agenda_sent_on IS DISTINCT FROM local_now::date
+                  AND local_now >= local_now::date + agenda_at
+                  AND local_now < local_now::date + agenda_at + interval '2 hours'"#,
             now
         )
         .fetch_all(&self.pool)
         .await
+    }
+
+    pub async fn mark_agenda_sent(&self, agenda: &DueAgenda) -> sqlx::Result<bool> {
+        let mut conn = self.pool.acquire().await?;
+        Self::mark_agenda_sent_in(&mut conn, agenda).await
+    }
+
+    pub async fn mark_agenda_sent_in(
+        conn: &mut PgConnection,
+        agenda: &DueAgenda,
+    ) -> sqlx::Result<bool> {
+        let result = sqlx::query!(
+            "UPDATE calendar_syncs SET agenda_sent_on = $4
+              WHERE workspace_id = $1 AND user_id = $2 AND provider = $3
+                AND agenda_sent_on IS DISTINCT FROM $4",
+            agenda.workspace_id,
+            agenda.user_id,
+            agenda.provider,
+            agenda.day
+        )
+        .execute(conn)
+        .await?;
+        Ok(result.rows_affected() == 1)
     }
 
     pub async fn day_events(&self, agenda: &DueAgenda) -> sqlx::Result<Vec<AgendaEvent>> {

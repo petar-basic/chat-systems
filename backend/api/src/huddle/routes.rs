@@ -21,6 +21,7 @@ use super::{service, sfu};
 use crate::authz;
 use crate::conversations::service::{open_direct, require_reachable};
 use crate::dto::{DataList, StatusResponse};
+use crate::messaging::posting::{self, Kind, Post};
 use crate::middleware::AuthUser;
 use crate::state::AppState;
 
@@ -212,20 +213,22 @@ async fn start_huddle(
 
     let huddle_id = Uuid::new_v4();
     let mut tx = state.pool.begin().await?;
-    let msg = state
-        .message_repo
-        .create_system_message_in(
-            &mut tx,
-            posted_in,
-            auth.user_id,
-            "started a huddle",
-            serde_json::json!({
-                "kind": "huddle_started",
-                "huddle_id": huddle_id,
-                "initiator_id": auth.user_id,
-            }),
-        )
-        .await?;
+    let (msg, effects) = posting::post_in(
+        &state,
+        &mut tx,
+        Post {
+            workspace_id: ws_id,
+            channel_id: posted_in,
+            author_id: auth.user_id,
+            content: "started a huddle",
+            root: None,
+            mentioned: &[],
+            kind: Kind::System {
+                metadata: serde_json::json!({ "kind": "huddle_started", "huddle_id": huddle_id, "initiator_id": auth.user_id }),
+            },
+        },
+    )
+    .await?;
     HuddleRepo::start_session_in(
         &mut tx,
         NewSession {
@@ -238,12 +241,8 @@ async fn start_huddle(
         },
     )
     .await?;
-    let staged = state
-        .publisher
-        .stage_message_created(&mut tx, &msg, ws_id, &[])
-        .await?;
     tx.commit().await?;
-    state.publisher.dispatch(staged).await;
+    effects.dispatch(&state).await;
 
     if let Some(channel_id) = channel_id {
         let _ = state

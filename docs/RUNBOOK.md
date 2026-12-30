@@ -2047,6 +2047,7 @@ on `:3004`). At minimum, alert on:
 | Service unhealthy | `/readyz` returns 5xx for > 2 min | DB/Redis down, or (realtime) the event consumer stalled — no real-time delivery |
 | Stale backup | newest `chatsystems-*.sql.gz` older than `26h` | the backup timer has silently stopped |
 | Disk pressure | backup/data volume > 85 % full | dumps will start failing |
+| Worker falling behind | `worker_oldest_unhandled_seconds` above 3600 for any `group` | after 24 hours, or 10 000 newer events in one workspace, the events it has not handled are gone |
 | Redis near its limit | `used_memory` above 80 % of `maxmemory` (`redis-cli INFO memory`) | at the limit Redis refuses writes: events arrive late and nobody can sign in (see [Redis memory](#redis-memory)) |
 
 Useful series exposed today: `http_requests_total`,
@@ -2054,7 +2055,8 @@ Useful series exposed today: `http_requests_total`,
 `realtime_consumer_heartbeat_age_seconds`, `realtime_events_total` (realtime);
 `file_text_backlog`, `file_text_extraction_total`, `phone_push_sent_total`,
 `phone_push_failed_total`, `phone_push_devices_pruned_total`,
-`worker_events_unhandled_total`, `worker_events_dropped_total` (worker, on `:3005`). A
+`worker_events_unhandled_total`, `worker_events_dropped_total`, `worker_events_waiting`,
+`worker_events_pending`, `worker_oldest_unhandled_seconds` (worker, on `:3005`). A
 `file_text_backlog` that stops falling while files are being posted means the
 extractor is stuck. The two `worker_events` counters carry the consumer in `group`:
 `worker_events_unhandled_total` counts tries that failed and left the event pending, and a rising
@@ -2066,6 +2068,15 @@ worker log, which carries the error. An error that will never go away counts too
 so a few counts with a healthy database point at one event rather than at an outage. Nothing is
 lost while `worker_events_dropped_total` stays flat. A dropped event cannot be recovered from
 the stream: its notifications, webhooks, workflow runs or response have to be redone by hand.
+
+Three gauges, refreshed every 30 seconds, say how far behind each consumer `group` is over all
+workspaces: `worker_events_waiting` (not read yet), `worker_events_pending` (read, not finished)
+and `worker_oldest_unhandled_seconds`. Every worker replica reports the same numbers, so take
+the `max`, not the `sum`. While the worker is down there is nothing to scrape; alert on the
+missing target too.
+
+A worker can be down for up to 24 hours without losing events, as long as no workspace
+publishes more than 10 000 of them meanwhile and Redis keeps its data.
 
 A rising `realtime_consumer_heartbeat_age_seconds` is the early signal that
 real-time delivery is wedged even while the process is still alive.

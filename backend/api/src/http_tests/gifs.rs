@@ -26,7 +26,7 @@ async fn team(app: &Router, state: &AppState) -> Team {
     let general = seed_channel(state, ws, owner_id, "gif-general", false).await;
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(
             general,
             ana_id,

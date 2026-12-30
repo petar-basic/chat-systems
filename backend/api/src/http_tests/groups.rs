@@ -139,7 +139,7 @@ async fn mentioning_a_group_notifies_only_the_members_who_are_in_the_channel(poo
     add_ws_member(&state, ws_id, inside_id, "member").await;
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(
             ch_id,
             inside_id,
@@ -214,7 +214,7 @@ async fn a_group_from_another_workspace_never_resolves(pool: PgPool) {
     add_ws_member(&state, theirs, member_id, "member").await;
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(
             ch_id,
             member_id,

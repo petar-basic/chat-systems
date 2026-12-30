@@ -546,7 +546,7 @@ async fn an_event_whose_handler_failed_is_handled_on_a_later_pass(pool: PgPool) 
     add_ws_member(&state, ws, member_id, "member").await;
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(
             ch,
             member_id,
@@ -614,4 +614,125 @@ async fn an_event_whose_handler_failed_is_handled_on_a_later_pass(pool: PgPool) 
     second.settle(&again, handled).await;
     assert_eq!(pending(&state, ws, &group_name).await, 0);
     assert_eq!(notified(&state, member_id).await, ["keyword"]);
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_stream_is_trimmed_only_past_what_every_consumer_handled(pool: PgPool) {
+    use crate::messaging::stream_group::CONSUMER_GROUPS;
+    use crate::messaging::stream_trim::{trim_stream, MAX_HELD};
+
+    let (app, state) = app_and_state(pool).await;
+    let (owner_id, _, token) = seed_and_login(&app, &state, "stream-owner", false).await;
+    let ws = seed_workspace(&state, owner_id, "Stream WS").await;
+    let ch = seed_channel(&state, ws, owner_id, "main", false).await;
+    let key = crate::messaging::publisher::workspace_stream(ws);
+    let mut conn = state.redis.clone();
+    let later = chrono::Utc::now() + chrono::Duration::hours(3);
+
+    say(&app, &token, ch, "work").await;
+    let written = stream_len(&state, ws).await;
+    for group in &CONSUMER_GROUPS[1..] {
+        join_at(&mut conn, &key, group, "$").await;
+    }
+
+    trim_stream(&mut conn, &key, later).await.expect("trim");
+    assert_eq!(
+        stream_len(&state, ws).await,
+        written,
+        "a group that never joined still owes every entry"
+    );
+
+    join_at(&mut conn, &key, CONSUMER_GROUPS[0], "0").await;
+    let _: redis::Value = redis::cmd("XREADGROUP")
+        .arg("GROUP")
+        .arg(CONSUMER_GROUPS[0])
+        .arg("replica")
+        .arg("STREAMS")
+        .arg(&key)
+        .arg(">")
+        .query_async(&mut conn)
+        .await
+        .expect("read without acknowledging");
+    trim_stream(&mut conn, &key, later).await.expect("trim");
+    assert_eq!(
+        stream_len(&state, ws).await,
+        written,
+        "an entry read and not acknowledged is still owed"
+    );
+
+    trim_stream(&mut conn, &key, later + MAX_HELD)
+        .await
+        .expect("trim");
+    assert_eq!(
+        stream_len(&state, ws).await,
+        0,
+        "a consumer that is gone for good does not hold a stream forever"
+    );
+    assert!(!indexed(&mut conn, &key).await);
+
+    say(&app, &token, ch, "work").await;
+    assert!(
+        indexed(&mut conn, &key).await,
+        "the next event puts the stream back in the index"
+    );
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn the_backlog_counts_what_a_group_has_not_read_or_acknowledged(pool: PgPool) {
+    use crate::messaging::stream_backlog::{backlogs_of, Backlog};
+    use crate::messaging::stream_group::CONSUMER_GROUPS;
+
+    let (app, state) = app_and_state(pool).await;
+    let (owner_id, _, token) = seed_and_login(&app, &state, "stream-owner", false).await;
+    let ws = seed_workspace(&state, owner_id, "Stream WS").await;
+    let ch = seed_channel(&state, ws, owner_id, "main", false).await;
+    let key = crate::messaging::publisher::workspace_stream(ws);
+    let mut conn = state.redis.clone();
+    let group = CONSUMER_GROUPS[0];
+
+    say(&app, &token, ch, "work").await;
+    join_at(&mut conn, &key, group, "$").await;
+    let handled = backlogs_of(&mut conn, &key).await.expect("backlog")[group];
+    assert_eq!(handled, Backlog::default());
+
+    say(&app, &token, ch, "work").await;
+    say(&app, &token, ch, "work").await;
+    let unread = backlogs_of(&mut conn, &key).await.expect("backlog")[group];
+    assert_eq!((unread.waiting, unread.pending), (2, 0));
+
+    let _: redis::Value = redis::cmd("XREADGROUP")
+        .arg("GROUP")
+        .arg(group)
+        .arg("replica")
+        .arg("COUNT")
+        .arg(1)
+        .arg("STREAMS")
+        .arg(&key)
+        .arg(">")
+        .query_async(&mut conn)
+        .await
+        .expect("read one");
+    let read = backlogs_of(&mut conn, &key).await.expect("backlog")[group];
+    assert_eq!((read.waiting, read.pending), (1, 1));
+    assert_eq!(read.oldest_ms, unread.oldest_ms, "the oldest is still owed");
+}
+
+async fn join_at(conn: &mut redis::aio::ConnectionManager, key: &str, group: &str, from: &str) {
+    let _: () = redis::cmd("XGROUP")
+        .arg("CREATE")
+        .arg(key)
+        .arg(group)
+        .arg(from)
+        .query_async(conn)
+        .await
+        .expect("join the stream");
+}
+
+async fn indexed(conn: &mut redis::aio::ConnectionManager, key: &str) -> bool {
+    redis::cmd("SISMEMBER")
+        .arg(STREAM_INDEX_KEY)
+        .arg(key)
+        .query_async(conn)
+        .await
+        .expect("the index")
 }

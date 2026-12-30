@@ -113,8 +113,7 @@ async fn respond(
     let found = match parse(&state.config.secrets_keys, token) {
         Some((user_id, workspace_id)) => state
             .workspace_service
-            .repo
-            .find_workspace_by_id(workspace_id)
+            .find_workspace(workspace_id)
             .await?
             .map(|workspace| (user_id, workspace)),
         None => None,

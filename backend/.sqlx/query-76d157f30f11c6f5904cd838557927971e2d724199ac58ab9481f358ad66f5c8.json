@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE calendar_events SET reminded_at = NOW()\n              WHERE workspace_id = $1 AND user_id = $2 AND provider = $3 AND event_id = $4\n                AND starts_at = $5 AND reminded_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "76d157f30f11c6f5904cd838557927971e2d724199ac58ab9481f358ad66f5c8"
+}

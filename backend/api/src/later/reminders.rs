@@ -2,7 +2,10 @@ use std::sync::Arc;
 
 use tracing::{info, warn};
 
+use shared_common::errors::{AppError, AppResult};
+
 use super::models::DueReminder;
+use crate::messaging::publisher::EventPublisher;
 use crate::notifications::models::NotificationData;
 use crate::state::AppState;
 
@@ -12,13 +15,15 @@ const SYNC_DUE_EVERY: u32 = 20;
 /// A reminder names a channel, and the target may have lost access to it since
 /// it was written. Delivering it anyway leaks the channel's existence and, with
 /// a message link, a route into a conversation they can no longer read.
-pub async fn is_deliverable(state: &AppState, reminder: &DueReminder) -> bool {
+pub async fn is_deliverable(state: &AppState, reminder: &DueReminder) -> AppResult<bool> {
     let Some(channel_id) = reminder.channel_id else {
-        return true;
+        return Ok(true);
     };
-    crate::authz::require_channel_access(state, channel_id, reminder.user_id)
-        .await
-        .is_ok()
+    match crate::authz::require_channel_access(state, channel_id, reminder.user_id).await {
+        Ok(_) => Ok(true),
+        Err(e @ (AppError::Database(_) | AppError::Internal(_))) => Err(e),
+        Err(_) => Ok(false),
+    }
 }
 
 pub async fn start_checker(state: Arc<AppState>) {
@@ -30,16 +35,7 @@ pub async fn start_checker(state: Arc<AppState>) {
         }
         tick = tick.wrapping_add(1);
         tokio::time::sleep(CHECK_EVERY).await;
-        let due = match state.later_repo.claim_due().await {
-            Ok(due) => due,
-            Err(e) => {
-                warn!("Failed to claim due reminders: {e}");
-                continue;
-            }
-        };
-        for reminder in due {
-            deliver(&state, &reminder).await;
-        }
+        remind_due(&state).await;
         let closed = crate::polls::service::close_due(&state).await;
         if closed > 0 {
             info!(closed, "Closed polls that reached their closing time");
@@ -58,13 +54,40 @@ pub async fn sync_list_due(state: &AppState, only_list: Option<uuid::Uuid>) {
     }
 }
 
-async fn deliver(state: &AppState, reminder: &DueReminder) {
-    if !is_deliverable(state, reminder).await {
+pub async fn remind_due(state: &AppState) -> usize {
+    let due = match state.later_repo.due().await {
+        Ok(due) => due,
+        Err(e) => {
+            warn!("Failed to list due reminders: {e}");
+            return 0;
+        }
+    };
+    let mut reminded = 0;
+    for reminder in due {
+        match deliver(state, &reminder).await {
+            Ok(true) => reminded += 1,
+            Ok(false) => {}
+            Err(e) => {
+                warn!(reminder_id = %reminder.id, "reminder stays due, it could not be sent: {e}");
+            }
+        }
+    }
+    reminded
+}
+
+async fn deliver(state: &AppState, reminder: &DueReminder) -> AppResult<bool> {
+    let deliverable = is_deliverable(state, reminder).await?;
+    let mut tx = state.pool.begin().await?;
+    if !state.later_repo.mark_reminded_in(&mut tx, reminder).await? {
+        return Ok(false);
+    }
+    if !deliverable {
+        tx.commit().await?;
         warn!(
             reminder_id = %reminder.id,
             "reminder dropped: the target no longer has access to the channel"
         );
-        return;
+        return Ok(false);
     }
     let data = NotificationData {
         channel_id: reminder.channel_id,
@@ -79,14 +102,10 @@ async fn deliver(state: &AppState, reminder: &DueReminder) {
         reminder.text.as_deref(),
         &data,
     );
-    // The claim already stamped it; put it back if it never went out, so a
-    // claim followed by a failure is a retry rather than a loss.
-    if let Err(e) = state.publisher.publish("notification.push", event).await {
-        warn!("failed to publish reminder notification: {e}");
-        if let Err(e) = state.later_repo.release(reminder.id).await {
-            warn!("failed to release undelivered reminder: {e}");
-        }
-        return;
-    }
+    let staged =
+        EventPublisher::stage(&mut tx, "notification.push", reminder.workspace_id, event).await?;
+    tx.commit().await?;
+    state.publisher.dispatch(staged).await;
     super::publisher::announce(state, reminder.user_id, reminder.workspace_id).await;
+    Ok(true)
 }

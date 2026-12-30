@@ -31,10 +31,10 @@ instead of building from source (see [Upgrade](docs/RUNBOOK.md#upgrade)).
 - Every API route moves from `/api` to `/api/v1`, and the realtime socket from `/ws` to
   `/ws/v1`. Nothing answers at the old paths, and nothing redirects. Restart `api`,
   `realtime`, `worker` and `frontend` together. The `api` runs migrations 128 to
-  131 on start: 128 moves the file links stored in profiles, workspace icons and messages to
+  132 on start: 128 moves the file links stored in profiles, workspace icons and messages to
   the new path, 129 adds the table of phones that take pushes, 130 adds a column to the
-  record of who is in a huddle and an index on the event outbox, and 131 adds an index on the
-  huddles that are still open.
+  record of who is in a huddle and an index on the event outbox, 131 adds an index on the
+  huddles that are still open, and 132 adds the table of who was notified about which event.
 - The first time the new `worker` starts, it ends every old huddle that is still open and has
   nobody recorded in it: up to 100 every 15 seconds, oldest first. The message of each then
   says *Nobody joined*, and nobody is notified.
@@ -97,6 +97,18 @@ instead of building from source (see [Upgrade](docs/RUNBOOK.md#upgrade)).
 
 ### Fixed
 
+- After switching workspaces, a reconnect could miss events of the workspace you came back to.
+  The app now keeps its place in each workspace separately.
+- A reminder whose push could not be queued stays due and is tried again. Before, it was marked
+  as sent and lost.
+- A calendar reminder or daily agenda that could not be sent is tried again. Before, a failed
+  agenda was skipped for that day, and a `worker` that stopped midway lost the reminder.
+- When notifying one person about a message fails, the retry reaches only the people the first
+  try missed. Before, they got no notification.
+- Events a stopped or stuck `worker` has not handled are kept for up to 24 hours instead of one,
+  up to 10 000 in a workspace. Three new metrics show how far behind each consumer is: see
+  [Alerts worth wiring](docs/RUNBOOK.md#alerts-worth-wiring) in the RUNBOOK.
+- Copies of forwarded files are removed when the message carrying them could not be saved.
 - A lost connection to LiveKit now says so and takes you out of the call. Before, the call
   stayed on screen with nothing coming through.
 - Joining a huddle you are already in from another window or device ends it in the first one,

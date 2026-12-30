@@ -348,7 +348,7 @@ async fn erased_and_suspended_accounts_stay_out_of_the_member_list_unless_asked_
         add_ws_member(&state, ws_id, user, role).await;
         state
             .workspace_service
-            .repo
+            .repo()
             .add_channel_member(ch, user, &crate::workspace::models::ChannelRole::Member)
             .await
             .expect("join");
@@ -986,7 +986,7 @@ async fn a_guest_sees_only_the_people_they_share_a_channel_with(pool: PgPool) {
     for member in [shared_id, guest_id] {
         state
             .workspace_service
-            .repo
+            .repo()
             .add_channel_member(
                 shared_channel,
                 member,
@@ -1581,7 +1581,7 @@ async fn post(app: &axum::Router, token: &str, channel: uuid::Uuid, content: &st
 async fn join(state: &crate::state::AppState, channel: uuid::Uuid, user_id: uuid::Uuid) {
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(
             channel,
             user_id,

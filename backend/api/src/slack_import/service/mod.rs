@@ -8,6 +8,7 @@ use shared_common::errors::{AppError, AppResult};
 
 use crate::state::AppState;
 use crate::workspace::models::ChannelType;
+use crate::workspace::repo::WorkspaceRepo;
 
 use super::files::SlackClient;
 use super::models::*;
@@ -28,6 +29,7 @@ pub(crate) type Target = Uuid;
 /// on it would attribute somebody's history to a stranger.
 pub struct Import<'a> {
     pub(crate) state: &'a Arc<AppState>,
+    pub(crate) workspaces: WorkspaceRepo,
     pub(crate) slack: &'a dyn SlackClient,
     pub(crate) workspace_id: Uuid,
     /// Imported channels are created by the workspace owner: Slack's creator may
@@ -61,14 +63,14 @@ impl<'a> Import<'a> {
     ) -> AppResult<Self> {
         let owner_id = state
             .workspace_service
-            .repo
-            .find_workspace_by_id(workspace_id)
+            .find_workspace(workspace_id)
             .await?
             .ok_or_else(|| AppError::NotFound("No such workspace".into()))?
             .owner_id;
 
         Ok(Self {
             state,
+            workspaces: WorkspaceRepo::new(state.pool.clone()),
             slack,
             workspace_id,
             owner_id,

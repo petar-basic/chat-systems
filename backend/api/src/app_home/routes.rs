@@ -113,8 +113,7 @@ async fn app_home_opened(
     let with_app = matches!(access.channel.channel_type, ChannelType::Dm)
         && state
             .workspace_service
-            .repo
-            .get_channel_member(req.channel_id, app.bot_user_id)
+            .find_channel_member(req.channel_id, app.bot_user_id)
             .await?
             .is_some();
     if !with_app {
@@ -239,8 +238,7 @@ async fn publish_app_home(
     }
     state
         .workspace_service
-        .repo
-        .get_member(app.workspace_id, req.user_id)
+        .find_member(app.workspace_id, req.user_id)
         .await?
         .filter(|member| !member.is_bot)
         .ok_or_else(|| AppError::Validation("user_id: not a person in this workspace".into()))?;

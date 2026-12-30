@@ -675,7 +675,7 @@ async fn browse_lists_public_channels_with_membership_and_counts(pool: PgPool) {
     add_ws_member(&state, ws_id, browser_id, "member").await;
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(joined, browser_id, &ChannelRole::Member)
         .await
         .expect("precondition: join one channel");
@@ -864,7 +864,7 @@ async fn join_rejects_archived_channels(pool: PgPool) {
     let ch_id = seed_channel(&state, ws_id, owner_id, "old-room", false).await;
     state
         .workspace_service
-        .repo
+        .repo()
         .set_archived(&mut state.pool.acquire().await.expect("conn"), ch_id, true)
         .await
         .expect("precondition: archive");
@@ -894,7 +894,7 @@ async fn channel_admin_can_rename_and_archive_their_own_channel(pool: PgPool) {
     add_ws_member(&state, ws_id, manager_id, "member").await;
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(ch_id, manager_id, &ChannelRole::Admin)
         .await
         .expect("precondition: channel admin");
@@ -937,7 +937,7 @@ async fn plain_member_still_cannot_rename_or_archive_a_channel(pool: PgPool) {
     add_ws_member(&state, ws_id, member_id, "member").await;
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(ch_id, member_id, &ChannelRole::Member)
         .await
         .expect("precondition: plain channel member");
@@ -982,7 +982,7 @@ async fn channel_admin_can_promote_and_demote_channel_members(pool: PgPool) {
     add_ws_member(&state, ws_id, member_id, "member").await;
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(ch_id, member_id, &ChannelRole::Member)
         .await
         .expect("precondition: channel member");
@@ -1104,7 +1104,7 @@ async fn adding_to_a_private_channel_requires_belonging_to_it(pool: PgPool) {
 
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(ch_id, outsider_id, &ChannelRole::Member)
         .await
         .expect("join the private channel");
@@ -1135,7 +1135,7 @@ async fn guests_cannot_add_channel_members_and_outsiders_cannot_be_added(pool: P
     add_ws_member(&state, ws_id, guest_id, "guest").await;
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(ch_id, guest_id, &ChannelRole::Member)
         .await
         .expect("precondition: guest belongs to the channel");
@@ -1179,7 +1179,7 @@ async fn channel_admin_can_remove_another_member(pool: PgPool) {
     add_ws_member(&state, ws_id, manager_id, "member").await;
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(ch_id, manager_id, &ChannelRole::Admin)
         .await
         .expect("precondition: channel admin");
@@ -1187,7 +1187,7 @@ async fn channel_admin_can_remove_another_member(pool: PgPool) {
     add_ws_member(&state, ws_id, victim_id, "member").await;
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(ch_id, victim_id, &ChannelRole::Member)
         .await
         .expect("precondition: channel member");
@@ -1218,7 +1218,7 @@ async fn a_guest_channel_admin_still_cannot_moderate(pool: PgPool) {
     add_ws_member(&state, ws_id, guest_id, "guest").await;
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(ch_id, guest_id, &ChannelRole::Admin)
         .await
         .expect("precondition: guest carries the channel admin role");
@@ -1293,7 +1293,7 @@ async fn sending_counts_for_everyone_but_the_author(pool: PgPool) {
     add_ws_member(&state, ws, reader_id, "member").await;
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(ch, reader_id, &ChannelRole::Member)
         .await
         .expect("join");
@@ -1334,7 +1334,7 @@ async fn a_mention_counts_separately_from_the_unread_total(pool: PgPool) {
     add_ws_member(&state, ws, reader_id, "member").await;
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(ch, reader_id, &ChannelRole::Member)
         .await
         .expect("join");
@@ -1374,7 +1374,7 @@ async fn marking_read_clears_both_counters(pool: PgPool) {
     add_ws_member(&state, ws, reader_id, "member").await;
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(ch, reader_id, &ChannelRole::Member)
         .await
         .expect("join");
@@ -1413,7 +1413,7 @@ async fn deleting_an_unread_message_takes_it_off_the_count(pool: PgPool) {
     add_ws_member(&state, ws, reader_id, "member").await;
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(ch, reader_id, &ChannelRole::Member)
         .await
         .expect("join");
@@ -1458,7 +1458,7 @@ async fn muting_a_channel_does_not_change_its_unread_count(pool: PgPool) {
     add_ws_member(&state, ws, reader_id, "member").await;
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(ch, reader_id, &ChannelRole::Member)
         .await
         .expect("join");
@@ -1501,7 +1501,7 @@ async fn the_reconciler_corrects_a_drifted_counter(pool: PgPool) {
     add_ws_member(&state, ws, reader_id, "member").await;
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(ch, reader_id, &ChannelRole::Member)
         .await
         .expect("join");
@@ -1547,7 +1547,7 @@ async fn the_unread_endpoint_reports_counts(pool: PgPool) {
     add_ws_member(&state, ws, reader_id, "member").await;
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(ch, reader_id, &ChannelRole::Member)
         .await
         .expect("join");
@@ -1755,7 +1755,7 @@ async fn an_announcement_channel_refuses_every_way_a_member_could_post(pool: PgP
     add_ws_member(&state, ws_id, member_id, "member").await;
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(ch_id, member_id, &ChannelRole::Member)
         .await
         .expect("add the member to the channel");
@@ -1842,7 +1842,7 @@ async fn reading_and_reacting_are_untouched_by_the_policy(pool: PgPool) {
     add_ws_member(&state, ws_id, member_id, "member").await;
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(ch_id, member_id, &ChannelRole::Member)
         .await
         .expect("add the member");
@@ -1892,7 +1892,7 @@ async fn moderators_post_and_only_moderators_change_the_policy(pool: PgPool) {
     add_ws_member(&state, ws_id, member_id, "member").await;
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(ch_id, member_id, &ChannelRole::Member)
         .await
         .expect("add the member");
@@ -2056,7 +2056,7 @@ async fn nothing_in_an_archived_channel_changes_until_it_is_unarchived(pool: PgP
     add_ws_member(&state, ws_id, outsider_id, "member").await;
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(ch_id, other_id, &ChannelRole::Member)
         .await
         .expect("precondition: member");
@@ -2245,7 +2245,7 @@ async fn channel_and_workspace_admins_unarchive_and_a_member_cannot(pool: PgPool
     add_ws_member(&state, ws_id, manager_id, "member").await;
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(ch_id, manager_id, &ChannelRole::Admin)
         .await
         .expect("precondition: channel admin");
@@ -2253,7 +2253,7 @@ async fn channel_and_workspace_admins_unarchive_and_a_member_cannot(pool: PgPool
     add_ws_member(&state, ws_id, member_id, "member").await;
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(ch_id, member_id, &ChannelRole::Member)
         .await
         .expect("precondition: plain member");

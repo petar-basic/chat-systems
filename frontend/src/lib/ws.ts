@@ -8,6 +8,16 @@ export type WsConnectionStatus = 'connecting' | 'connected' | 'disconnected';
 
 type EventHandler = (event: ServerEvent) => void;
 
+interface PlacedFrame {
+  event: ServerEvent;
+  streamId: string;
+}
+
+interface Replay {
+  held: PlacedFrame[];
+  timeout: ReturnType<typeof setTimeout>;
+}
+
 export class WebSocketClient {
   private ws: WebSocket | null = null;
   private handlers: Map<string, Set<EventHandler>> = new Map();
@@ -31,8 +41,8 @@ export class WebSocketClient {
   private wanted = false;
   private lastFrameAt = 0;
   private seenFrames = new Set<string>();
-  private replays = new Map<string, string>();
-  private reappliedInReplay = false;
+  private followed = new Set<string>();
+  private replays = new Map<string, Replay>();
   private missedFrames = false;
   private gapTimer: ReturnType<typeof setTimeout> | null = null;
   private lastGapAt = -Infinity;
@@ -41,6 +51,8 @@ export class WebSocketClient {
   private leavesInDoubt = new Map<string, number>();
 
   private reconnectListeners = new Set<() => void>();
+  private readonly stopWatchingActivity: () => void;
+  private readonly disposal = new AbortController();
 
   addReconnectListener(listener: () => void): () => void {
     this.reconnectListeners.add(listener);
@@ -59,6 +71,7 @@ export class WebSocketClient {
   private static readonly RECONNECT_CAP_MS = 30000;
   private static readonly PROBE_TIMEOUT_MS = 2000;
   private static readonly SEEN_FRAMES_LIMIT = 2000;
+  private static readonly HELD_FRAMES_LIMIT = 2000;
   private static readonly GAP_SETTLE_MS = 1000;
   private static readonly GAP_SPREAD_MS = 4000;
   private static readonly GAP_SPACING_MS = 30000;
@@ -72,21 +85,26 @@ export class WebSocketClient {
     this.instanceUrl = instanceUrl;
     this.wsUrl = wsUrl;
     this.getToken = getToken;
-    watchActivity((active) => {
+    this.stopWatchingActivity = watchActivity((active) => {
       this.active = active;
       this.send({ type: 'activity', active });
     });
     if (typeof window === 'undefined') return;
-    window.addEventListener('online', () => this.wake());
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') this.wake();
-    });
+    const { signal } = this.disposal;
+    window.addEventListener('online', () => this.wake(), { signal });
+    document.addEventListener(
+      'visibilitychange',
+      () => {
+        if (document.visibilityState === 'visible') this.wake();
+      },
+      { signal },
+    );
   }
 
   connect() {
     this.wanted = true;
     this.connectSeq += 1;
-    this.stopGapTimer();
+    this.stopFollowing();
     if (this.ws) {
       this.ws.onclose = null;
       this.ws.close();
@@ -131,7 +149,6 @@ export class WebSocketClient {
       this.reconnectAttempts = 0;
       if (this.connectionId) this.previousConnectionId = this.connectionId;
       this.connectionId = null;
-      this.abandonReplays();
       this.onStatusChange?.('connected');
       logger.info(
         'WebSocketClient',
@@ -174,7 +191,7 @@ export class WebSocketClient {
     };
 
     this.ws.onclose = (evt) => {
-      this.stopGapTimer();
+      this.stopFollowing();
       this.onStatusChange?.('disconnected');
       // The gateway closes with SESSION_REVOKED when the session is no longer
       // valid. Reconnecting would loop against a handshake that can only fail.
@@ -200,12 +217,19 @@ export class WebSocketClient {
     };
   }
 
+  dispose() {
+    this.disconnect();
+    this.stopWatchingActivity();
+    this.disposal.abort();
+    this.reconnectListeners.clear();
+    this.handlers.clear();
+  }
+
   disconnect() {
     this.wanted = false;
     this.connectSeq += 1;
-    this.stopGapTimer();
+    this.stopFollowing();
     this.missedFrames = false;
-    this.replays.clear();
     this.leavesInDoubt.clear();
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
@@ -244,7 +268,7 @@ export class WebSocketClient {
 
   private restart() {
     this.connectSeq += 1;
-    this.stopGapTimer();
+    this.stopFollowing();
     if (this.ws) {
       this.ws.onclose = null;
       this.ws.close();
@@ -289,18 +313,89 @@ export class WebSocketClient {
   private requestWorkspace(workspace_id: string) {
     const from = this.lastEventId.get(workspace_id);
     this.send({ type: 'subscribe', workspace_id, last_event_id: from });
-    if (from && this.ws?.readyState === WebSocket.OPEN && !this.replays.has(workspace_id)) {
-      this.replays.set(workspace_id, from);
+    if (this.ws?.readyState === WebSocket.OPEN) {
+      this.followed.add(workspace_id);
+      if (from && !this.replays.has(workspace_id)) this.openReplay(workspace_id);
     }
     this.scheduleGapReport();
   }
 
-  private abandonReplays() {
-    for (const [workspaceId, from] of this.replays) {
-      if (this.lastEventId.get(workspaceId) !== from) this.missedFrames = true;
-    }
+  private stopFollowing() {
+    this.stopGapTimer();
+    this.replays.forEach((replay) => clearTimeout(replay.timeout));
     this.replays.clear();
-    this.reappliedInReplay = false;
+    this.followed.clear();
+  }
+
+  private openReplay(workspaceId: string) {
+    const timeout = setTimeout(() => this.giveUpOnReplay(workspaceId), WebSocketClient.REPLAY_WAIT_MS);
+    this.replays.set(workspaceId, { held: [], timeout });
+  }
+
+  private giveUpOnReplay(workspaceId: string) {
+    this.missedFrames = true;
+    this.closeReplay(workspaceId);
+  }
+
+  private closeReplay(workspaceId: string) {
+    const replay = this.replays.get(workspaceId);
+    if (replay) {
+      clearTimeout(replay.timeout);
+      this.replays.delete(workspaceId);
+      this.applyHeld(workspaceId, replay.held);
+    }
+    this.scheduleGapReport();
+  }
+
+  private applyHeld(workspaceId: string, held: PlacedFrame[]) {
+    const once = new Map(held.map((frame) => [frameKey(workspaceId, frame), frame]));
+    const inOrder = [...once.values()].sort((a, b) => compareStreamIds(a.streamId, b.streamId));
+    let caughtUp = false;
+    for (const frame of inOrder) {
+      const appliedBefore = this.seenFrames.has(frameKey(workspaceId, frame));
+      if (appliedBefore && caughtUp) this.missedFrames = true;
+      if (!appliedBefore) caughtUp = true;
+      try {
+        this.applyPlaced(workspaceId, frame);
+      } catch (e) {
+        logger.error('WebSocketClient', 'applyHeld', e);
+      }
+    }
+  }
+
+  private receivePlaced(workspaceId: string, frame: PlacedFrame) {
+    const replay = this.replays.get(workspaceId);
+    if (!replay) {
+      this.applyPlaced(workspaceId, frame);
+      return;
+    }
+    replay.held.push(frame);
+    if (replay.held.length > WebSocketClient.HELD_FRAMES_LIMIT) this.giveUpOnReplay(workspaceId);
+  }
+
+  private applyPlaced(workspaceId: string, frame: PlacedFrame) {
+    const key = frameKey(workspaceId, frame);
+    const repeated = this.seenFrames.has(key);
+    this.remember(key);
+    if (this.followed.has(workspaceId)) {
+      const position = this.lastEventId.get(workspaceId);
+      if (position && isNewerStreamId(position, frame.streamId)) {
+        if (!repeated) this.noticeGap();
+        return;
+      }
+      this.lastEventId.set(workspaceId, frame.streamId);
+    }
+    if (!repeated) this.deliver(frame.event);
+  }
+
+  private forgetWorkspace(workspaceId: string) {
+    this.followed.delete(workspaceId);
+    this.lastEventId.delete(workspaceId);
+  }
+
+  private advanceTo(workspaceId: string, streamId: string) {
+    const position = this.lastEventId.get(workspaceId);
+    if (!position || isNewerStreamId(streamId, position)) this.lastEventId.set(workspaceId, streamId);
   }
 
   private remember(frame: string) {
@@ -318,11 +413,8 @@ export class WebSocketClient {
 
   private scheduleGapReport() {
     this.stopGapTimer();
-    if (!this.missedFrames || this.ws?.readyState !== WebSocket.OPEN) return;
-    const settled =
-      this.replays.size > 0
-        ? WebSocketClient.REPLAY_WAIT_MS
-        : WebSocketClient.GAP_SETTLE_MS + Math.random() * WebSocketClient.GAP_SPREAD_MS;
+    if (!this.missedFrames || this.replays.size > 0 || this.ws?.readyState !== WebSocket.OPEN) return;
+    const settled = WebSocketClient.GAP_SETTLE_MS + Math.random() * WebSocketClient.GAP_SPREAD_MS;
     const spaced = this.lastGapAt + WebSocketClient.GAP_SPACING_MS - performance.now();
     this.gapTimer = setTimeout(() => this.reportGap(), Math.max(settled, spaced));
   }
@@ -407,44 +499,25 @@ export class WebSocketClient {
   private dispatch(event: ServerEvent) {
     if (event.type === 'hello') this.connectionId = event.connection_id;
 
-    // The gateway hands out a starting position when the client has none, so a
-    // socket that drops before it ever saw an event still has somewhere to
-    // resume from.
-    if (event.type === 'sync.complete' && event.last_event_id) {
-      this.lastEventId.set(event.workspace_id, event.last_event_id);
+    const workspaceId = event.stream_workspace_id ?? this.subscribedWorkspace;
+    if (event.stream_id && workspaceId) {
+      this.receivePlaced(workspaceId, { event, streamId: event.stream_id });
+      return;
     }
 
-    // Replay overlaps the live tail on purpose, so the same event can arrive
-    // twice. Most handlers upsert by id and would not care, but two of them
-    // increment — a thread's reply count and the unread badge — and those would
-    // double. A repeat is dropped here, once, rather than every handler having
-    // to defend itself.
-    const streamId = (event as { stream_id?: string }).stream_id;
-    if (streamId && this.subscribedWorkspace) {
-      const frame = `${streamId} ${event.type}`;
-      const repeated = this.seenFrames.has(frame);
-      this.remember(frame);
-      const seen = this.lastEventId.get(this.subscribedWorkspace);
-      if (seen && !isNewerStreamId(streamId, seen)) {
-        const sameEvent = streamId === seen;
-        if (!sameEvent && (!repeated || this.reappliedInReplay)) this.noticeGap();
-        if (!sameEvent || repeated) return;
-      }
-      if (repeated && this.replays.size > 0) this.reappliedInReplay = true;
-      this.lastEventId.set(this.subscribedWorkspace, streamId);
-    }
-
-    if (event.type === 'sync.refetch_required') this.settleGap();
     if (event.type === 'sync.complete' || event.type === 'sync.refetch_required') {
-      this.replays.delete(event.workspace_id);
-      if (this.replays.size === 0) this.reappliedInReplay = false;
-      this.scheduleGapReport();
+      this.closeReplay(event.workspace_id);
     }
+    if (event.type === 'sync.complete' && event.last_event_id) {
+      this.advanceTo(event.workspace_id, event.last_event_id);
+    }
+    if (event.type === 'sync.refetch_required') this.settleGap();
 
     this.deliver(event);
   }
 
   private deliver(event: ServerEvent) {
+    if (event.type === 'workspace.access_revoked') this.forgetWorkspace(event.workspace_id);
     const handlers = this.handlers.get(event.type);
     if (handlers) {
       handlers.forEach((h) => h(event));
@@ -469,6 +542,15 @@ export function isNewerStreamId(candidate: string, current: string): boolean {
   const seen = parse(current);
   if (!next || !seen) return true;
   return next[0] !== seen[0] ? next[0] > seen[0] : next[1] > seen[1];
+}
+
+function compareStreamIds(a: string, b: string): number {
+  if (isNewerStreamId(a, b)) return 1;
+  return isNewerStreamId(b, a) ? -1 : 0;
+}
+
+function frameKey(workspaceId: string, { event, streamId }: PlacedFrame): string {
+  return `${workspaceId} ${streamId} ${event.type}`;
 }
 
 export const wsClient = new WebSocketClient();

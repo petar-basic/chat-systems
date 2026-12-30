@@ -193,7 +193,7 @@ async fn instance_settings(state: &AppState) -> AppResult<InstanceSettings> {
 async fn stats(State(state): State<Arc<AppState>>) -> AppResult<Json<InstanceStats>> {
     Ok(Json(InstanceStats {
         users: state.auth_service.repo().count().await?,
-        workspaces: state.workspace_service.repo.count().await?,
+        workspaces: state.workspace_service.workspace_count().await?,
         messages: state.message_repo.count().await?,
         files: state.file_repo.count().await?,
     }))
@@ -331,8 +331,7 @@ async fn list_workspaces(
 ) -> AppResult<Json<DataList<AdminWorkspace>>> {
     let data = state
         .workspace_service
-        .repo
-        .list_for_instance(params.limit(), params.offset())
+        .every_workspace(params.limit(), params.offset())
         .await?;
     Ok(Json(DataList { data }))
 }
@@ -344,11 +343,7 @@ async fn list_workspace_people(
     State(state): State<Arc<AppState>>,
     Path(ws_id): Path<Uuid>,
 ) -> AppResult<Json<DataList<WorkspacePerson>>> {
-    let people = state
-        .workspace_service
-        .repo
-        .people_for_instance(ws_id)
-        .await?;
+    let people = state.workspace_service.people_in(ws_id).await?;
     Ok(Json(people.into()))
 }
 
@@ -395,19 +390,12 @@ async fn delete_workspace(
     ip: ClientIp,
     Path(ws_id): Path<Uuid>,
 ) -> AppResult<Json<StatusResponse>> {
-    // Soft-delete (reversible via restore) instead of an irreversible cascade.
-    let mut tx = state.pool.begin().await?;
-    state
-        .workspace_service
-        .repo
-        .soft_delete_workspace_in(&mut tx, ws_id)
-        .await?;
-    let staged = state
-        .publisher
-        .stage_workspace_deleted(&mut tx, ws_id, "soft")
-        .await?;
-    tx.commit().await?;
-    state.publisher.dispatch(staged).await;
+    crate::workspace::removal::remove(
+        &state,
+        ws_id,
+        crate::workspace::removal::Removal::Restorable,
+    )
+    .await?;
 
     audit::record(
         &state,

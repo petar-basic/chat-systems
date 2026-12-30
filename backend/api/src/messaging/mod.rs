@@ -1,11 +1,13 @@
 pub mod mentions;
 pub mod models;
 pub mod outbox;
+pub mod posting;
 pub mod publisher;
 pub mod reconcile;
 pub mod repo;
 pub mod routes;
 pub mod service;
+pub mod stream_backlog;
 pub mod stream_group;
 pub mod stream_trim;
 pub mod unfurl;

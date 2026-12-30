@@ -89,7 +89,7 @@ function fakeClients() {
       onSessionRevoked: null as ((reason: string) => void) | null,
       addReconnectListener: vi.fn(),
       connect: vi.fn(),
-      disconnect: vi.fn(),
+      dispose: vi.fn(),
     },
   };
 }

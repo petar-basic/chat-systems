@@ -937,7 +937,7 @@ async fn mark_workspace_read_clears_every_channel(pool: PgPool) {
     let other = seed_channel(&state, ws_id, owner, "elsewhere", false).await;
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(other, colleague, &ChannelRole::Member)
         .await
         .expect("add channel member");
@@ -1072,7 +1072,7 @@ async fn colleague_in_channel(
     add_ws_member(state, ws_id, colleague_id, "member").await;
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(ch_id, colleague_id, &ChannelRole::Member)
         .await
         .expect("add channel member");
@@ -1212,7 +1212,7 @@ async fn mark_unread_no_token_unauthorized(pool: PgPool) {
 async fn join_channel(state: &crate::state::AppState, ch_id: uuid::Uuid, user_id: uuid::Uuid) {
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(ch_id, user_id, &ChannelRole::Member)
         .await
         .expect("add channel member");
@@ -1382,7 +1382,7 @@ async fn channel_broadcast_notifies_every_member_except_the_author(pool: PgPool)
         add_ws_member(&state, ws_id, member, "member").await;
         state
             .workspace_service
-            .repo
+            .repo()
             .add_channel_member(ch_id, member, &ChannelRole::Member)
             .await
             .expect("add channel member");
@@ -1417,7 +1417,7 @@ async fn here_only_reaches_members_with_a_live_connection(pool: PgPool) {
         add_ws_member(&state, ws_id, member, "member").await;
         state
             .workspace_service
-            .repo
+            .repo()
             .add_channel_member(ch_id, member, &ChannelRole::Member)
             .await
             .expect("add channel member");
@@ -1444,7 +1444,7 @@ async fn a_named_mention_alongside_a_broadcast_is_not_delivered_twice(pool: PgPo
     add_ws_member(&state, ws_id, member_id, "member").await;
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(ch_id, member_id, &ChannelRole::Member)
         .await
         .expect("add channel member");
@@ -1468,7 +1468,7 @@ async fn a_message_without_a_broadcast_only_notifies_the_named_user(pool: PgPool
         add_ws_member(&state, ws_id, member, "member").await;
         state
             .workspace_service
-            .repo
+            .repo()
             .add_channel_member(ch_id, member, &ChannelRole::Member)
             .await
             .expect("add channel member");

@@ -14,7 +14,7 @@ use crate::messaging::publisher::{EventPublisher, Staged};
 use crate::profile::models::Language;
 
 pub struct WorkspaceService {
-    pub repo: WorkspaceRepo,
+    pub(super) repo: WorkspaceRepo,
     config: AppConfig,
 }
 

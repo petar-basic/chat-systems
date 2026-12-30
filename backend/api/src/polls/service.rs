@@ -9,10 +9,10 @@ use shared_common::errors::{AppError, AppResult};
 use super::models::{CreatePollRequest, Poll, PollOptionCount, PollPlace, PollSummary};
 use crate::authz;
 use crate::messaging::mentions::{expand_mentions, mentions_everyone};
-use crate::messaging::models::{Message, NewMessage};
+use crate::messaging::models::Message;
+use crate::messaging::posting::{self, Kind, Personal, Post};
 use crate::messaging::service::thread_root;
 use crate::state::AppState;
-use crate::threads::{self, repo::ReplyFollows};
 
 const DUE_BATCH: i64 = 100;
 
@@ -36,54 +36,28 @@ pub async fn create(
     let mentioned = expand_mentions(state, channel_id, user_id, &draft.question).await;
 
     let mut tx = state.pool.begin().await?;
-    let msg = state
-        .message_repo
-        .create_message_in(
-            &mut tx,
-            NewMessage {
-                channel_id,
-                user_id,
-                content: &draft.question,
-                thread_parent_id: root.as_ref().map(|root| root.id),
-                also_in_channel: false,
-                forwarded_from: None,
-                gif: None,
-                client_message_id: None,
-                mentioned: &mentioned,
-            },
-        )
-        .await?;
+    let mut written = posting::write_in(
+        state,
+        &mut tx,
+        Post {
+            workspace_id: channel.workspace_id,
+            channel_id,
+            author_id: user_id,
+            content: &draft.question,
+            root: root.as_ref(),
+            mentioned: &mentioned,
+            kind: Kind::Person(Personal::default()),
+        },
+    )
+    .await?;
     let poll = state
         .poll_repo
-        .create_in(&mut tx, msg.id, user_id, &draft)
+        .create_in(&mut tx, written.message.id, user_id, &draft)
         .await?;
-    let msg = write_summary(state, &mut tx, &poll).await?.0;
-    if let Some(root) = &root {
-        state
-            .thread_repo
-            .follow_on_reply_in(
-                &mut tx,
-                ReplyFollows {
-                    root_message_id: root.id,
-                    workspace_id: channel.workspace_id,
-                    replier_id: user_id,
-                    root_author_id: root.user_id,
-                    mentioned: &mentioned,
-                    replied_at: msg.created_at,
-                },
-            )
-            .await?;
-    }
-    let staged = state
-        .publisher
-        .stage_message_created(&mut tx, &msg, channel.workspace_id, &mentioned)
-        .await?;
+    written.message = write_summary(state, &mut tx, &poll).await?.0;
+    let (msg, effects) = written.stage_in(state, &mut tx).await?;
     tx.commit().await?;
-
-    state.publisher.dispatch(staged).await;
-    if let Some(root) = &root {
-        threads::publisher::announce_reply(state, root.id, channel.workspace_id).await;
-    }
+    effects.dispatch(state).await;
     Ok(msg)
 }
 

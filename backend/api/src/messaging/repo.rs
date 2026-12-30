@@ -78,7 +78,7 @@ impl MessageRepo {
         Self { pool }
     }
 
-    pub async fn create_message_in(
+    pub(super) async fn create_message_in(
         &self,
         conn: &mut PgConnection,
         new: NewMessage<'_>,
@@ -179,7 +179,7 @@ impl MessageRepo {
         Ok(msg)
     }
 
-    pub async fn create_bot_message_in(
+    pub(super) async fn create_bot_message_in(
         &self,
         conn: &mut PgConnection,
         channel_id: Uuid,
@@ -195,7 +195,7 @@ impl MessageRepo {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub async fn create_bot_reply_in(
+    pub(super) async fn create_bot_reply_in(
         &self,
         conn: &mut PgConnection,
         channel_id: Uuid,
@@ -275,7 +275,7 @@ impl MessageRepo {
         .await
     }
 
-    pub async fn create_system_message_in(
+    pub(super) async fn create_system_message_in(
         &self,
         conn: &mut PgConnection,
         channel_id: Uuid,

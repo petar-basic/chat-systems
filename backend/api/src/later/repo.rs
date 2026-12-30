@@ -1,5 +1,5 @@
 use chrono::{DateTime, Utc};
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use super::models::{AttachmentList, DueReminder, LaterAudience, LaterOwner, LaterRow};
@@ -160,24 +160,35 @@ impl LaterRepo {
         Ok(())
     }
 
-    pub async fn claim_due(&self) -> sqlx::Result<Vec<DueReminder>> {
+    pub async fn due(&self) -> sqlx::Result<Vec<DueReminder>> {
         sqlx::query_as!(
             DueReminder,
             r#"
-            UPDATE later_items
-               SET reminded_at = NOW()
-             WHERE id IN (
-                 SELECT id FROM later_items
-                  WHERE remind_at <= NOW() AND reminded_at IS NULL AND status = 'in_progress'
-                  ORDER BY remind_at
-                  FOR UPDATE SKIP LOCKED
-                  LIMIT 100
-             )
-            RETURNING id, workspace_id, user_id, channel_id, message_id, text
+            SELECT id, workspace_id, user_id, channel_id, message_id, text, remind_at AS "remind_at!"
+              FROM later_items
+             WHERE remind_at <= NOW() AND reminded_at IS NULL AND status = 'in_progress'
+             ORDER BY remind_at
+             LIMIT 100
             "#
         )
         .fetch_all(&self.pool)
         .await
+    }
+
+    pub async fn mark_reminded_in(
+        &self,
+        conn: &mut PgConnection,
+        reminder: &DueReminder,
+    ) -> sqlx::Result<bool> {
+        let result = sqlx::query!(
+            "UPDATE later_items SET reminded_at = NOW() \
+              WHERE id = $1 AND remind_at = $2 AND reminded_at IS NULL AND status = 'in_progress'",
+            reminder.id,
+            reminder.remind_at
+        )
+        .execute(conn)
+        .await?;
+        Ok(result.rows_affected() == 1)
     }
 
     pub async fn sync_list_due(&self, only_list: Option<Uuid>) -> sqlx::Result<Vec<LaterAudience>> {
@@ -216,15 +227,5 @@ impl LaterRepo {
         )
         .fetch_all(&self.pool)
         .await
-    }
-
-    pub async fn release(&self, id: Uuid) -> sqlx::Result<()> {
-        sqlx::query!(
-            "UPDATE later_items SET reminded_at = NULL WHERE id = $1",
-            id
-        )
-        .execute(&self.pool)
-        .await?;
-        Ok(())
     }
 }

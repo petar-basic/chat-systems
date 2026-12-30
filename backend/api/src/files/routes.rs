@@ -427,8 +427,7 @@ async fn download_file(
             || match crate::profile::avatar::workspace_of(&key) {
                 Some(workspace_id) => state
                     .workspace_service
-                    .repo
-                    .get_member(workspace_id, auth.user_id)
+                    .find_member(workspace_id, auth.user_id)
                     .await?
                     .is_some(),
                 None => {
@@ -617,7 +616,7 @@ async fn search_files(
         })
         .await?;
     let ids: Vec<Uuid> = matches.iter().map(|found| found.channel_id).collect();
-    let names = state.workspace_service.repo.channel_names(&ids).await?;
+    let names = state.workspace_service.channel_names(&ids).await?;
     let data = matches
         .into_iter()
         .map(|found| FileSearchHit {

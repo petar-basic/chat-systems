@@ -88,8 +88,7 @@ pub(crate) async fn expand_mentions(
     let channel = if broadcast.any() || !groups.is_empty() {
         state
             .workspace_service
-            .repo
-            .find_channel_by_id(channel_id)
+            .find_channel(channel_id)
             .await
             .ok()
             .flatten()

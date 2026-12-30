@@ -17,6 +17,16 @@ const BATCH: usize = 100;
 const REFRESH_STREAMS_EVERY: Duration = Duration::from_secs(30);
 const CLAIM_EVERY: Duration = Duration::from_secs(30);
 const CLAIM_MIN_IDLE: Duration = Duration::from_secs(60);
+pub const CONSUMER_GROUPS: [&str; 8] = [
+    "analytics",
+    "app_events",
+    "custom_responses",
+    "hooks",
+    "huddle",
+    "notifications",
+    "unfurls",
+    "workflows",
+];
 pub const MAX_DELIVERIES: usize = 5;
 /// How long past the block a reply is still expected, before the connection is
 /// treated as broken.

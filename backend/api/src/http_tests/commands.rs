@@ -137,7 +137,7 @@ async fn dnd_and_topic_are_built_in_and_change_real_state(pool: PgPool) {
 
     let channel = state
         .workspace_service
-        .repo
+        .repo()
         .find_channel_by_id(ch_id)
         .await
         .expect("query")

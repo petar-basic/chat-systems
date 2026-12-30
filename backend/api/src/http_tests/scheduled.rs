@@ -407,7 +407,7 @@ async fn not_delivered_notices(state: &AppState, user_id: Uuid, ws_id: Uuid) -> 
 async fn set_archived(state: &AppState, ch_id: Uuid, archived: bool) {
     state
         .workspace_service
-        .repo
+        .repo()
         .set_archived(
             &mut state.pool.acquire().await.expect("conn"),
             ch_id,
@@ -498,7 +498,7 @@ async fn a_message_from_someone_removed_from_the_channel_is_not_delivered(pool: 
     add_ws_member(&state, ws_id, author_id, "member").await;
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(
             ch_id,
             author_id,
@@ -511,7 +511,7 @@ async fn a_message_from_someone_removed_from_the_channel_is_not_delivered(pool: 
 
     state
         .workspace_service
-        .repo
+        .repo()
         .remove_channel_member(ch_id, author_id)
         .await
         .expect("remove from channel");
@@ -550,7 +550,7 @@ async fn a_message_from_someone_removed_from_the_workspace_is_not_delivered(pool
 
     state
         .workspace_service
-        .repo
+        .repo()
         .remove_member(ws_id, author_id)
         .await
         .expect("remove from workspace");
@@ -605,7 +605,7 @@ async fn a_message_to_an_archived_channel_is_not_delivered(pool: PgPool) {
 
     state
         .workspace_service
-        .repo
+        .repo()
         .set_archived(&mut state.pool.acquire().await.expect("conn"), ch_id, true)
         .await
         .expect("archive");
@@ -629,7 +629,7 @@ async fn a_message_into_a_deleted_workspace_is_not_delivered(pool: PgPool) {
 
     state
         .workspace_service
-        .repo
+        .repo()
         .soft_delete_workspace(ws_id)
         .await
         .expect("soft delete");
@@ -737,7 +737,7 @@ async fn a_refused_delivery_tells_the_author(pool: PgPool) {
     let scheduled = queue_due(&state, ws_id, owner_id, ch_id).await;
     state
         .workspace_service
-        .repo
+        .repo()
         .set_archived(&mut state.pool.acquire().await.expect("conn"), ch_id, true)
         .await
         .expect("archive");
@@ -769,7 +769,7 @@ async fn a_failed_message_stays_visible_to_its_author(pool: PgPool) {
     let scheduled = queue_due(&state, ws_id, owner_id, ch_id).await;
     state
         .workspace_service
-        .repo
+        .repo()
         .set_archived(&mut state.pool.acquire().await.expect("conn"), ch_id, true)
         .await
         .expect("archive");
@@ -801,7 +801,7 @@ async fn a_failed_message_can_be_sent_again_or_removed(pool: PgPool) {
     let ch_id = seed_channel(&state, ws_id, owner_id, "back-room", true).await;
     let (author_id, _, token) = seed_and_login(&app, &state, "sched-author", false).await;
     add_ws_member(&state, ws_id, author_id, "member").await;
-    let members = &state.workspace_service.repo;
+    let members = &state.workspace_service.repo();
     let member = crate::workspace::models::ChannelRole::Member;
     members
         .add_channel_member(ch_id, author_id, &member)
@@ -883,7 +883,7 @@ async fn removal_cancels_pending_messages_for_that_scope(pool: PgPool) {
     for channel in [ch_id, other_ch] {
         state
             .workspace_service
-            .repo
+            .repo()
             .add_channel_member(
                 channel,
                 author_id,

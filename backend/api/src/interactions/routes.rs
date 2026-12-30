@@ -32,11 +32,10 @@ use crate::bots::{models::BotApp, Caller};
 use crate::commands::delivery;
 use crate::dto::{DataList, StatusResponse};
 use crate::messaging::models::Message;
+use crate::messaging::posting::{self, Followers, Kind, Post};
 use crate::messaging::service::{remove_message, thread_root};
 use crate::middleware::AuthUser;
 use crate::state::AppState;
-use crate::threads::publisher::announce_reply;
-use crate::threads::repo::ReplyFollows;
 use crate::workspace::models::WorkspaceRole;
 
 pub fn router() -> OpenApiRouter<Arc<AppState>> {
@@ -644,43 +643,25 @@ async fn post_as_app(
     };
     let metadata = composed.merged_into(json!({}));
     let mut tx = state.pool.begin().await?;
-    let posted = state
-        .message_repo
-        .create_bot_reply_in(
-            &mut tx,
-            message.channel_id,
-            root.as_ref().map(|root| root.id),
-            app.bot_user_id,
-            &composed.content,
-            &metadata,
-            &[],
-        )
-        .await?;
-    if let Some(root) = &root {
-        state
-            .thread_repo
-            .follow_on_reply_in(
-                &mut tx,
-                ReplyFollows {
-                    root_message_id: root.id,
-                    workspace_id,
-                    replier_id: app.bot_user_id,
-                    root_author_id: root.user_id,
-                    mentioned: &[],
-                    replied_at: posted.created_at,
-                },
-            )
-            .await?;
-    }
-    let staged = state
-        .publisher
-        .stage_message_created(&mut tx, &posted, workspace_id, &[])
-        .await?;
+    let (_, effects) = posting::post_in(
+        state,
+        &mut tx,
+        Post {
+            workspace_id,
+            channel_id: message.channel_id,
+            author_id: app.bot_user_id,
+            content: &composed.content,
+            root: root.as_ref(),
+            mentioned: &[],
+            kind: Kind::App {
+                metadata: &metadata,
+                followed_by: Followers::AuthorAndAddressed,
+            },
+        },
+    )
+    .await?;
     tx.commit().await?;
-    state.publisher.dispatch(staged).await;
-    if let Some(root) = &root {
-        announce_reply(state, root.id, workspace_id).await;
-    }
+    effects.dispatch(state).await;
     Ok(())
 }
 

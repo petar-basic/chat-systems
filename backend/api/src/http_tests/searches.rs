@@ -33,7 +33,7 @@ async fn team(app: &Router, state: &AppState) -> Team {
     for (channel, user) in [(general, ana_id), (general, ben_id), (secret, ana_id)] {
         state
             .workspace_service
-            .repo
+            .repo()
             .add_channel_member(channel, user, &ChannelRole::Member)
             .await
             .expect("join");

@@ -51,7 +51,7 @@ async fn open_channel(
     for member in members {
         state
             .workspace_service
-            .repo
+            .repo()
             .add_channel_member(ch, *member, &crate::workspace::models::ChannelRole::Member)
             .await
             .expect("join");
@@ -121,6 +121,7 @@ fn created_event(message_id: Uuid) -> Event {
         payload: json!({ "id": message_id }),
         timestamp: chrono::Utc::now(),
         stream_id: None,
+        stream_workspace_id: None,
     }
 }
 
@@ -140,6 +141,7 @@ async fn deliver(state: &AppState) -> usize {
             payload,
             timestamp,
             stream_id: None,
+            stream_workspace_id: None,
         };
         for _ in 0..2 {
             if consumer::handle(state, &event)

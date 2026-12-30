@@ -113,17 +113,14 @@ impl Import<'_> {
         if self
             .state
             .workspace_service
-            .repo
-            .get_member(self.workspace_id, user_id)
+            .find_member(self.workspace_id, user_id)
             .await?
             .is_some()
         {
             return Ok(());
         }
 
-        self.state
-            .workspace_service
-            .repo
+        self.workspaces
             .add_member(self.workspace_id, user_id, role, guest_kind)
             .await?;
         let mut conn = self.state.pool.acquire().await?;

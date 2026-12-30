@@ -5,6 +5,7 @@ use shared_common::errors::{AppError, AppResult};
 
 use crate::audit::{self, AuditAction, AuditEntry, ClientIp};
 use crate::authz;
+use crate::messaging::posting::{self, Kind, Post};
 use crate::messaging::publisher::EventPublisher;
 use crate::state::AppState;
 use crate::workspace::details::duplicate_channel_name;
@@ -71,21 +72,23 @@ pub async fn convert(
         .await
         .map_err(duplicate_channel_name)?
         .ok_or_else(|| AppError::Conflict("This conversation is already a channel".into()))?;
-    let msg = state
-        .message_repo
-        .create_system_message_in(
-            &mut tx,
-            channel.id,
-            actor,
-            "converted this conversation into a private channel",
-            json!({ "kind": "converted_to_channel", "name": name }),
-        )
-        .await?;
+    let (_, posted) = posting::post_in(
+        state,
+        &mut tx,
+        Post {
+            workspace_id,
+            channel_id: channel.id,
+            author_id: actor,
+            content: "converted this conversation into a private channel",
+            root: None,
+            mentioned: &[],
+            kind: Kind::System {
+                metadata: json!({ "kind": "converted_to_channel", "name": name }),
+            },
+        },
+    )
+    .await?;
     let staged = vec![
-        state
-            .publisher
-            .stage_message_created(&mut tx, &msg, workspace_id, &[])
-            .await?,
         EventPublisher::stage_channel_updated(&mut tx, &channel).await?,
         EventPublisher::stage(
             &mut tx,
@@ -101,6 +104,7 @@ pub async fn convert(
         .await?,
     ];
     tx.commit().await?;
+    posted.dispatch(state).await;
     state.publisher.dispatch_all(staged).await;
 
     audit::record(

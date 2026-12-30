@@ -11,6 +11,7 @@ use shared_common::errors::{AppError, AppResult};
 use super::repo::{ChannelOverride, RetentionPolicy, UpdateRetentionRequest};
 use crate::audit::{self, AuditAction, AuditEntry, ClientIp};
 use crate::authz;
+use crate::messaging::posting::{self, Kind, Post};
 use crate::middleware::AuthUser;
 use crate::state::AppState;
 use crate::workspace::models::{Channel, ChannelType, WorkspaceRole};
@@ -178,26 +179,24 @@ async fn announce(
 ) -> AppResult<()> {
     if !channel.is_archived {
         let mut tx = state.pool.begin().await?;
-        let msg = state
-            .message_repo
-            .create_system_message_in(
-                &mut tx,
-                channel.id,
-                user_id,
-                &describe(after.as_ref()),
-                serde_json::json!({
-                    "kind": "retention_changed",
-                    "message_days": after.as_ref().and_then(|c| c.message_days),
-                    "follows_workspace": after.is_none(),
-                }),
-            )
-            .await?;
-        let staged = state
-            .publisher
-            .stage_message_created(&mut tx, &msg, channel.workspace_id, &[])
-            .await?;
+        let (_, effects) = posting::post_in(
+            state,
+            &mut tx,
+            Post {
+                workspace_id: channel.workspace_id,
+                channel_id: channel.id,
+                author_id: user_id,
+                content: &describe(after.as_ref()),
+                root: None,
+                mentioned: &[],
+                kind: Kind::System {
+                    metadata: serde_json::json!({ "kind": "retention_changed", "message_days": after.as_ref().and_then(|c| c.message_days), "follows_workspace": after.is_none() }),
+                },
+            },
+        )
+        .await?;
         tx.commit().await?;
-        state.publisher.dispatch(staged).await;
+        effects.dispatch(state).await;
     }
 
     audit::record(

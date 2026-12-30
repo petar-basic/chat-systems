@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { useQueryClient, type InfiniteData, type QueryClient } from '@tanstack/react-query';
 import { globalEventBus } from './globalEventBus';
 import { logger } from './logger';
-import { refetchAfterGap } from './realtimeBackfill';
+import { recoverWith, refetchAfterGap } from './realtimeBackfill';
 import {
   upsertMessage,
   patchMessageById,
@@ -82,6 +82,19 @@ export const useWebSocketQuerySync = () => {
     const unsubs: Array<() => void> = [];
 
     unsubs.push(
+      recoverWith({
+        openViews: [QUERY_KEYS.notificationsAll()],
+        keptByFrames: [
+          QUERY_KEYS.workspaces(),
+          QUERY_KEYS.channels(),
+          QUERY_KEYS.unreadsAll(),
+          QUERY_KEYS.sidebarAll(),
+          QUERY_KEYS.laterAll(),
+          QUERY_KEYS.followedThreadsAll(),
+          QUERY_KEYS.customEmojiAll(),
+        ],
+        readOnlyInUse: [QUERY_KEYS.threadStateAll()],
+      }),
       globalEventBus.on('workspace.deleted', (event) => {
         queryClient.invalidateQueries({ queryKey: QUERY_KEYS.workspaces() });
         queryClient.invalidateQueries({ queryKey: QUERY_KEYS.deletedWorkspaces() });
@@ -176,6 +189,10 @@ export const useWebSocketQuerySync = () => {
     );
 
     unsubs.push(
+      recoverWith({
+        openViews: [QUERY_KEYS.messagesAll()],
+        keptByFrames: [QUERY_KEYS.threadsAll(), QUERY_KEYS.sentMessagesAll()],
+      }),
       globalEventBus.on('message.new', (event) => {
         const message = event.message;
         if (!message?.channel_id) return;
@@ -330,6 +347,7 @@ export const useWebSocketQuerySync = () => {
     );
 
     unsubs.push(
+      recoverWith({ openViews: [QUERY_KEYS.conversationsAll()] }),
       globalEventBus.on('conversation.converted', (event) => applyConversion(queryClient, event.channel)),
       globalEventBus.on('conversation.created', (event) => {
         queryClient.invalidateQueries({ queryKey: QUERY_KEYS.conversations(event.workspace_id) });
@@ -340,6 +358,7 @@ export const useWebSocketQuerySync = () => {
     );
 
     unsubs.push(
+      recoverWith({ openViews: [QUERY_KEYS.huddlesActive()] }),
       globalEventBus.on('huddle.started', (event) => {
         if (!event.channel_id) return;
         useWorkspaceStore.getState().setChannelHuddle(event.channel_id, {

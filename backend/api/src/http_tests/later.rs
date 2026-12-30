@@ -190,18 +190,16 @@ async fn a_due_reminder_fires_once_and_stays_until_ticked(pool: PgPool) {
         .await
         .expect("make due");
 
-    let due = w.state.later_repo.claim_due().await.expect("claim");
+    let due = w.state.later_repo.due().await.expect("due");
     assert_eq!(due.len(), 1);
     assert_eq!(due[0].text.as_deref(), Some("ship it"));
-    assert!(
-        w.state
-            .later_repo
-            .claim_due()
-            .await
-            .expect("claim")
-            .is_empty(),
+    assert_eq!(crate::later::reminders::remind_due(&w.state).await, 1);
+    assert_eq!(
+        crate::later::reminders::remind_due(&w.state).await,
+        0,
         "a reminder fires once"
     );
+    assert_eq!(pushed_reminders(&w).await, 1);
 
     let open = later(&w, &w.owner, "in_progress").await;
     assert_eq!(open[0]["id"], created["id"]);
@@ -219,6 +217,43 @@ async fn a_due_reminder_fires_once_and_stays_until_ticked(pool: PgPool) {
     assert!(later(&w, &w.owner, "in_progress").await[0]["reminded_at"].is_null());
 }
 
+async fn pushed_reminders(w: &World) -> i64 {
+    sqlx::query_scalar(
+        "SELECT COUNT(*) FROM event_outbox
+          WHERE event_type = 'notification.push' AND payload->>'kind' = 'reminder'",
+    )
+    .fetch_one(&w.state.pool)
+    .await
+    .expect("count")
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_reminder_that_could_not_be_queued_stays_due(pool: PgPool) {
+    let w = world(pool).await;
+    create(
+        &w,
+        &w.owner,
+        json!({ "text": "ship it", "remind_at": Utc::now() + Duration::minutes(5) }),
+    )
+    .await;
+    sqlx::query("UPDATE later_items SET remind_at = NOW() - INTERVAL '1 second'")
+        .execute(&w.state.pool)
+        .await
+        .expect("make due");
+    sqlx::query("ALTER TABLE event_outbox RENAME TO event_outbox_gone")
+        .execute(&w.state.pool)
+        .await
+        .expect("break the outbox");
+    assert_eq!(crate::later::reminders::remind_due(&w.state).await, 0);
+
+    sqlx::query("ALTER TABLE event_outbox_gone RENAME TO event_outbox")
+        .execute(&w.state.pool)
+        .await
+        .expect("mend the outbox");
+    assert_eq!(crate::later::reminders::remind_due(&w.state).await, 1);
+    assert_eq!(pushed_reminders(&w).await, 1);
+}
+
 #[test_macros::db_test(migrations = "../migrations")]
 async fn a_reminder_is_not_delivered_into_a_channel_its_target_left(pool: PgPool) {
     let w = world(pool).await;
@@ -227,7 +262,7 @@ async fn a_reminder_is_not_delivered_into_a_channel_its_target_left(pool: PgPool
     add_ws_member(&w.state, w.ws_id, target_id, "member").await;
     w.state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(private, target_id, &ChannelRole::Member)
         .await
         .expect("join");
@@ -238,15 +273,20 @@ async fn a_reminder_is_not_delivered_into_a_channel_its_target_left(pool: PgPool
         channel_id: Some(private),
         message_id: None,
         text: Some("stand-up".into()),
+        remind_at: Utc::now(),
     };
-    assert!(crate::later::reminders::is_deliverable(&w.state, &due).await);
+    assert!(crate::later::reminders::is_deliverable(&w.state, &due)
+        .await
+        .expect("check"));
     w.state
         .workspace_service
-        .repo
+        .repo()
         .remove_channel_member(private, target_id)
         .await
         .expect("leave");
-    assert!(!crate::later::reminders::is_deliverable(&w.state, &due).await);
+    assert!(!crate::later::reminders::is_deliverable(&w.state, &due)
+        .await
+        .expect("check"));
 }
 
 #[test_macros::db_test(migrations = "../migrations")]

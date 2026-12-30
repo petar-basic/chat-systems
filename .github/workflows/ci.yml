@@ -36,6 +36,8 @@ jobs:
               - '.github/workflows/ci.yml'
               - '.github/scripts/check-route-sql.sh'
               - '.github/scripts/check-route-imports.sh'
+              - '.github/scripts/check-repo-access.sh'
+              - '.github/scripts/repo-access-baseline.txt'
             frontend:
               - 'frontend/**'
               - '.github/workflows/ci.yml'
@@ -86,6 +88,10 @@ jobs:
       - name: No feature reaches into another feature's route file
         working-directory: .
         run: .github/scripts/check-route-imports.sh
+
+      - name: No new cross-feature repository access
+        working-directory: .
+        run: .github/scripts/check-repo-access.sh
 
       - name: Start Postgres with pg_bigm
         working-directory: .

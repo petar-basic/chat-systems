@@ -145,6 +145,11 @@ docs/         this folder
   What another feature calls does not live in a route file: it belongs in the owner's service,
   publisher, models or a module of its own. CI refuses a feature that reaches into another
   feature's route file (`.github/scripts/check-route-imports.sh`).
+  A feature asks another feature's service, not its repo. `WorkspaceService` keeps its repo
+  private and offers named reads (`workspace/reads.rs`). The uses of other repos that already
+  exist are listed in `.github/scripts/repo-access-baseline.txt`; CI refuses a new one
+  (`.github/scripts/check-repo-access.sh`). After removing one, run the script with `--update`.
+  A message is posted through `messaging::posting`, whoever its author is.
   See [backend.md](./backend.md) for the full contract.
 - **No `unwrap` / `expect` / `panic` in request paths** — return `AppError`. Startup
   config validation is the only place that fails fast.
