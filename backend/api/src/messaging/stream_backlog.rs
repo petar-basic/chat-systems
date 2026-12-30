@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 use redis::aio::ConnectionManager;
@@ -11,6 +11,10 @@ use super::stream_group::{CONSUMER_GROUPS, STREAM_INDEX_KEY};
 use crate::state::AppState;
 
 const REPORT_EVERY: Duration = Duration::from_secs(30);
+
+static COUNT_AFTER: LazyLock<redis::Script> = LazyLock::new(|| {
+    redis::Script::new("return #redis.call('XRANGE', KEYS[1], '(' .. ARGV[1], '+')")
+});
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Backlog {
@@ -58,7 +62,9 @@ pub async fn backlogs_of(
                     waiting: match (unread, reached.lag) {
                         (None, _) => 0,
                         (Some(_), Some(lag)) => lag,
-                        (Some(_), None) => conn.xlen(key).await?,
+                        (Some(_), None) => {
+                            count_after(conn, key, &reached.last_delivered_id).await?
+                        }
                     },
                     pending: reached.pending,
                     oldest_ms: earliest(oldest_pending(conn, key, group).await?, unread),
@@ -84,6 +90,18 @@ async fn oldest_pending(
         StreamPendingReply::Data(pending) => millis_of(&pending.start_id),
         _ => None,
     })
+}
+
+async fn count_after(
+    conn: &mut ConnectionManager,
+    key: &str,
+    last_delivered: &str,
+) -> redis::RedisResult<usize> {
+    COUNT_AFTER
+        .key(key)
+        .arg(last_delivered)
+        .invoke_async(conn)
+        .await
 }
 
 async fn first_after(
