@@ -2054,7 +2054,10 @@ a node holding one of the person's sockets. `presence.batch` carries each member
 `presence.changed` reaches the person's own connections too, so their other devices follow.
 
 **Replay is bounded twice.** Each workspace stream keeps 10 000 entries and an hour
-(`STREAM_MAXLEN`, the worker's stream trimmer); an entry is about 0.8 KB, so a busy workspace
+(`STREAM_MAXLEN`, the worker's stream trimmer). The hour stretches to 24 while a worker
+consumer still owes an entry: the trimmer never removes one that a group in `CONSUMER_GROUPS`
+has not read and acknowledged, until it is a day old. The 10 000 entries are a hard limit, so a
+workspace that publishes more than that during a worker outage loses the oldest. An entry is about 0.8 KB, so a busy workspace
 holds about 8 MB, which is the headroom the worker's consumer group needs when it falls
 behind. A reconnecting client is replayed at most 1 000 events (`REPLAY_MAX_EVENTS`, under a
 megabyte through its socket). Three events in the stream are never replayed to a client:
