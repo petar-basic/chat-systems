@@ -3,8 +3,8 @@
 ![CI](https://github.com/petar-basic/chat-systems/actions/workflows/ci.yml/badge.svg)
 ![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
 
-A self-hosted team chat platform — channels, threads, DMs, reactions, files, and
-real-time presence — built with Rust and React. Run it on your own box, behind
+A self-hosted team chat platform — channels, threads, DMs, huddles, files and search — with
+web, desktop and phone clients, built with Rust and React. Run it on your own box, behind
 your own domain, with no per-seat pricing and no third party holding your messages.
 **[petar-basic.github.io/chat-systems](https://petar-basic.github.io/chat-systems/)** shows what
 it looks like.
@@ -35,7 +35,18 @@ integration-test suite and a real CI pipeline.
   </tr>
   <tr>
     <td>Search reads the text inside PDF, Word, Excel and PowerPoint files</td>
-    <td>The same app on a phone, installable as a PWA</td>
+    <td>The same channel on a phone</td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td width="50%"><img src="site/img/huddle.webp" alt="A huddle of four people over the #product channel, with one of them sharing a screen"></td>
+    <td width="50%"><img src="site/img/board.webp" alt="A list shown as a board, its tasks in columns by status, each with an owner, a due date and a priority"></td>
+  </tr>
+  <tr>
+    <td>A huddle with a shared screen, open over the channel it started in</td>
+    <td>A list as a board, kept in the channel it belongs to</td>
   </tr>
 </table>
 
@@ -46,18 +57,25 @@ integration-test suite and a real CI pipeline.
 - Reactions, pins, editing with history, forwarding, mark as unread
 - `@person`, `@group`, `@channel` / `@here` / `@everyone`, and custom emoji
 - Files and images attached to a message, with a gallery, local disk or S3 storage
+- Clips: record your voice, your camera or your screen for up to five minutes, in the composer
+- GIFs from GIPHY, once an admin adds an API key
 - Link previews, with rich previews from GitHub, Jira, Figma, Google Drive and Confluence
-- Scheduled send, and announcement channels where only moderators post
+- Drafts that follow you between devices, scheduled send, and announcement channels where only
+  moderators post
 
 **Notifications**
 - Per channel: everything, mentions only, or nothing; mute
 - Keywords that notify you like a mention
 - A notification schedule and do not disturb
-- In-app, desktop and Web Push, with unread badges on the tab and app icon
+- In-app, desktop, Web Push and phone push, with unread badges on the tab and app icon
+- Google and Outlook calendars: your status during a meeting, a reminder with a *Join* button
+  before it, and the day's agenda
 
 **Finding things**
 - Search across channels and DMs with filters, including file names and the text inside PDF,
   Word, Excel and PowerPoint files
+- Words inside Japanese, Chinese and Thai text, which has no spaces
+- A people directory with profile fields of your own, such as a team or a manager
 - *All unreads*, *Threads*, *Later* (saved messages and reminders), keyboard shortcuts and
   a quick switcher
 - Channel bookmarks, sidebar sections of your own, a status you set yourself, and *away*
@@ -65,12 +83,14 @@ integration-test suite and a real CI pipeline.
 
 **Structured work**
 - Polls
-- Lists: tables with typed columns kept in a conversation
+- Lists: tables with typed columns kept in a conversation, also shown as a board
 - Workflows built without code: triggered by a schedule, a webhook, a reaction, someone
   joining or a shortcut; they post messages, ask with forms and add to lists
+- Custom responses: the workspace's bot answers when someone writes a phrase
 
 **Calls**
-- Huddles: voice and video with screen sharing, over a LiveKit media server you run beside the app
+- Huddles: voice and video over a LiveKit media server you run beside the app, with screen
+  sharing, drawing on the shared screen, background blur and a thread that stays in the channel
 
 **Integrations**
 - Incoming webhooks (Slack-compatible), signed outgoing webhooks, slash commands that may answer later
@@ -81,7 +101,8 @@ integration-test suite and a real CI pipeline.
 **Admin and compliance**
 - Roles: Instance Admin, Workspace Owner and Admin, Channel Admin, Member, and Guests who
   see only the people they share a channel with
-- Invite-only sign-up, SSO (OIDC), TOTP with recovery codes, SCIM deprovisioning
+- Invite-only sign-up, SSO (OIDC), passkeys, sign-in codes by email, TOTP with recovery codes,
+  SCIM deprovisioning
 - Audit log, retention policies, workspace and per-person export, erasure
 - App tokens and second factors sealed at rest under keys that rotate without anyone
   reconnecting
@@ -90,6 +111,8 @@ integration-test suite and a real CI pipeline.
 **Running it**
 - One `docker compose` command, automatic HTTPS, several workspaces per instance
 - A desktop app for macOS and Windows and an installable PWA; both connect to several instances
+- iOS and Android apps you build and publish under your own name, with push through a relay you run
+- English and Japanese
 
 ## Coming from Slack
 
@@ -114,21 +137,25 @@ actually costs in machine and in time.
 
 ## Architecture at a glance
 
-Three Rust binaries plus a React SPA. The API is stateless and the realtime gateway
+Three Rust services plus a React SPA, which the desktop and phone apps carry too. The API is stateless and the realtime gateway
 fans messages out across nodes via Redis, so both scale horizontally. Background consumers
 live in their own process rather than inside each API replica — otherwise a second API
 replica would send every webhook and every notification twice. Durable events reach that
 process through Redis Streams consumer groups, each event to exactly one replica, so
-`chat-worker` scales too.
+`chat-worker` scales too. A fourth, `chat-push-relay`, is only for whoever publishes the phone
+apps.
 
 | Component         | Technology                                                        |
 |-------------------|------------------------------------------------------------------|
 | **chat-api**      | Rust (Axum) — stateless REST API                                 |
 | **chat-worker**   | Rust — background consumers (webhooks, reminders, notifications, scheduled messages, email, event outbox relay) |
 | **chat-realtime** | Rust (Axum) — WebSocket gateway                                  |
+| **chat-push-relay** | Rust (Axum) — optional; hands encrypted pushes to Apple and Google for the phone apps |
 | **Frontend**      | React 19, Vite, React Router, TailwindCSS, Zustand, TanStack Query |
+| **Desktop, phone** | Tauri 2 — macOS, Windows, iOS and Android                       |
+| **Calls**         | LiveKit, with an optional coturn relay                           |
 | **Edge (prod)**   | Caddy — automatic HTTPS + reverse proxy                          |
-| **Database**      | PostgreSQL 16                                                    |
+| **Database**      | PostgreSQL 16 with pg_bigm                                       |
 | **Bus**           | Redis 7 — streams with consumer groups, live pub/sub, presence, rate limits |
 | **Storage**       | Local disk, or S3 (RustFS bundled)                               |
 
@@ -180,7 +207,8 @@ itself from then on.
 ## Phone apps
 
 The iOS and Android apps are built from this repository under your own name and accounts: add
-your keys to a fork and run one workflow. [docs/phone-apps.md](docs/phone-apps.md) goes through
+your keys to a fork and run one workflow. They ring for a huddle, hold it with the screen locked
+and take pushes while closed. [docs/phone-apps.md](docs/phone-apps.md) goes through
 it step by step.
 
 ## Install as an app (PWA)

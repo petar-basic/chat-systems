@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Chat Systems — team chat you run yourself</title>
-<meta name="description" content="Self-hosted team chat: channels, threads, huddles, search inside files, SSO and a Slack importer, on your own server with one docker compose command. Rust and React, MIT licensed.">
+<meta name="description" content="Self-hosted team chat for web, desktop and phone: channels, threads, huddles, search inside files, SSO and a Slack importer, on your own server with one docker compose command. Rust and React, MIT licensed.">
 <meta property="og:title" content="Chat Systems — team chat you run yourself">
 <meta property="og:description" content="Channels, threads, huddles, search inside files, SSO and a Slack importer, on your own server. MIT licensed.">
 <meta property="og:type" content="website">
@@ -155,6 +155,19 @@ h1 {
 :root[data-theme="dark"] .shot .light { display: none; }
 :root[data-theme="dark"] .shot .dark { display: block; }
 
+.looks { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 28px 20px; }
+.looks figure { margin: 0; grid-column: span 6; }
+.looks .full { grid-column: 1 / -1; }
+.looks .wide { grid-column: span 9; }
+.looks .narrow { grid-column: span 3; }
+.looks img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
+.looks figcaption { color: var(--muted); font-size: 15px; margin-top: 12px; }
+.looks figcaption b { color: var(--fg); }
+@media (max-width: 720px) {
+  .looks figure, .looks .wide { grid-column: 1 / -1; }
+  .looks .narrow { grid-column: 3 / 11; }
+}
+
 section { padding: 88px 0 0; }
 .kicker { color: var(--accent); font-weight: 700; font-size: 14px; text-transform: uppercase; letter-spacing: .06em; }
 h2 { color: var(--fg); font-size: clamp(28px, 4vw, 38px); line-height: 1.15; letter-spacing: -0.01em; margin: 8px 0 12px; }
@@ -209,6 +222,7 @@ footer a:hover { color: var(--fg); }
   <div class="wrap">
     <a class="brand" href="#"><img src="favicon.svg" alt="">Chat Systems</a>
     <nav aria-label="Main">
+      <a class="hide-sm" href="#look">Look inside</a>
       <a class="hide-sm" href="#features">Features</a>
       <a class="hide-sm" href="#run">Run it</a>
       <a class="hide-sm" href="https://github.com/petar-basic/chat-systems#readme">Docs</a>
@@ -239,6 +253,39 @@ footer a:hover { color: var(--fg); }
     </figure>
   </div>
 
+  <section id="look">
+    <div class="wrap">
+      <div class="kicker">Look inside</div>
+      <h2>The app as it is</h2>
+      <p class="intro">Screenshots of 5.0.0, with a made-up team in it.</p>
+      <div class="looks">
+        <figure class="full">
+          <picture>
+            <source media="(prefers-reduced-motion: reduce)" srcset="img/hero-light.webp">
+            <img src="img/demo.gif" width="1280" height="800" loading="lazy" alt="A message is sent, two people react to it at once, a teammate types a reply that arrives live, and a thread opens beside the channel">
+          </picture>
+          <figcaption><b>Live, for everyone.</b> Reactions, typing and replies arrive as they happen, and a thread opens beside the channel.</figcaption>
+        </figure>
+        <figure>
+          <img src="img/huddle.webp" width="1440" height="960" loading="lazy" alt="A huddle of four people over the #product channel, with one of them sharing a screen">
+          <figcaption><b>Huddles.</b> A shared screen, open over the channel the call started in.</figcaption>
+        </figure>
+        <figure>
+          <img src="img/board.webp" width="1512" height="1008" loading="lazy" alt="A list shown as a board, its tasks in columns by status, each with an owner, a due date and a priority">
+          <figcaption><b>Lists.</b> A table or a board, kept in the channel it belongs to.</figcaption>
+        </figure>
+        <figure class="wide">
+          <img src="img/search-files.webp" width="1440" height="960" loading="lazy" alt="File search finding a PDF by the words inside it, with the matching passage under the file name">
+          <figcaption><b>Search inside files.</b> A PDF found by a sentence in it.</figcaption>
+        </figure>
+        <figure class="narrow">
+          <img src="img/mobile-channel.webp" width="390" height="844" loading="lazy" alt="The #product channel on a phone">
+          <figcaption><b>On a phone.</b> The same channel.</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
   <section id="features">
     <div class="wrap">
       <div class="kicker">Features</div>
@@ -248,12 +295,12 @@ footer a:hover { color: var(--fg); }
         <div class="feat">
           <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></div>
           <h3>Channels and threads</h3>
-          <p>Public and private channels, threads, DMs and group DMs, reactions, pins, edit history, forwarding, scheduled send and announcement channels.</p>
+          <p>Public and private channels, threads, DMs and group DMs, reactions, pins, edit history, forwarding, voice and video clips, GIFs, drafts that follow you, scheduled send and announcement channels.</p>
         </div>
         <div class="feat">
           <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v4"/></svg></div>
           <h3>Huddles</h3>
-          <p>Voice and video with screen sharing, raised hands and reactions, started from any channel or DM. Calls run on LiveKit, a media server you run beside the app.</p>
+          <p>Voice and video with screen sharing, drawing on the shared screen, raised hands and a thread of their own, started from any channel or DM. Calls run on LiveKit, a media server you run beside the app.</p>
         </div>
         <div class="feat">
           <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></div>
@@ -263,12 +310,12 @@ footer a:hover { color: var(--fg); }
         <div class="feat">
           <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg></div>
           <h3>Notifications that fit</h3>
-          <p>Per-channel levels, keywords, a schedule, do not disturb and <em>away</em>, and desktop and Web Push that go to the device you are using.</p>
+          <p>Per-channel levels, keywords, a schedule, do not disturb and <em>away</em>, push to the device you are using, and Google and Outlook calendars that set your status and remind you.</p>
         </div>
         <div class="feat">
           <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg></div>
           <h3>Polls, lists, workflows</h3>
-          <p>Polls in a message, lists with typed columns, and no-code workflows triggered by a schedule, a webhook, a reaction or a shortcut.</p>
+          <p>Polls in a message, lists with typed columns shown as a table or a board, and no-code workflows triggered by a schedule, a webhook, a reaction or a shortcut.</p>
         </div>
         <div class="feat">
           <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg></div>
@@ -278,12 +325,12 @@ footer a:hover { color: var(--fg); }
         <div class="feat">
           <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
           <h3>Admin and compliance</h3>
-          <p>SSO (OIDC), TOTP, SCIM deprovisioning, guests who see only their channels, an audit log, retention, export and erasure. App tokens and second factors are sealed at rest, and sessions are Ed25519-signed, both under keys that rotate.</p>
+          <p>SSO (OIDC), passkeys, TOTP, SCIM deprovisioning, guests who see only their channels, an audit log, retention, export and erasure. App tokens and second factors are sealed at rest, and sessions are Ed25519-signed, both under keys that rotate.</p>
         </div>
         <div class="feat">
           <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg></div>
           <h3>On every screen</h3>
-          <p>A desktop app for macOS and Windows, a responsive web app that installs as a PWA with push, and one client for several workspaces and several servers.</p>
+          <p>A desktop app for macOS and Windows, iOS and Android apps you publish under your own name, and a web app that installs as a PWA. In English and Japanese, for several workspaces and several servers.</p>
         </div>
       </div>
     </div>
@@ -295,10 +342,10 @@ footer a:hover { color: var(--fg); }
         <div class="kicker">Yours to run</div>
         <h2>Your server, your data, your domain</h2>
         <ul class="list">
-          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><b>Every message stays on hardware you control.</b> Files go to local disk or any S3-compatible store; backups are verified by restoring them.</span></li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><b>Every message stays on hardware you control.</b> Files go to local disk or any S3-compatible store; a daily backup checks each dump before keeping it.</span></li>
           <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><b>Automatic HTTPS</b> through Caddy, and several workspaces on one instance.</span></li>
           <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><b>Released images</b> for every version on GHCR, with upgrade notes for each one.</span></li>
-          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><b>Built to be read.</b> A stateless Rust API, a WebSocket gateway that scales out over Redis Streams, a strictly typed React client, and a CI that runs the end-to-end suite on every change.</span></li>
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><b>Built to be read.</b> A stateless Rust API, a WebSocket gateway that scales out over Redis Streams, a strictly typed React client, and a CI that runs the end-to-end suite on every merge.</span></li>
         </ul>
       </div>
       <div class="stack" aria-label="The stack">
@@ -307,7 +354,8 @@ footer a:hover { color: var(--fg); }
         <div><span>Worker</span><span>Rust · notifications, webhooks, email, search</span></div>
         <div><span>Client</span><span>React 19 · TypeScript · PWA</span></div>
         <div><span>Desktop</span><span>Tauri 2, macOS and Windows</span></div>
-        <div><span>Database</span><span>PostgreSQL 16</span></div>
+        <div><span>Phone</span><span>Tauri 2, iOS and Android</span></div>
+        <div><span>Database</span><span>PostgreSQL 16 with pg_bigm</span></div>
         <div><span>Bus</span><span>Redis 7 streams and pub/sub</span></div>
         <div><span>Edge</span><span>Caddy, automatic HTTPS</span></div>
         <div><span>Calls</span><span>LiveKit, coturn</span></div>
@@ -344,7 +392,7 @@ footer a:hover { color: var(--fg); }
         <table class="compare">
           <thead><tr><th>Different</th><th>Where it stands</th></tr></thead>
           <tbody>
-            <tr><td>No app-store mobile app</td><td>The web app is responsive and installs as a PWA with push.</td></tr>
+            <tr><td>No phone app to download</td><td>The iOS and Android apps are here to build, and each operator <a href="https://github.com/petar-basic/chat-systems/blob/main/docs/phone-apps.md">publishes their own</a>. The web app also installs on a phone, with push.</td></tr>
             <tr><td>Calls need a media server</td><td>Calls run on LiveKit, a service beside the app with its own compose file. Without it there are no calls.</td></tr>
             <tr><td>No shared channels between organisations</td><td>One instance serves several workspaces, each its own.</td></tr>
             <tr><td>Search reads text, not pictures</td><td>Text inside documents is searched; scanned pages and screenshots are not.</td></tr>
@@ -372,6 +420,7 @@ footer a:hover { color: var(--fg); }
     <nav aria-label="Project">
       <a href="https://github.com/petar-basic/chat-systems">Repository</a>
       <a href="https://github.com/petar-basic/chat-systems/blob/main/docs/RUNBOOK.md">Runbook</a>
+      <a href="https://github.com/petar-basic/chat-systems/blob/main/docs/phone-apps.md">Phone apps</a>
       <a href="https://github.com/petar-basic/chat-systems/blob/main/docs/ROADMAP.md">Roadmap</a>
       <a href="https://github.com/petar-basic/chat-systems/blob/main/CHANGELOG.md">Changelog</a>
       <a href="https://github.com/petar-basic/chat-systems/blob/main/docs/CONTRIBUTING.md">Contributing</a>
