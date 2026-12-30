@@ -1768,7 +1768,7 @@ async fn someone_removed_from_the_workspace_joins_none_of_its_channels_on_the_ne
         let mut conn = state.pool.acquire().await.expect("connection");
         state
             .workspace_service
-            .repo
+            .repo()
             .remove_member_in(&mut conn, ws, ivan)
             .await
             .expect("an admin removes Ivan");
@@ -1841,7 +1841,7 @@ async fn someone_removed_from_the_workspace_joins_none_of_its_channels_on_the_ne
 
     state
         .workspace_service
-        .repo
+        .repo()
         .add_member(
             ws,
             ivan,

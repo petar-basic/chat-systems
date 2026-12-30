@@ -217,8 +217,7 @@ async fn verify_invite(
 
     let workspace = state
         .workspace_service
-        .repo
-        .find_workspace_by_id(invite.workspace_id)
+        .find_workspace(invite.workspace_id)
         .await?
         .ok_or_else(invalid)?;
 
@@ -257,8 +256,7 @@ async fn accept_invite(
 
     let workspace = state
         .workspace_service
-        .repo
-        .find_workspace_by_id(invite.workspace_id)
+        .find_workspace(invite.workspace_id)
         .await?
         .ok_or_else(|| AppError::Unauthorized("Invalid or expired invite".into()))?;
 

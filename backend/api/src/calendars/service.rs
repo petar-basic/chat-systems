@@ -8,7 +8,7 @@ use shared_common::errors::{AppError, AppResult};
 
 use super::google::GoogleCalendar;
 use super::models::{
-    parse_agenda_at, CalendarState, ConnectionKey, CurrentEvent, DueSync, Fetched,
+    parse_agenda_at, CalendarState, ConnectionKey, CurrentEvent, DueAgenda, DueSync, Fetched,
     UpdateCalendarSettings, WINDOW_HOURS, WINDOW_RENEW_HOURS,
 };
 use super::outlook::OutlookCalendar;
@@ -353,34 +353,38 @@ pub async fn presence(state: &AppState, now: DateTime<Utc>) -> AppResult<usize> 
 }
 
 pub async fn reminders(state: &AppState, now: DateTime<Utc>) -> AppResult<usize> {
-    let due = state.calendar_repo.claim_reminders(now).await?;
+    let due = state.calendar_repo.due_reminders(now).await?;
     let mut sent = 0;
     for reminder in &due {
         match messages::remind(state, reminder).await {
-            Ok(_) => sent += 1,
-            Err(e) => {
-                warn!("calendars: a reminder could not be sent: {e}");
-                state.calendar_repo.release_reminder(reminder).await?;
-            }
+            Ok(true) => sent += 1,
+            Ok(false) => {}
+            Err(e) => warn!("calendars: a reminder stays due, it could not be sent: {e}"),
         }
     }
     Ok(sent)
 }
 
 pub async fn agendas(state: &AppState, now: DateTime<Utc>) -> AppResult<usize> {
-    let due = state.calendar_repo.claim_agendas(now).await?;
+    let due = state.calendar_repo.due_agendas(now).await?;
     let mut sent = 0;
     for agenda in &due {
-        let events = state.calendar_repo.day_events(agenda).await?;
-        if events.is_empty() {
-            continue;
-        }
-        match messages::send_agenda(state, agenda, &events).await {
-            Ok(_) => sent += 1,
-            Err(e) => warn!("calendars: an agenda could not be sent: {e}"),
+        match agenda_for(state, agenda).await {
+            Ok(true) => sent += 1,
+            Ok(false) => {}
+            Err(e) => warn!("calendars: an agenda stays due, it could not be sent: {e}"),
         }
     }
     Ok(sent)
+}
+
+async fn agenda_for(state: &AppState, agenda: &DueAgenda) -> AppResult<bool> {
+    let events = state.calendar_repo.day_events(agenda).await?;
+    if events.is_empty() {
+        state.calendar_repo.mark_agenda_sent(agenda).await?;
+        return Ok(false);
+    }
+    messages::send_agenda(state, agenda, &events).await
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]

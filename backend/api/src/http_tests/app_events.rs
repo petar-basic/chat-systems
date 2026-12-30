@@ -182,6 +182,7 @@ impl Setup {
                 payload,
                 timestamp,
                 stream_id: None,
+                stream_workspace_id: None,
             };
             assert!(consumer::fan_out(&self.state, workspace_id, &event).await);
         }

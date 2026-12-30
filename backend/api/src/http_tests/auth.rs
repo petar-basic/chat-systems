@@ -476,7 +476,7 @@ async fn an_email_invite_link_lives_and_dies_with_its_invite(pool: PgPool) {
     assert_eq!(verify(token.clone()).await, StatusCode::OK);
     state
         .workspace_service
-        .repo
+        .repo()
         .delete_invite(invite_id)
         .await
         .expect("revoke");

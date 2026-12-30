@@ -31,10 +31,8 @@ pub async fn may_invite(
     }
     let workspace = state
         .workspace_service
-        .repo
-        .find_workspace_by_id(workspace_id)
-        .await?
-        .ok_or_else(|| AppError::NotFound("Workspace not found".into()))?;
+        .require_workspace(workspace_id)
+        .await?;
     Ok(WhoMay::inviters(&workspace.settings).allows(&member.role))
 }
 
@@ -415,10 +413,8 @@ async fn notify(
 async fn tell_admins(state: &AppState, request: &WorkspaceInviteRequest) -> AppResult<()> {
     let workspace = state
         .workspace_service
-        .repo
-        .find_workspace_by_id(request.workspace_id)
-        .await?
-        .ok_or_else(|| AppError::NotFound("Workspace not found".into()))?;
+        .require_workspace(request.workspace_id)
+        .await?;
     let emails = request.emails.join(", ");
     let body = match &request.reason {
         Some(reason) => format!("{emails}: {reason}"),
@@ -481,8 +477,7 @@ async fn tell_requester(
         Some(admin) => {
             state
                 .workspace_service
-                .repo
-                .inviter_name(request.workspace_id, admin)
+                .member_name(request.workspace_id, admin)
                 .await?
         }
         None => None,

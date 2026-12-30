@@ -61,6 +61,7 @@ pub async fn relay_once(state: &AppState) -> usize {
             payload: row.payload,
             timestamp: row.created_at,
             stream_id: None,
+            stream_workspace_id: None,
         };
         match state.publisher.relay(&mut event, row.workspace_id).await {
             Ok(()) => {

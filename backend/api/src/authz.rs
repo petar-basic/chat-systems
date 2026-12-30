@@ -121,8 +121,7 @@ pub async fn require_workspace_member(
 ) -> AppResult<WorkspaceMember> {
     state
         .workspace_service
-        .repo
-        .get_member(workspace_id, user_id)
+        .find_member(workspace_id, user_id)
         .await?
         .ok_or_else(|| AppError::Forbidden("Not a member of this workspace".into()))
 }
@@ -171,8 +170,7 @@ pub fn outranks(actor: &WorkspaceRole, target: &WorkspaceRole) -> bool {
 pub async fn find_channel(state: &AppState, channel_id: Uuid) -> AppResult<Channel> {
     state
         .workspace_service
-        .repo
-        .find_channel_by_id(channel_id)
+        .find_channel(channel_id)
         .await?
         .ok_or_else(|| AppError::NotFound("Channel not found".into()))
 }
@@ -195,8 +193,7 @@ async fn channel_access(
     let member = require_workspace_member(state, channel.workspace_id, user_id).await?;
     let channel_member = state
         .workspace_service
-        .repo
-        .get_channel_member(channel_id, user_id)
+        .find_channel_member(channel_id, user_id)
         .await?;
 
     let access = ChannelAccess {
@@ -437,8 +434,7 @@ pub async fn still_acting(
     }
     if state
         .workspace_service
-        .repo
-        .get_member(workspace_id, user_id)
+        .find_member(workspace_id, user_id)
         .await?
         .is_none()
     {
@@ -480,8 +476,7 @@ pub async fn command_still_acting(
     }
     let admin = state
         .workspace_service
-        .repo
-        .get_member(workspace_id, user_id)
+        .find_member(workspace_id, user_id)
         .await?
         .is_some_and(|member| member.role.has_at_least(&WorkspaceRole::Admin));
     Ok((!admin).then_some(Stopped::Demoted))
@@ -490,8 +485,7 @@ pub async fn command_still_acting(
 pub async fn can_moderate_channel(state: &AppState, channel: &Channel, user_id: Uuid) -> bool {
     let member = match state
         .workspace_service
-        .repo
-        .get_member(channel.workspace_id, user_id)
+        .find_member(channel.workspace_id, user_id)
         .await
     {
         Ok(Some(member)) => member,
@@ -500,8 +494,7 @@ pub async fn can_moderate_channel(state: &AppState, channel: &Channel, user_id: 
 
     let channel_member = match state
         .workspace_service
-        .repo
-        .get_channel_member(channel.id, user_id)
+        .find_channel_member(channel.id, user_id)
         .await
     {
         Ok(channel_member) => channel_member,
@@ -534,11 +527,14 @@ async fn access_to(
     channel: &Channel,
     user_id: Uuid,
 ) -> AppResult<Option<ChannelAccess>> {
-    let repo = &state.workspace_service.repo;
-    let Some(member) = repo.get_member(channel.workspace_id, user_id).await? else {
+    let workspaces = &state.workspace_service;
+    let Some(member) = workspaces
+        .find_member(channel.workspace_id, user_id)
+        .await?
+    else {
         return Ok(None);
     };
-    let channel_member = repo.get_channel_member(channel.id, user_id).await?;
+    let channel_member = workspaces.find_channel_member(channel.id, user_id).await?;
     Ok(Some(ChannelAccess {
         channel: channel.clone(),
         member,
@@ -549,10 +545,8 @@ async fn access_to(
 async fn workspace_rule(state: &AppState, workspace_id: Uuid, key: &str) -> AppResult<WhoMay> {
     let workspace = state
         .workspace_service
-        .repo
-        .find_workspace_by_id(workspace_id)
-        .await?
-        .ok_or_else(|| AppError::NotFound("Workspace not found".into()))?;
+        .require_workspace(workspace_id)
+        .await?;
     Ok(WhoMay::of(&workspace.settings, key))
 }
 

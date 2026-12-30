@@ -6,6 +6,7 @@ use shared_common::errors::{AppError, AppResult};
 use super::models::{Channel, ChannelPrivacy, ChannelType, WorkspaceRole};
 use crate::audit::{self, AuditAction, AuditEntry, ClientIp};
 use crate::authz;
+use crate::messaging::posting::{self, Kind, Post};
 use crate::messaging::publisher::EventPublisher;
 use crate::state::AppState;
 
@@ -74,25 +75,28 @@ pub async fn set(
     else {
         return Ok(channel.clone());
     };
-    let msg = state
-        .message_repo
-        .create_system_message_in(
-            &mut tx,
-            channel.id,
-            actor,
-            text,
-            json!({ "kind": "channel_privacy_changed", "private": private }),
-        )
-        .await?;
+    let (_, posted) = posting::post_in(
+        state,
+        &mut tx,
+        Post {
+            workspace_id: channel.workspace_id,
+            channel_id: channel.id,
+            author_id: actor,
+            content: text,
+            root: None,
+            mentioned: &[],
+            kind: Kind::System {
+                metadata: json!({ "kind": "channel_privacy_changed", "private": private }),
+            },
+        },
+    )
+    .await?;
     let staged = vec![
-        state
-            .publisher
-            .stage_message_created(&mut tx, &msg, channel.workspace_id, &[])
-            .await?,
         EventPublisher::stage_channel_updated(&mut tx, &updated).await?,
         EventPublisher::stage_channel_privacy_changed(&mut tx, &updated).await?,
     ];
     tx.commit().await?;
+    posted.dispatch(state).await;
     state.publisher.dispatch_all(staged).await;
 
     audit::record(

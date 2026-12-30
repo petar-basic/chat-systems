@@ -38,7 +38,6 @@ pub(crate) async fn require_reachable(
         Ok(_) => {
             state
                 .workspace_service
-                .repo
                 .share_a_channel(starter.user_id, other)
                 .await?
         }

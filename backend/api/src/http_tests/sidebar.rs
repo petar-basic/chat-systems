@@ -171,7 +171,7 @@ async fn leaving_a_channel_forgets_its_section(pool: PgPool) {
         StatusCode::OK
     );
 
-    let repo = &s.state.workspace_service.repo;
+    let repo = &s.state.workspace_service.repo();
     repo.remove_channel_member(s.ch_id, s.owner)
         .await
         .expect("leave");
@@ -189,7 +189,7 @@ async fn nobody_else_can_touch_your_sections(pool: PgPool) {
     add_ws_member(&s.state, s.ws_id, other, "member").await;
     s.state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(s.ch_id, other, &ChannelRole::Member)
         .await
         .expect("join");

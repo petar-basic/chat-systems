@@ -69,10 +69,8 @@ pub async fn require_builder(
     }
     let workspace = state
         .workspace_service
-        .repo
-        .find_workspace_by_id(workspace_id)
-        .await?
-        .ok_or_else(|| AppError::NotFound("Workspace not found".into()))?;
+        .require_workspace(workspace_id)
+        .await?;
     if !WhoMay::of(&workspace.settings, WhoMay::WORKFLOW_BUILDERS).allows(&member.role) {
         return Err(AppError::Forbidden(
             "Only admins can build workflows in this workspace".into(),
@@ -90,8 +88,7 @@ async fn find_manageable(
     let row = state.workflow_repo.find(id).await?.ok_or_else(not_found)?;
     let member = state
         .workspace_service
-        .repo
-        .get_member(row.workspace_id, user_id)
+        .find_member(row.workspace_id, user_id)
         .await?
         .ok_or_else(not_found)?;
     if row.created_by != user_id && !member.role.has_at_least(&WorkspaceRole::Admin) {
@@ -371,8 +368,7 @@ pub async fn check_authority(
                         StepParamKind::Person
                             if state
                                 .workspace_service
-                                .repo
-                                .get_member(workspace_id, id)
+                                .find_member(workspace_id, id)
                                 .await?
                                 .is_none() =>
                         {
@@ -609,8 +605,7 @@ async fn check_cells(
             let member = match person {
                 Some(person) => state
                     .workspace_service
-                    .repo
-                    .get_member(workspace_id, person)
+                    .find_member(workspace_id, person)
                     .await?
                     .is_some(),
                 None => false,
@@ -1158,8 +1153,7 @@ async fn checked_answers(
                 let person: Uuid = answer.parse().map_err(|_| not_a_member())?;
                 state
                     .workspace_service
-                    .repo
-                    .get_member(workspace_id, person)
+                    .find_member(workspace_id, person)
                     .await?
                     .ok_or_else(not_a_member)?;
                 super::runner::mention_of(state, workspace_id, person)

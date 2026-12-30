@@ -1133,12 +1133,13 @@ impl ConnectionManager {
         };
         let key = shared_events::workspace_stream(workspace_id);
         let mut conn = self.redis.clone();
-        let _: redis::RedisResult<()> = redis::cmd("SADD")
+        let appended: redis::RedisResult<()> = redis::pipe()
+            .atomic()
+            .cmd("SADD")
             .arg(shared_events::STREAM_INDEX_KEY)
             .arg(&key)
-            .query_async(&mut conn)
-            .await;
-        let appended: redis::RedisResult<String> = redis::cmd("XADD")
+            .ignore()
+            .cmd("XADD")
             .arg(&key)
             .arg("MAXLEN")
             .arg("~")
@@ -1146,10 +1147,11 @@ impl ConnectionManager {
             .arg("*")
             .arg("event")
             .arg(&body)
+            .ignore()
             .query_async(&mut conn)
             .await;
         match appended {
-            Ok(_) => true,
+            Ok(()) => true,
             Err(e) => {
                 warn!(
                     "XADD to {} failed for {} (id={}): {}",

@@ -17,9 +17,9 @@ use crate::audit::ClientIp;
 use crate::authz::{self, Stopped};
 use crate::bots::models::AppEvent;
 use crate::messaging::models::{Message, MessageField};
+use crate::messaging::posting::{self, Followers, Kind, Post};
 use crate::profile_fields::models::ProfileFieldKind;
 use crate::state::AppState;
-use crate::threads::repo::ReplyFollows;
 use crate::workspace::details::{self, Details};
 use crate::workspace::membership::{self, stand_down};
 use crate::workspace::models::{Channel, ChannelRole, ChannelType, WorkspaceMember, WorkspaceRole};
@@ -357,8 +357,7 @@ impl Context<'_> {
                     .unwrap_or_default(),
                 (StepParamKind::Channel, Some(id)) => state
                     .workspace_service
-                    .repo
-                    .find_channel_by_id(id)
+                    .find_channel(id)
                     .await
                     .ok()
                     .flatten()
@@ -386,12 +385,7 @@ impl Context<'_> {
         }
         match (step, row.channel_id, row.message_id, self.fired.channel) {
             (Some(Step::CreateChannel { .. }), Some(channel_id), _, _) => {
-                match state
-                    .workspace_service
-                    .repo
-                    .find_channel_by_id(channel_id)
-                    .await
-                {
+                match state.workspace_service.find_channel(channel_id).await {
                     Ok(Some(channel)) => Kept::Channel(channel),
                     _ => Kept::Nothing,
                 }
@@ -420,8 +414,7 @@ impl Context<'_> {
         };
         state
             .workspace_service
-            .repo
-            .find_channel_by_id(id)
+            .find_channel(id)
             .await
             .map_err(internal)?
             .filter(|channel| channel.workspace_id == self.workflow.workspace_id)
@@ -530,8 +523,7 @@ async fn steps(state: &AppState, workflow: &WorkflowRow, run: &RunRow) -> Result
     }
     let creator = state
         .workspace_service
-        .repo
-        .get_member(workflow.workspace_id, workflow.created_by)
+        .find_member(workflow.workspace_id, workflow.created_by)
         .await
         .map_err(internal)?
         .ok_or_else(|| "The person who built it is no longer in this workspace".to_string())?;
@@ -1010,8 +1002,7 @@ async fn input_value(
             let id = super::cells::person_id(text).ok_or_else(wrong)?;
             state
                 .workspace_service
-                .repo
-                .get_member(workspace_id, id)
+                .find_member(workspace_id, id)
                 .await
                 .map_err(internal)?
                 .ok_or_else(|| {
@@ -1023,8 +1014,7 @@ async fn input_value(
             let id = text.parse::<Uuid>().map_err(|_| wrong())?;
             state
                 .workspace_service
-                .repo
-                .find_channel_by_id(id)
+                .find_channel(id)
                 .await
                 .map_err(internal)?
                 .filter(|channel| channel.workspace_id == workspace_id)
@@ -1205,36 +1195,24 @@ async fn post(
 
     let workspace_id = context.workflow.workspace_id;
     let mut tx = state.pool.begin().await.map_err(internal)?;
-    let message = state
-        .message_repo
-        .create_bot_reply_in(
-            &mut tx,
+    let (message, effects) = posting::post_in(
+        state,
+        &mut tx,
+        Post {
+            workspace_id,
             channel_id,
-            root.map(|root| root.id),
-            creator.user_id,
-            &content,
-            &metadata,
-            &mentioned,
-        )
-        .await
-        .map_err(internal)?;
-    if let Some(root) = root {
-        state
-            .thread_repo
-            .follow_on_reply_for_others_in(
-                &mut tx,
-                ReplyFollows {
-                    root_message_id: root.id,
-                    workspace_id,
-                    replier_id: creator.user_id,
-                    root_author_id: root.user_id,
-                    mentioned: &mentioned,
-                    replied_at: message.created_at,
-                },
-            )
-            .await
-            .map_err(internal)?;
-    }
+            author_id: creator.user_id,
+            content: &content,
+            root,
+            mentioned: &mentioned,
+            kind: Kind::App {
+                metadata: &metadata,
+                followed_by: Followers::AddressedOnly,
+            },
+        },
+    )
+    .await
+    .map_err(|e| internal(shared_common::errors::AppError::from(e)))?;
     state
         .workflow_repo
         .record_step_in(
@@ -1245,16 +1223,8 @@ async fn post(
         )
         .await
         .map_err(internal)?;
-    let staged = state
-        .publisher
-        .stage_message_created(&mut tx, &message, workspace_id, &mentioned)
-        .await
-        .map_err(internal)?;
     tx.commit().await.map_err(internal)?;
-    state.publisher.dispatch(staged).await;
-    if let Some(root) = root {
-        crate::threads::publisher::announce_reply(state, root.id, workspace_id).await;
-    }
+    effects.dispatch(state).await;
     Ok(message.id)
 }
 
@@ -1352,20 +1322,27 @@ async fn post_form(
         .map_err(|e| shared_common::errors::AppError::Internal(e.to_string()))?;
 
     let mut tx = state.pool.begin().await?;
-    let message = state
-        .message_repo
-        .create_bot_message_in(
-            &mut tx,
+    let metadata = context.metadata();
+    let mut written = posting::write_in(
+        state,
+        &mut tx,
+        Post {
+            workspace_id: context.workflow.workspace_id,
             channel_id,
-            creator,
-            title,
-            &context.metadata(),
-            &[],
-        )
-        .await?;
-    let message = state
+            author_id: creator,
+            content: title,
+            root: None,
+            mentioned: &[],
+            kind: Kind::App {
+                metadata: &metadata,
+                followed_by: Followers::AddressedOnly,
+            },
+        },
+    )
+    .await?;
+    written.message = state
         .message_repo
-        .set_form_in(&mut tx, message.id, &form)
+        .set_form_in(&mut tx, written.message.id, &form)
         .await?;
     state
         .workflow_repo
@@ -1374,17 +1351,14 @@ async fn post_form(
             context.run.id,
             position,
             recipient,
-            message.id,
+            written.message.id,
             &fields,
             expires_at,
         )
         .await?;
-    let staged = state
-        .publisher
-        .stage_message_created(&mut tx, &message, context.workflow.workspace_id, &[])
-        .await?;
+    let (_, effects) = written.stage_in(state, &mut tx).await?;
     tx.commit().await?;
-    state.publisher.dispatch(staged).await;
+    effects.dispatch(state).await;
     Ok(())
 }
 
@@ -1412,11 +1386,7 @@ async fn fired(state: &AppState, workflow: &WorkflowRow, run: &RunRow) -> sqlx::
         values.insert("trigger.user", mention);
     }
     if let Some(channel_id) = id("channel_id") {
-        let channel = state
-            .workspace_service
-            .repo
-            .find_channel_by_id(channel_id)
-            .await?;
+        let channel = state.workspace_service.find_channel(channel_id).await?;
         if let Some(name) = channel.and_then(|channel| channel.name) {
             values.insert("trigger.channel", format!("#{name}"));
         }
@@ -1456,8 +1426,7 @@ async fn dm_channel(
     }
     let present = state
         .workspace_service
-        .repo
-        .get_member(creator.workspace_id, recipient)
+        .find_member(creator.workspace_id, recipient)
         .await
         .map_err(|e| e.to_string())?;
     if present.is_none() {

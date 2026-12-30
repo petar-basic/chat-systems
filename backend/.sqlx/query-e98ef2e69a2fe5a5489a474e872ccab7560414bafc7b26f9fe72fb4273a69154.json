@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            UPDATE later_items\n               SET reminded_at = NOW()\n             WHERE id IN (\n                 SELECT id FROM later_items\n                  WHERE remind_at <= NOW() AND reminded_at IS NULL AND status = 'in_progress'\n                  ORDER BY remind_at\n                  FOR UPDATE SKIP LOCKED\n                  LIMIT 100\n             )\n            RETURNING id, workspace_id, user_id, channel_id, message_id, text\n            ",
+  "query": "\n            SELECT id, workspace_id, user_id, channel_id, message_id, text, remind_at AS \"remind_at!\"\n              FROM later_items\n             WHERE remind_at <= NOW() AND reminded_at IS NULL AND status = 'in_progress'\n             ORDER BY remind_at\n             LIMIT 100\n            ",
   "describe": {
     "columns": [
       {
@@ -68,6 +68,17 @@
             "name": "text"
           }
         }
+      },
+      {
+        "ordinal": 6,
+        "name": "remind_at!",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "later_items",
+            "name": "remind_at"
+          }
+        }
       }
     ],
     "parameters": {
@@ -79,8 +90,9 @@
       false,
       true,
       true,
+      true,
       true
     ]
   },
-  "hash": "19f27866556286f4f7977056bbd81d43d827cacd7801dadee5a59e6572a9f471"
+  "hash": "e98ef2e69a2fe5a5489a474e872ccab7560414bafc7b26f9fe72fb4273a69154"
 }

@@ -456,7 +456,7 @@ async fn private_channel_attachment_is_gated_to_channel_members(pool: PgPool) {
     let ch_id = seed_channel(&state, ws_id, owner_id, "secret", true).await;
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(ch_id, chmem_id, &ChannelRole::Member)
         .await
         .expect("add channel member");
@@ -928,7 +928,7 @@ async fn only_your_own_unsent_drafts_can_be_attached(pool: PgPool) {
     add_ws_member(&state, ws_id, bob_id, "member").await;
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(ch, bob_id, &ChannelRole::Member)
         .await
         .expect("join");
@@ -1027,7 +1027,7 @@ async fn forwarding_copies_the_files_into_the_new_message(pool: PgPool) {
     add_ws_member(&state, ws_id, bob_id, "member").await;
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(target_ch, bob_id, &ChannelRole::Member)
         .await
         .expect("join");

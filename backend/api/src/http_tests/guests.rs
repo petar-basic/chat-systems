@@ -142,7 +142,7 @@ async fn make_guest(
 async fn join(state: &AppState, ch: Uuid, user: Uuid) {
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(ch, user, &crate::workspace::models::ChannelRole::Member)
         .await
         .expect("join");

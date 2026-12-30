@@ -7,7 +7,7 @@ use super::models::{Message, Reaction, ReadState};
 use crate::workspace::models::{Channel, ChannelType};
 
 use shared_common::errors::{AppError, AppResult};
-use shared_events::Event;
+use shared_events::{Event, StreamPosition};
 
 /// The replay buffer is bounded by both length and age: it exists so a client
 /// that missed a minute can catch up, not to store history. The database is the
@@ -190,13 +190,13 @@ impl EventPublisher {
             let body = serde_json::to_string(&event)
                 .map_err(|e| AppError::Internal(format!("Event serialize failed: {e}")))?;
             let key = workspace_stream(workspace_id);
-            let _: redis::RedisResult<()> = redis::cmd("SADD")
+            let (appended,): (String,) = redis::pipe()
+                .atomic()
+                .cmd("SADD")
                 .arg(crate::messaging::stream_group::STREAM_INDEX_KEY)
                 .arg(&key)
-                .query_async(&mut conn)
-                .await;
-
-            let appended: String = redis::cmd("XADD")
+                .ignore()
+                .cmd("XADD")
                 .arg(&key)
                 .arg("MAXLEN")
                 .arg("~")
@@ -207,9 +207,10 @@ impl EventPublisher {
                 .query_async(&mut conn)
                 .await
                 .map_err(|e| AppError::Internal(format!("Redis XADD failed: {e}")))?;
-            // The id is what the client stores and sends back on reconnect,
-            // so it travels with the live copy too.
-            event.stream_id = Some(appended);
+            event.placed_at(StreamPosition {
+                workspace_id,
+                id: appended,
+            });
         }
 
         Ok(())
@@ -254,7 +255,7 @@ impl EventPublisher {
         payload
     }
 
-    pub async fn stage_message_created(
+    pub(super) async fn stage_message_created(
         &self,
         conn: &mut PgConnection,
         message: &Message,
@@ -515,17 +516,6 @@ impl EventPublisher {
             }),
         )
         .await
-    }
-
-    pub async fn publish_message_created(
-        &self,
-        message: &serde_json::Value,
-        workspace_id: Uuid,
-        mentioned_user_ids: &[Uuid],
-    ) -> AppResult<()> {
-        let payload = Self::message_created_payload(message, workspace_id, mentioned_user_ids);
-        self.publish_scoped("message.created", workspace_id, payload)
-            .await
     }
 
     pub async fn publish_message_updated(

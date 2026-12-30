@@ -235,13 +235,13 @@ pub async fn seed_channel(
     };
     let ch = state
         .workspace_service
-        .repo
+        .repo()
         .create_channel(ws_id, name, &ty, None, creator, false)
         .await
         .expect("create channel");
     let _ = state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(ch.id, creator, &ChannelRole::Admin)
         .await;
     ch.id

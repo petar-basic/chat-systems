@@ -20,10 +20,11 @@ pub async fn start_consumer(state: Arc<AppState>) {
     info!("Huddle consumer started");
     loop {
         for delivery in group.next_batch().await {
-            if let Err(e) = handle(&state, &delivery.event).await {
+            let recorded = handle(&state, &delivery.event).await;
+            if let Err(e) = &recorded {
                 warn!(event_id = %delivery.event.id, "huddle consumer: {e}");
             }
-            group.settle(&delivery, true).await;
+            group.settle(&delivery, recorded.is_ok()).await;
         }
     }
 }

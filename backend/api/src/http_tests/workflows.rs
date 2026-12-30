@@ -72,6 +72,7 @@ pub(super) async fn deliver(state: &AppState) {
             payload,
             timestamp,
             stream_id: None,
+            stream_workspace_id: None,
         };
         listener::handle(state, &event).await.unwrap();
         listener::handle(state, &event).await.unwrap();
@@ -486,7 +487,7 @@ async fn a_webhook_call_runs_once_per_request_and_posts_as_the_workflow(pool: Pg
     for user in [member_id, bob_id, carol_id] {
         state
             .workspace_service
-            .repo
+            .repo()
             .add_channel_member(
                 incidents,
                 user,
@@ -681,7 +682,7 @@ async fn each_step_runs_with_what_its_creator_can_do_at_that_moment(pool: PgPool
     let secret = seed_channel(&state, ws, owner_id, "secret", true).await;
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(
             secret,
             member_id,
@@ -703,7 +704,7 @@ async fn each_step_runs_with_what_its_creator_can_do_at_that_moment(pool: PgPool
     .await;
     state
         .workspace_service
-        .repo
+        .repo()
         .remove_channel_member(secret, member_id)
         .await
         .unwrap();
@@ -1237,7 +1238,7 @@ async fn a_private_channel_trigger_needs_its_creator_in_the_channel(pool: PgPool
 
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(
             secret,
             member_id,
@@ -1260,7 +1261,7 @@ async fn a_private_channel_trigger_needs_its_creator_in_the_channel(pool: PgPool
     assert_eq!(status, StatusCode::OK);
     state
         .workspace_service
-        .repo
+        .repo()
         .remove_channel_member(secret, member_id)
         .await
         .unwrap();
@@ -1418,7 +1419,7 @@ pub(super) async fn join(state: &AppState, channel: Uuid, users: &[Uuid]) {
     for user in users {
         state
             .workspace_service
-            .repo
+            .repo()
             .add_channel_member(
                 channel,
                 *user,

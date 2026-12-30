@@ -97,8 +97,7 @@ pub async fn checked_outputs(
                     .ok_or_else(wrong)?;
                 state
                     .workspace_service
-                    .repo
-                    .get_member(workspace_id, id)
+                    .find_member(workspace_id, id)
                     .await?
                     .ok_or_else(|| {
                         AppError::Validation(format!(
@@ -112,18 +111,18 @@ pub async fn checked_outputs(
                     .as_str()
                     .and_then(|text| text.parse().ok())
                     .ok_or_else(wrong)?;
-                let known = state
-                    .workspace_service
-                    .repo
-                    .find_channel_by_id(id)
-                    .await?
-                    .is_some_and(|channel| {
-                        channel.workspace_id == workspace_id
-                            && matches!(
-                                channel.channel_type,
-                                ChannelType::Public | ChannelType::Private
-                            )
-                    });
+                let known =
+                    state
+                        .workspace_service
+                        .find_channel(id)
+                        .await?
+                        .is_some_and(|channel| {
+                            channel.workspace_id == workspace_id
+                                && matches!(
+                                    channel.channel_type,
+                                    ChannelType::Public | ChannelType::Private
+                                )
+                        });
                 if !known {
                     return Err(AppError::Validation(format!(
                         "outputs.{name}: that channel isn't in this workspace"

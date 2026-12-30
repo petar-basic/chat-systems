@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE calendar_syncs SET agenda_sent_on = $4\n              WHERE workspace_id = $1 AND user_id = $2 AND provider = $3\n                AND agenda_sent_on IS DISTINCT FROM $4",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Date"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "341db3b9778a3d04b33842d5486d23cbb4a9cf4aac7396e2f597e4a359bcd962"
+}

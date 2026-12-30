@@ -155,6 +155,7 @@ pub struct DueReminder {
     pub channel_id: Option<Uuid>,
     pub message_id: Option<Uuid>,
     pub text: Option<String>,
+    pub remind_at: DateTime<Utc>,
 }
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]

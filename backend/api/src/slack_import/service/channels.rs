@@ -78,9 +78,7 @@ impl Import<'_> {
                 }
                 None => {
                     let created = self
-                        .state
-                        .workspace_service
-                        .repo
+                        .workspaces
                         .create_channel(
                             self.workspace_id,
                             &name,
@@ -92,9 +90,7 @@ impl Import<'_> {
                         .await?;
                     if !channel.topic.value.is_empty() {
                         let mut conn = self.state.pool.acquire().await?;
-                        self.state
-                            .workspace_service
-                            .repo
+                        self.workspaces
                             .update_channel(
                                 &mut conn,
                                 created.id,
@@ -155,9 +151,7 @@ impl Import<'_> {
                 .chain(suffix.chars())
                 .collect();
             match self
-                .state
-                .workspace_service
-                .repo
+                .workspaces
                 .find_channel_by_name(self.workspace_id, &candidate)
                 .await?
             {
@@ -285,9 +279,7 @@ impl Import<'_> {
             if self.dry_run {
                 continue;
             }
-            self.state
-                .workspace_service
-                .repo
+            self.workspaces
                 .add_channel_member(channel_id, user_id, &ChannelRole::Member)
                 .await?;
         }
@@ -340,9 +332,7 @@ impl Import<'_> {
         }
         let mut conn = self.state.pool.acquire().await?;
         for channel_id in archived {
-            self.state
-                .workspace_service
-                .repo
+            self.workspaces
                 .set_archived(&mut conn, channel_id, true)
                 .await?;
             self.report.channels_archived += 1;

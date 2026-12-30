@@ -68,7 +68,7 @@ fn sender_for(state: &AppState) -> PushSender {
 async fn join_channel(state: &AppState, ch_id: Uuid, user_id: Uuid) {
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(
             ch_id,
             user_id,
@@ -296,6 +296,7 @@ async fn a_mention_reaches_every_registered_device(pool: PgPool) {
         &state.notification_repo,
         &sender_for(&state),
         &mut conn,
+        Uuid::new_v4(),
         &json!({
             "user_id": author.to_string(),
             "workspace_id": ws_id.to_string(),
@@ -330,7 +331,7 @@ async fn nothing_is_pushed_under_dnd_a_mute_or_an_active_session(pool: PgPool) {
     join_channel(&state, ch_id, target).await;
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(
             ch_id,
             target,
@@ -363,6 +364,7 @@ async fn nothing_is_pushed_under_dnd_a_mute_or_an_active_session(pool: PgPool) {
         &state.notification_repo,
         &sender_for(&state),
         &mut conn,
+        Uuid::new_v4(),
         &event,
     )
     .await;
@@ -392,6 +394,7 @@ async fn nothing_is_pushed_under_dnd_a_mute_or_an_active_session(pool: PgPool) {
         &state.notification_repo,
         &sender_for(&state),
         &mut conn,
+        Uuid::new_v4(),
         &event,
     )
     .await;
@@ -420,6 +423,7 @@ async fn nothing_is_pushed_under_dnd_a_mute_or_an_active_session(pool: PgPool) {
         &state.notification_repo,
         &sender_for(&state),
         &mut conn,
+        Uuid::new_v4(),
         &event,
     )
     .await;
@@ -437,6 +441,7 @@ async fn nothing_is_pushed_under_dnd_a_mute_or_an_active_session(pool: PgPool) {
         &state.notification_repo,
         &sender_for(&state),
         &mut conn,
+        Uuid::new_v4(),
         &event,
     )
     .await;
@@ -567,6 +572,7 @@ async fn a_mention_that_reached_nobody_is_queued_for_email(pool: PgPool) {
         &state.notification_repo,
         &sender_for(&state),
         &mut conn,
+        Uuid::new_v4(),
         &event,
     )
     .await;
@@ -615,6 +621,7 @@ async fn a_push_does_not_cancel_the_email_and_a_redelivery_queues_it_once(pool: 
             &state.notification_repo,
             &sender_for(&state),
             &mut conn,
+            Uuid::new_v4(),
             &event,
         )
         .await;
@@ -680,6 +687,7 @@ async fn mention_emails_are_off_until_somebody_turns_them_on(pool: PgPool) {
         &state.notification_repo,
         &sender_for(&state),
         &mut conn,
+        Uuid::new_v4(),
         &json!({
             "user_id": author.to_string(),
             "workspace_id": ws_id.to_string(),
@@ -851,6 +859,7 @@ impl Scene {
             &self.state.notification_repo,
             &sender_for(&self.state),
             &mut conn,
+            Uuid::new_v4(),
             &json!({
                 "user_id": self.author.to_string(),
                 "workspace_id": self.ws_id.to_string(),
@@ -873,6 +882,7 @@ impl Scene {
             &self.state.notification_repo,
             &sender_for(&self.state),
             &mut conn,
+            Uuid::new_v4(),
             &json!({
                 "user_id": self.author.to_string(),
                 "workspace_id": self.ws_id.to_string(),
@@ -945,6 +955,7 @@ async fn a_calendar_reminder_is_pushed_but_never_emailed(pool: PgPool) {
             &s.state.notification_repo,
             &sender_for(&s.state),
             &mut conn,
+            Uuid::new_v4(),
             &json!({
                 "user_id": s.author.to_string(),
                 "workspace_id": s.ws_id.to_string(),
@@ -1678,6 +1689,7 @@ async fn a_hook_message_notifies_its_creator_under_the_bot_name(pool: PgPool) {
         &s.state.notification_repo,
         &sender_for(&s.state),
         &mut conn,
+        Uuid::new_v4(),
         &json!({
             "user_id": s.target.to_string(),
             "workspace_id": s.ws_id.to_string(),
@@ -1740,6 +1752,7 @@ async fn a_mention_in_a_reply_sent_to_the_channel_is_read_with_the_channel(pool:
         &state.notification_repo,
         &sender_for(&state),
         &mut conn,
+        Uuid::new_v4(),
         &json!({
             "user_id": author.to_string(),
             "workspace_id": ws_id.to_string(),
@@ -1829,6 +1842,7 @@ async fn a_keyword_inside_a_forwarded_quote_alerts_nobody(pool: PgPool) {
         &state.notification_repo,
         &sender_for(&state),
         &mut conn,
+        Uuid::new_v4(),
         &event(quoting, "> the deploy is done\n\nfyi", true),
     )
     .await;
@@ -1843,6 +1857,7 @@ async fn a_keyword_inside_a_forwarded_quote_alerts_nobody(pool: PgPool) {
         &state.notification_repo,
         &sender_for(&state),
         &mut conn,
+        Uuid::new_v4(),
         &event(adding, "fyi, deploy at noon\n\n> earlier words", true),
     )
     .await;
@@ -2182,4 +2197,69 @@ async fn signing_out_everywhere_forgets_the_phones(pool: PgPool) {
         .await
         .unwrap()
         .is_empty());
+}
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_retry_reaches_only_the_people_the_first_try_missed(pool: PgPool) {
+    use crate::notifications::consumer::handle;
+
+    let s = scene(pool).await;
+    let (missed, _) = seed(&s.state, "level-missed", false).await;
+    add_ws_member(&s.state, s.ws_id, missed, "member").await;
+    join_channel(&s.state, s.ch_id, missed).await;
+    subscribe(
+        &s.state,
+        missed,
+        &format!("{}/push/other", s.service.address),
+    )
+    .await;
+    let event = shared_events::Event::new(
+        "message.created",
+        json!({
+            "user_id": s.author,
+            "workspace_id": s.ws_id,
+            "channel_id": s.ch_id,
+            "id": seed_message(&s.state, s.ch_id, s.author, "deploy").await,
+            "content": "deploy",
+            "mentioned_user_ids": [s.target, missed],
+        }),
+    );
+    let push = sender_for(&s.state);
+    let mut conn = s.state.redis.clone();
+    let repo = &s.state.notification_repo;
+    let run = |sql: String| {
+        let pool = s.state.pool.clone();
+        async move {
+            sqlx::query(sqlx::AssertSqlSafe(sql))
+                .execute(&pool)
+                .await
+                .expect("alter the table");
+        }
+    };
+
+    run(format!(
+        "ALTER TABLE notifications ADD CONSTRAINT one_fails CHECK (user_id <> '{missed}')"
+    ))
+    .await;
+    assert!(
+        !handle(&s.state, repo, &push, &mut conn, &event).await,
+        "one person was not notified, so the event is tried again"
+    );
+    assert_eq!(s.service.hits.load(Ordering::SeqCst), 1);
+
+    run("ALTER TABLE notifications DROP CONSTRAINT one_fails".into()).await;
+    assert!(handle(&s.state, repo, &push, &mut conn, &event).await);
+    assert_eq!(
+        s.service.hits.load(Ordering::SeqCst),
+        2,
+        "the retry pushes to the person who was missed, not to both"
+    );
+    assert_eq!(s.activity().await, ["mention"]);
+
+    assert!(handle(&s.state, repo, &push, &mut conn, &event).await);
+    assert_eq!(
+        s.service.hits.load(Ordering::SeqCst),
+        2,
+        "a redelivery of a finished event notifies nobody"
+    );
 }

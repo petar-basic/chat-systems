@@ -924,7 +924,7 @@ async fn a_guest_can_only_open_a_conversation_with_somebody_they_share_a_channel
     for member in [mate_id, guest_id] {
         state
             .workspace_service
-            .repo
+            .repo()
             .add_channel_member(
                 shared,
                 member,
@@ -1015,7 +1015,7 @@ async fn an_existing_conversation_survives_the_guest_leaving_the_shared_channel(
     for member in [mate_id, guest_id] {
         state
             .workspace_service
-            .repo
+            .repo()
             .add_channel_member(
                 shared,
                 member,

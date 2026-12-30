@@ -21,7 +21,7 @@ async fn post(app: &axum::Router, token: &str, path: &str, body: Value) -> Value
 async fn join(state: &AppState, channel: Uuid, user: Uuid) {
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(channel, user, &ChannelRole::Member)
         .await
         .unwrap();

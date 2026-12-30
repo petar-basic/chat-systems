@@ -37,7 +37,7 @@ async fn team(pool: PgPool) -> Team {
         add_ws_member(&state, ws, id, "member").await;
         state
             .workspace_service
-            .repo
+            .repo()
             .add_channel_member(channel, id, &role)
             .await
             .unwrap();

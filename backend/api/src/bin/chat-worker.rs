@@ -204,6 +204,19 @@ fn spawn_consumers(state: &Arc<AppState>, redis_url: &str) {
     }
 
     {
+        let backlog_state = state.clone();
+        tokio::spawn(async move {
+            supervise("stream_backlog_reporter", || {
+                let backlog_state = backlog_state.clone();
+                async move {
+                    messaging::stream_backlog::start_reporter(backlog_state).await;
+                }
+            })
+            .await;
+        });
+    }
+
+    {
         let trimmer_state = state.clone();
         tokio::spawn(async move {
             supervise("stream_trimmer", || {

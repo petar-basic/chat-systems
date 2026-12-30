@@ -21,12 +21,7 @@ pub(crate) async fn available(state: &AppState, ws_id: Uuid) -> AppResult<Option
     let Some(api_key) = state.instance_settings_repo.giphy_api_key().await? else {
         return Ok(None);
     };
-    let workspace = state
-        .workspace_service
-        .repo
-        .find_workspace_by_id(ws_id)
-        .await?
-        .ok_or_else(|| AppError::NotFound("Workspace not found".into()))?;
+    let workspace = state.workspace_service.require_workspace(ws_id).await?;
     if !gifs_on(&workspace.settings) {
         return Ok(None);
     }

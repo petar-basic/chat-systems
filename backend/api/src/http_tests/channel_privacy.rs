@@ -51,7 +51,7 @@ async fn say(app: &axum::Router, token: &str, ch: Uuid, body: Value) -> Uuid {
 async fn join(state: &AppState, ch: Uuid, user: Uuid) {
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(ch, user, &ChannelRole::Member)
         .await
         .expect("join");

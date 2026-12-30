@@ -50,7 +50,7 @@ async fn team(pool: PgPool) -> Team {
     for user in [member_id, guest_id] {
         state
             .workspace_service
-            .repo
+            .repo()
             .add_channel_member(public, user, &ChannelRole::Member)
             .await
             .expect("join public");
@@ -118,6 +118,7 @@ async fn count_everything(state: &AppState) {
             payload,
             timestamp,
             stream_id: None,
+            stream_workspace_id: None,
         };
         count(&state.analytics_repo, &event).await.expect("count");
     }
@@ -588,7 +589,7 @@ async fn a_channel_admin_sees_their_own_channel_and_no_other(pool: PgPool) {
     let (_, guest_token) = &team.guest;
     team.state
         .workspace_service
-        .repo
+        .repo()
         .update_channel_member_role(team.public, member.0, &ChannelRole::Admin)
         .await
         .expect("make channel admin");

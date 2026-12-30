@@ -12,11 +12,10 @@ use crate::authz;
 use crate::blocks::{self, models::Composed};
 use crate::hooks::models::Hook;
 use crate::hooks::{executor, ssrf};
+use crate::messaging::posting::{self, Followers, Kind, Post};
 use crate::messaging::service::thread_root;
 use crate::sealed;
 use crate::state::AppState;
-use crate::threads::publisher::announce_reply;
-use crate::threads::repo::ReplyFollows;
 
 pub const RESPONSE_URL_TTL_SECS: f64 = 30.0 * 60.0;
 pub const RESPONSE_URL_USES: i32 = 5;
@@ -185,7 +184,7 @@ pub async fn post_in_channel(
         _ => None,
     };
     let mut tx = state.pool.begin().await?;
-    let (message_id, staged) = match replacing {
+    match replacing {
         Some(message_id) => {
             state
                 .message_repo
@@ -199,7 +198,9 @@ pub async fn post_in_channel(
                 .publisher
                 .stage_message_updated(&mut tx, &msg, channel.workspace_id)
                 .await?;
-            (msg.id, staged)
+            tx.commit().await?;
+            state.publisher.dispatch(staged).await;
+            Ok(msg.id)
         }
         None => {
             let metadata = answer.merged_into(serde_json::json!({ "bot": {
@@ -207,47 +208,28 @@ pub async fn post_in_channel(
                 "icon_url": null,
                 "hook_id": hook_id,
             } }));
-            let msg = state
-                .message_repo
-                .create_bot_reply_in(
-                    &mut tx,
+            let (msg, effects) = posting::post_in(
+                state,
+                &mut tx,
+                Post {
+                    workspace_id: channel.workspace_id,
                     channel_id,
-                    root.as_ref().map(|root| root.id),
-                    user_id,
-                    &answer.content,
-                    &metadata,
-                    &[],
-                )
-                .await?;
-            if let Some(root) = &root {
-                state
-                    .thread_repo
-                    .follow_on_reply_in(
-                        &mut tx,
-                        ReplyFollows {
-                            root_message_id: root.id,
-                            workspace_id: channel.workspace_id,
-                            replier_id: user_id,
-                            root_author_id: root.user_id,
-                            mentioned: &[],
-                            replied_at: msg.created_at,
-                        },
-                    )
-                    .await?;
-            }
-            let staged = state
-                .publisher
-                .stage_message_created(&mut tx, &msg, channel.workspace_id, &[])
-                .await?;
-            (msg.id, staged)
+                    author_id: user_id,
+                    content: &answer.content,
+                    root: root.as_ref(),
+                    mentioned: &[],
+                    kind: Kind::App {
+                        metadata: &metadata,
+                        followed_by: Followers::AuthorAndAddressed,
+                    },
+                },
+            )
+            .await?;
+            tx.commit().await?;
+            effects.dispatch(state).await;
+            Ok(msg.id)
         }
-    };
-    tx.commit().await?;
-    state.publisher.dispatch(staged).await;
-    if let Some(root) = &root {
-        announce_reply(state, root.id, channel.workspace_id).await;
     }
-    Ok(message_id)
 }
 
 pub async fn tell(state: &AppState, invocation: &Invocation, response_type: &str, text: &str) {

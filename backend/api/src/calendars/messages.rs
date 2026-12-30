@@ -1,12 +1,15 @@
 use chrono::NaiveDateTime;
 use serde_json::{json, Value};
+use sqlx::PgConnection;
 use uuid::Uuid;
 
 use shared_common::errors::AppResult;
 
 use super::models::{AgendaEvent, DueAgenda, DueReminder};
+use super::repo::CalendarRepo;
 use crate::blocks::{self, Input};
 use crate::integrations::models::Provider;
+use crate::messaging::posting::{self, Followers, Kind, Post};
 use crate::messaging::publisher::EventPublisher;
 use crate::notifications::text::{self, Words};
 use crate::profile::models::Clock;
@@ -46,15 +49,36 @@ async fn bot(state: &AppState, workspace_id: Uuid, provider: Provider) -> AppRes
     Ok(bot.user_id)
 }
 
+enum Due<'a> {
+    Reminder(&'a DueReminder),
+    Agenda(&'a DueAgenda),
+}
+
+impl Due<'_> {
+    fn purpose(&self) -> &'static str {
+        match self {
+            Self::Reminder(_) => "reminder",
+            Self::Agenda(_) => "agenda",
+        }
+    }
+
+    async fn mark_sent_in(&self, conn: &mut PgConnection) -> sqlx::Result<bool> {
+        match self {
+            Self::Reminder(reminder) => CalendarRepo::mark_reminded_in(conn, reminder).await,
+            Self::Agenda(agenda) => CalendarRepo::mark_agenda_sent_in(conn, agenda).await,
+        }
+    }
+}
+
 async fn send(
     state: &AppState,
     workspace_id: Uuid,
     user_id: Uuid,
     provider: Provider,
-    purpose: &str,
+    due: Due<'_>,
     text: &str,
     layout: &Value,
-) -> AppResult<Uuid> {
+) -> AppResult<bool> {
     let bot_id = bot(state, workspace_id, provider).await?;
     let channel =
         crate::conversations::service::open_direct(state, workspace_id, bot_id, user_id).await?;
@@ -68,27 +92,31 @@ async fn send(
         },
     )
     .await?;
-    let metadata = composed.merged_into(json!({ "calendar": purpose }));
+    let metadata = composed.merged_into(json!({ "calendar": due.purpose() }));
     let mut tx = state.pool.begin().await?;
-    let message = state
-        .message_repo
-        .create_bot_reply_in(
-            &mut tx,
-            channel.id,
-            None,
-            bot_id,
-            &composed.content,
-            &metadata,
-            &[],
-        )
-        .await?;
-    let staged = state
-        .publisher
-        .stage_message_created(&mut tx, &message, workspace_id, &[])
-        .await?;
+    if !due.mark_sent_in(&mut tx).await? {
+        return Ok(false);
+    }
+    let (_, effects) = posting::post_in(
+        state,
+        &mut tx,
+        Post {
+            workspace_id,
+            channel_id: channel.id,
+            author_id: bot_id,
+            content: &composed.content,
+            root: None,
+            mentioned: &[],
+            kind: Kind::App {
+                metadata: &metadata,
+                followed_by: Followers::AuthorAndAddressed,
+            },
+        },
+    )
+    .await?;
     tx.commit().await?;
-    state.publisher.dispatch(staged).await;
-    Ok(message.id)
+    effects.dispatch(state).await;
+    Ok(true)
 }
 
 fn clock_of(raw: Option<&str>) -> Clock {
@@ -186,7 +214,7 @@ pub fn agenda_layout(agenda: &DueAgenda, events: &[AgendaEvent]) -> (String, Val
     )
 }
 
-pub async fn remind(state: &AppState, reminder: &DueReminder) -> AppResult<Uuid> {
+pub async fn remind(state: &AppState, reminder: &DueReminder) -> AppResult<bool> {
     let provider = Provider::parse(&reminder.provider).unwrap_or(Provider::GoogleCalendar);
     let (text, layout) = reminder_layout(reminder);
     send(
@@ -194,7 +222,7 @@ pub async fn remind(state: &AppState, reminder: &DueReminder) -> AppResult<Uuid>
         reminder.workspace_id,
         reminder.user_id,
         provider,
-        "reminder",
+        Due::Reminder(reminder),
         &text,
         &layout,
     )
@@ -205,7 +233,7 @@ pub async fn send_agenda(
     state: &AppState,
     agenda: &DueAgenda,
     events: &[AgendaEvent],
-) -> AppResult<Uuid> {
+) -> AppResult<bool> {
     let provider = Provider::parse(&agenda.provider).unwrap_or(Provider::GoogleCalendar);
     let (text, layout) = agenda_layout(agenda, events);
     send(
@@ -213,7 +241,7 @@ pub async fn send_agenda(
         agenda.workspace_id,
         agenda.user_id,
         provider,
-        "agenda",
+        Due::Agenda(agenda),
         &text,
         &layout,
     )
@@ -240,6 +268,7 @@ mod tests {
             title: title.map(str::to_string),
             private,
             join_url: join.map(str::to_string),
+            starts_at: at(10, 0).and_utc(),
             starts_local: at(10, 0),
             ends_local: at(10, 30),
             language: None,

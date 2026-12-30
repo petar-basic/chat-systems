@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE later_items SET reminded_at = NOW() WHERE id = $1 AND remind_at = $2 AND reminded_at IS NULL AND status = 'in_progress'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2b1a8b275075d8d78d06dd4203eeb25b77af9686d8e0be76cd9b2a177b6ab301"
+}

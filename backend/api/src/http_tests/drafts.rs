@@ -33,7 +33,7 @@ async fn team(app: &Router, state: &AppState) -> Team {
     for (channel, user) in [(general, ana_id), (general, ben_id), (secret, ana_id)] {
         state
             .workspace_service
-            .repo
+            .repo()
             .add_channel_member(channel, user, &ChannelRole::Member)
             .await
             .expect("join");
@@ -432,7 +432,7 @@ async fn sent_lists_your_messages_newest_first_a_page_at_a_time(pool: PgPool) {
     let elsewhere = seed_channel(&state, other_ws, t.owner_id, "dr-elsewhere", false).await;
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(elsewhere, t.ana_id, &ChannelRole::Member)
         .await
         .expect("join");
@@ -526,7 +526,7 @@ async fn a_person_export_carries_drafts_and_erasing_or_leaving_removes_them(pool
     add_ws_member(&state, t.ws, ben_id, "member").await;
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(t.general, ben_id, &ChannelRole::Member)
         .await
         .expect("join");

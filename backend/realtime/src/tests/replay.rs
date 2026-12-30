@@ -121,6 +121,12 @@ async fn a_gap_is_replayed_in_order_to_the_client_that_missed_it(pool: PgPool) {
             .all(|v| v.get("stream_id").and_then(|s| s.as_str()).is_some()),
         "a replayed frame carries its position, or the client cannot resume from it"
     );
+    assert!(
+        delivered
+            .iter()
+            .all(|v| v["stream_workspace_id"] == json!(workspace)),
+        "a position means nothing without the workspace it belongs to"
+    );
 }
 
 #[test_macros::db_test(migrations = "../migrations")]

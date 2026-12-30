@@ -281,7 +281,6 @@ async fn remove_bot_app(
     }
     state
         .workspace_service
-        .repo
         .remove_member_in(&mut tx, app.workspace_id, app.bot_user_id)
         .await?;
     tx.commit().await?;

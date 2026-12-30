@@ -34,7 +34,7 @@ async fn room(app: &axum::Router, state: &AppState) -> Room {
     for user in [mia_id, cy_id] {
         state
             .workspace_service
-            .repo
+            .repo()
             .add_channel_member(channel, user, &ChannelRole::Member)
             .await
             .expect("join");

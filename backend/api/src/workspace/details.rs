@@ -5,6 +5,7 @@ use shared_common::errors::{AppError, AppResult};
 
 use super::models::{Channel, PostPolicy};
 use crate::audit::{self, AuditAction, AuditEntry, ClientIp};
+use crate::messaging::posting::{self, Kind, Post};
 use crate::messaging::publisher::EventPublisher;
 use crate::state::AppState;
 
@@ -64,24 +65,30 @@ pub async fn update(
             .await?;
     }
 
-    let mut staged = Vec::new();
+    let mut posted = Vec::new();
     for (text, metadata) in announcements(channel, &updated) {
-        let msg = state
-            .message_repo
-            .create_system_message_in(&mut tx, channel.id, actor, &text, metadata)
-            .await?;
-        staged.push(
-            state
-                .publisher
-                .stage_message_created(&mut tx, &msg, channel.workspace_id, &[])
-                .await?,
-        );
+        let (_, effects) = posting::post_in(
+            state,
+            &mut tx,
+            Post {
+                workspace_id: channel.workspace_id,
+                channel_id: channel.id,
+                author_id: actor,
+                content: &text,
+                root: None,
+                mentioned: &[],
+                kind: Kind::System { metadata },
+            },
+        )
+        .await?;
+        posted.push(effects);
     }
-    staged.push(EventPublisher::stage_channel_updated(&mut tx, &updated).await?);
+    let updated_event = EventPublisher::stage_channel_updated(&mut tx, &updated).await?;
     tx.commit().await?;
-    for event in staged {
-        state.publisher.dispatch(event).await;
+    for effects in posted {
+        effects.dispatch(state).await;
     }
+    state.publisher.dispatch(updated_event).await;
 
     let entry = |action| {
         AuditEntry::new(action, actor)
@@ -176,20 +183,22 @@ pub(crate) async fn set_archived(
     } else {
         ("unarchived this channel", "channel_unarchived")
     };
-    let msg = state
-        .message_repo
-        .create_system_message_in(
-            &mut tx,
-            channel.id,
-            user_id,
-            text,
-            serde_json::json!({ "kind": kind }),
-        )
-        .await?;
-    let created = state
-        .publisher
-        .stage_message_created(&mut tx, &msg, channel.workspace_id, &[])
-        .await?;
+    let (_, posted) = posting::post_in(
+        state,
+        &mut tx,
+        Post {
+            workspace_id: channel.workspace_id,
+            channel_id: channel.id,
+            author_id: user_id,
+            content: text,
+            root: None,
+            mentioned: &[],
+            kind: Kind::System {
+                metadata: serde_json::json!({ "kind": kind }),
+            },
+        },
+    )
+    .await?;
     let updated = EventPublisher::stage_channel_updated(
         &mut tx,
         &Channel {
@@ -199,7 +208,7 @@ pub(crate) async fn set_archived(
     )
     .await?;
     tx.commit().await?;
-    state.publisher.dispatch(created).await;
+    posted.dispatch(state).await;
     state.publisher.dispatch(updated).await;
 
     let action = if archived {

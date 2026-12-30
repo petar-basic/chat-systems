@@ -27,7 +27,7 @@ async fn integrations(app: &axum::Router, token: &str, channel: Uuid) -> (Status
 async fn join(state: &AppState, channel: Uuid, user: Uuid, role: ChannelRole) {
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(channel, user, &role)
         .await
         .unwrap();

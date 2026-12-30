@@ -31,11 +31,7 @@ pub async fn deactivate(
         .delete_user_connections(user_id)
         .await?;
 
-    let workspaces = state
-        .workspace_service
-        .repo
-        .list_user_workspaces(user_id)
-        .await?;
+    let workspaces = state.workspace_service.workspaces_of(user_id).await?;
 
     for workspace in &workspaces {
         let dropped = crate::workspace::membership::detach(

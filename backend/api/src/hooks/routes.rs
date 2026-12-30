@@ -16,6 +16,7 @@ use crate::audit::{self, AuditAction, AuditEntry, ClientIp};
 use crate::authz;
 use crate::bots::models::Scope;
 use crate::dto::{DataList, StatusResponse};
+use crate::messaging::posting::{self, Followers, Kind, Post};
 use crate::middleware::AuthUser;
 use crate::middleware::PeerAddr;
 use crate::state::AppState;
@@ -619,23 +620,25 @@ async fn incoming_webhook(
         "icon_url": payload.icon_url,
     } }));
     let mut tx = state.pool.begin().await?;
-    let msg = state
-        .message_repo
-        .create_bot_message_in(
-            &mut tx,
+    let (msg, effects) = posting::post_in(
+        &state,
+        &mut tx,
+        Post {
+            workspace_id: hook.workspace_id,
             channel_id,
-            hook.created_by,
-            &composed.content,
-            &metadata,
-            &[],
-        )
-        .await?;
-    let staged = state
-        .publisher
-        .stage_message_created(&mut tx, &msg, hook.workspace_id, &[])
-        .await?;
+            author_id: hook.created_by,
+            content: &composed.content,
+            root: None,
+            mentioned: &[],
+            kind: Kind::App {
+                metadata: &metadata,
+                followed_by: Followers::AuthorAndAddressed,
+            },
+        },
+    )
+    .await?;
     tx.commit().await?;
-    state.publisher.dispatch(staged).await;
+    effects.dispatch(&state).await;
 
     let _ = state
         .hook_repo

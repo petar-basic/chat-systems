@@ -16,6 +16,7 @@ use super::membership;
 use super::models::*;
 use super::ownership;
 use super::privacy;
+use super::removal::{self, Removal};
 use crate::audit::{self, AuditAction, AuditEntry, ClientIp};
 use crate::authz;
 use crate::bots::{models::Scope, Caller};
@@ -207,27 +208,12 @@ async fn delete_workspace(
         .ip(&ip)
         .details(serde_json::json!({ "hard": hard }));
 
-    let mut tx = state.pool.begin().await?;
-    if hard {
-        state
-            .workspace_service
-            .repo
-            .hard_delete_workspace_in(&mut tx, ws_id)
-            .await?;
+    let removal = if hard {
+        Removal::Permanent
     } else {
-        state
-            .workspace_service
-            .repo
-            .soft_delete_workspace_in(&mut tx, ws_id)
-            .await?;
-    }
-    let delete_type = if hard { "hard" } else { "soft" };
-    let staged = state
-        .publisher
-        .stage_workspace_deleted(&mut tx, ws_id, delete_type)
-        .await?;
-    tx.commit().await?;
-    state.publisher.dispatch(staged).await;
+        Removal::Restorable
+    };
+    removal::remove(&state, ws_id, removal).await?;
     if hard {
         icon::forget(&state, ws_id, icon_url.as_deref()).await;
     }

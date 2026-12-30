@@ -26,7 +26,7 @@ async fn room(pool: PgPool) -> Room {
     add_ws_member(&state, ws_id, colleague_id, "member").await;
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(ch_id, colleague_id, &ChannelRole::Member)
         .await
         .expect("add channel member");

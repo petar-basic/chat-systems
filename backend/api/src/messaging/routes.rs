@@ -10,19 +10,16 @@ use uuid::Uuid;
 
 use shared_common::errors::{AppError, AppResult};
 
-use super::mentions::{addressed_text, expand_mentions, mentions_everyone};
 use super::models::*;
-use super::service::{attach_in, remove_message, thread_root};
+use super::posting;
+use super::service::remove_message;
 use crate::audit::{self, AuditAction, AuditEntry, ClientIp};
 use crate::authz;
 use crate::blocks::{self, models::Composed, models::Layout};
 use crate::bots::{self, models::Scope, Caller};
-use crate::drafts;
 use crate::files::service as files;
-use crate::gifs;
 use crate::middleware::AuthUser;
 use crate::state::AppState;
-use crate::threads::{self, repo::ReplyFollows};
 use crate::workspace::models::{ChannelType, WorkspaceRole};
 
 const UNREADS_PER_CHANNEL: i64 = 20;
@@ -136,201 +133,11 @@ async fn send_message(
 ) -> AppResult<Json<Message>> {
     let auth = caller.scoped(Scope::ChatWrite)?;
     req.validate()?;
-    files::check_attachment_ids(&req.attachment_ids)?;
-    let input = blocks::Input {
-        text: Some(&req.content),
-        blocks: req.blocks.as_ref(),
-        attachments: req.attachments.as_ref(),
-    };
-    if input.lays_out() {
-        if auth.bot.is_none() {
-            return Err(AppError::Forbidden(
-                "Blocks and attachments are sent by apps".into(),
-            ));
-        }
-        if req.gif.is_some() || req.forwarded_from.is_some() {
-            return Err(AppError::Validation(
-                "Blocks are sent without a GIF or a forward".into(),
-            ));
-        }
-    }
-
-    let channel = authz::require_thread_post_as(&state, ch_id, req.thread_parent_id, &auth)
-        .await?
-        .channel;
-    let composed = blocks::compose(&state, channel.workspace_id, input).await?;
-    let content = composed.content.as_str();
-    let addressed = addressed_text(content, req.forwarded_from.is_some());
-    if mentions_everyone(&addressed) {
-        authz::require_broadcast(&state, &channel, auth.user_id).await?;
-    }
-
-    let forwarded = match req.forwarded_from {
-        Some(source_id) => forwarded_files(&state, source_id, auth.user_id).await?,
-        None => Vec::new(),
-    };
-    if req.attachment_ids.len() + forwarded.len() > files::MAX_ATTACHMENTS {
-        return Err(AppError::Validation(format!(
-            "A message can carry at most {} files",
-            files::MAX_ATTACHMENTS
-        )));
-    }
-    let gif = match req.gif {
-        Some(gif) => {
-            if !req.attachment_ids.is_empty() || req.forwarded_from.is_some() {
-                return Err(AppError::Validation(
-                    "A GIF is sent without files or a forward".into(),
-                ));
-            }
-            let gif = gif.checked()?;
-            gifs::service::require_on(&state, channel.workspace_id).await?;
-            Some(gif)
-        }
-        None => None,
-    };
-    if content.trim().is_empty()
-        && req.attachment_ids.is_empty()
-        && forwarded.is_empty()
-        && gif.is_none()
-        && composed.layout.is_none()
-    {
-        return Err(AppError::Validation(
-            "Message content cannot be empty".into(),
-        ));
-    }
-
-    let thread_root = match req.thread_parent_id {
-        Some(parent_id) => Some(thread_root(&state, ch_id, parent_id).await?),
-        None => None,
-    };
-    let thread_parent_id = thread_root.as_ref().map(|root| root.id);
-
-    // The mention set has to exist before the insert: the unread and mention
-    // counters are bumped inside the same transaction that writes the message.
-    let mentioned_ids = expand_mentions(&state, ch_id, auth.user_id, &addressed).await;
-
-    let copied = files::copy_objects(&state, forwarded, channel.workspace_id).await?;
-
-    let mut tx = state.pool.begin().await?;
-    let created = state
-        .message_repo
-        .create_message_in(
-            &mut tx,
-            NewMessage {
-                channel_id: ch_id,
-                user_id: auth.user_id,
-                content,
-                thread_parent_id,
-                also_in_channel: req.also_to_channel,
-                forwarded_from: req.forwarded_from,
-                gif: gif.as_ref(),
-                client_message_id: req.client_message_id,
-                mentioned: &mentioned_ids,
-            },
-        )
-        .await;
-
-    let (msg, staged) = match (created, req.client_message_id) {
-        (Ok(msg), _) => {
-            let attached = attach_in(
-                &state,
-                &mut tx,
-                msg,
-                &req.attachment_ids,
-                &copied,
-                channel.workspace_id,
-                auth.user_id,
-            )
-            .await;
-            let msg = match attached {
-                Ok(msg) => msg,
-                Err(e) => {
-                    drop(tx);
-                    files::discard_copies(&state, &copied).await;
-                    return Err(e);
-                }
-            };
-            let msg = if composed.layout.is_some() {
-                state
-                    .message_repo
-                    .merge_layout_in(&mut tx, msg.id, &composed.metadata().into())
-                    .await?
-            } else {
-                msg
-            };
-            if let Some(root) = &thread_root {
-                state
-                    .thread_repo
-                    .follow_on_reply_in(
-                        &mut tx,
-                        ReplyFollows {
-                            root_message_id: root.id,
-                            workspace_id: channel.workspace_id,
-                            replier_id: auth.user_id,
-                            root_author_id: root.user_id,
-                            mentioned: &mentioned_ids,
-                            replied_at: msg.created_at,
-                        },
-                    )
-                    .await?;
-            }
-            let cleared = state
-                .draft_repo
-                .clear_on_send_in(&mut tx, auth.user_id, ch_id, thread_parent_id)
-                .await?;
-            let staged = state
-                .publisher
-                .stage_message_created(&mut tx, &msg, channel.workspace_id, &mentioned_ids)
-                .await?;
-            tx.commit().await?;
-            (msg, Some((staged, cleared)))
-        }
-        // The only unique key a client controls is `(channel_id,
-        // client_message_id)`, so a violation means this exact send already
-        // landed — in this channel, by definition of the index.
-        (Err(ref e), Some(client_id)) if shared_common::errors::is_unique_violation(e) => {
-            drop(tx);
-            files::discard_copies(&state, &copied).await;
-            let existing = state
-                .message_repo
-                .find_by_client_id(ch_id, client_id)
-                .await?
-                .ok_or_else(|| AppError::Conflict("Message id already in use".into()))?;
-            (existing, None)
-        }
-        (Err(e), _) => {
-            drop(tx);
-            files::discard_copies(&state, &copied).await;
-            return Err(AppError::Database(e.to_string()));
-        }
-    };
-
-    if let Some((staged, cleared)) = staged {
-        state.publisher.dispatch(staged).await;
-        if let Some(root) = &thread_root {
-            threads::publisher::announce_reply(&state, root.id, channel.workspace_id).await;
-        }
-        if let Some(draft) = cleared {
-            drafts::publisher::announce(&state, auth.user_id, &draft).await;
-        }
-    }
-
-    Ok(Json(msg))
-}
-
-async fn forwarded_files(
-    state: &AppState,
-    source_id: Uuid,
-    user_id: Uuid,
-) -> AppResult<Vec<crate::files::models::FileRecord>> {
-    let source = state
-        .message_repo
-        .find_by_id(source_id)
-        .await?
-        .filter(|m| m.deleted_at.is_none())
-        .ok_or_else(|| AppError::NotFound("The forwarded message is gone".into()))?;
-    authz::require_channel_access(state, source.channel_id, user_id).await?;
-    Ok(state.file_repo.for_message(source_id).await?)
+    Ok(Json(
+        posting::post(&state, &auth, ch_id, req)
+            .await?
+            .into_message(),
+    ))
 }
 
 #[utoipa::path(patch, path = "/messages/{msg_id}", tags = ["messages", "bot"],
@@ -1086,7 +893,7 @@ async fn search_messages(
         })
         .await?;
     let ids: Vec<Uuid> = messages.iter().map(|m| m.channel_id).collect();
-    let names = state.workspace_service.repo.channel_names(&ids).await?;
+    let names = state.workspace_service.channel_names(&ids).await?;
     let data = messages
         .into_iter()
         .map(|message| SearchHit {

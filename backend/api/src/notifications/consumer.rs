@@ -44,7 +44,9 @@ pub async fn handle(
     event: &Event,
 ) -> bool {
     match event.event_type.as_str() {
-        "message.created" => notify_message(state, repo, push, pub_conn, &event.payload).await,
+        "message.created" => {
+            notify_message(state, repo, push, pub_conn, event.id, &event.payload).await
+        }
         "huddle.ring" => {
             notify_ring(state, repo, push, pub_conn, event).await;
             true
@@ -195,8 +197,7 @@ impl Names {
         let channel = match origin.channel_uuid {
             Some(id) => state
                 .workspace_service
-                .repo
-                .find_channel_by_id(id)
+                .find_channel(id)
                 .await
                 .ok()
                 .flatten()
@@ -242,6 +243,7 @@ pub async fn notify_message(
     repo: &NotificationRepo,
     push: &PushSender,
     pub_conn: &mut redis::aio::ConnectionManager,
+    event_id: uuid::Uuid,
     event_payload: &serde_json::Value,
 ) -> bool {
     let content = preview_text(event_payload);
@@ -337,7 +339,13 @@ pub async fn notify_message(
             return false;
         }
     }
-    let via = Via { state, repo, push };
+    let via = Via {
+        state,
+        repo,
+        push,
+        event_id,
+    };
+    let mut reached_everyone = true;
     for (uid, reason) in reasons {
         let at = if reason == Reason::Reply {
             &reply_origin
@@ -353,9 +361,9 @@ pub async fn notify_message(
         };
         let mut said = notice(reason);
         said.email &= !reminder;
-        deliver(&via, pub_conn, uid, at, &said, &data).await;
+        reached_everyone &= deliver(&via, pub_conn, uid, at, &said, &data).await;
     }
-    true
+    reached_everyone
 }
 
 async fn keyword_matches(
@@ -385,6 +393,7 @@ struct Via<'a> {
     state: &'a crate::state::AppState,
     repo: &'a NotificationRepo,
     push: &'a PushSender,
+    event_id: uuid::Uuid,
 }
 
 async fn deliver(
@@ -394,27 +403,38 @@ async fn deliver(
     origin: &Origin<'_>,
     notice: &Notice,
     data: &NotificationData,
-) {
-    let Via { state, repo, push } = *via;
+) -> bool {
+    let Via {
+        state,
+        repo,
+        push,
+        event_id,
+    } = *via;
     let content = origin.content;
     let Some(ws_id) = origin.workspace_id else {
-        return;
+        return true;
     };
     let body = Some(content).filter(|c| !c.is_empty());
 
-    if let Some(activity) = &notice.activity {
-        if let Err(e) = repo.create(uid, ws_id, activity, body, data).await {
+    let claimed = repo
+        .claim_delivery(event_id, uid, ws_id, notice.activity.as_ref(), body, data)
+        .await;
+    match claimed {
+        Ok(true) => {}
+        Ok(false) => return true,
+        Err(e) => {
             warn!(
                 user_id = %uid,
                 workspace_id = %ws_id,
                 "Notification consumer: failed to persist a notification: {}",
                 e
             );
+            return false;
         }
     }
 
     if repo.is_dnd_active(ws_id, uid).await.unwrap_or(false) {
-        return;
+        return true;
     }
 
     let notif_event = serde_json::json!({
@@ -442,7 +462,7 @@ async fn deliver(
     }
 
     if crate::presence::is_active(pub_conn, uid).await {
-        return;
+        return true;
     }
 
     let words = words_for(state, uid).await;
@@ -460,6 +480,7 @@ async fn deliver(
         },
     )
     .await;
+    true
 }
 
 async fn words_for(
@@ -673,11 +694,17 @@ pub async fn notify_list(
         assigned,
         ..origin.data(&names)
     };
-    let via = Via { state, repo, push };
+    let via = Via {
+        state,
+        repo,
+        push,
+        event_id: event.id,
+    };
+    let mut reached_everyone = true;
     for uid in readers {
-        deliver(&via, pub_conn, uid, &origin, &notice, &data).await;
+        reached_everyone &= deliver(&via, pub_conn, uid, &origin, &notice, &data).await;
     }
-    true
+    reached_everyone
 }
 
 fn preview_text(payload: &serde_json::Value) -> String {

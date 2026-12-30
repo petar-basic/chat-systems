@@ -4,6 +4,8 @@ use std::sync::Arc;
 use tracing::warn;
 use uuid::Uuid;
 
+use shared_events::StreamPosition;
+
 use crate::connection_manager::{Audience, ConnectionManager};
 use crate::event_consumer::handle_event_for;
 
@@ -153,7 +155,10 @@ pub async fn replay_workspace(
             &event.event_type,
             &event.payload,
             cm,
-            Some(&id),
+            Some(&StreamPosition {
+                workspace_id,
+                id: id.clone(),
+            }),
         )
         .await;
 

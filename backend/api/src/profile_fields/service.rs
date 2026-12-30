@@ -212,8 +212,7 @@ pub async fn set_values(
     }
     state
         .workspace_service
-        .repo
-        .get_member(workspace_id, target)
+        .find_member(workspace_id, target)
         .await?
         .ok_or_else(|| AppError::NotFound("Not a member of this workspace".into()))?;
 

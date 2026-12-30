@@ -30,7 +30,7 @@ async fn room(pool: PgPool) -> Room {
         add_ws_member(&state, ws_id, id, "member").await;
         state
             .workspace_service
-            .repo
+            .repo()
             .add_channel_member(ch_id, id, &ChannelRole::Member)
             .await
             .expect("add channel member");
@@ -274,7 +274,7 @@ async fn a_thread_in_a_channel_you_left_drops_out(pool: PgPool) {
     add_ws_member(&state, ws_id, member, "member").await;
     state
         .workspace_service
-        .repo
+        .repo()
         .add_channel_member(ch_id, member, &ChannelRole::Member)
         .await
         .expect("add channel member");
@@ -368,6 +368,7 @@ async fn followers_hear_about_a_reply_and_the_mentioned_hear_it_once(pool: PgPoo
         &room.state.notification_repo,
         &sender,
         &mut conn,
+        Uuid::new_v4(),
         &payload,
     )
     .await;

@@ -1,6 +1,6 @@
 use chrono::{DateTime, Utc};
 use sqlx::types::Json;
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use super::models::*;
@@ -23,6 +23,67 @@ impl NotificationRepo {
         body: Option<&str>,
         data: &NotificationData,
     ) -> sqlx::Result<Option<Notification>> {
+        let mut conn = self.pool.acquire().await?;
+        Self::create_in(
+            &mut conn,
+            user_id,
+            workspace_id,
+            notification_type,
+            body,
+            data,
+        )
+        .await
+    }
+
+    pub async fn claim_delivery(
+        &self,
+        event_id: Uuid,
+        user_id: Uuid,
+        workspace_id: Uuid,
+        activity: Option<&NotificationType>,
+        body: Option<&str>,
+        data: &NotificationData,
+    ) -> sqlx::Result<bool> {
+        let mut tx = self.pool.begin().await?;
+        let claimed = sqlx::query!(
+            "INSERT INTO notification_deliveries (event_id, user_id) VALUES ($1, $2)
+             ON CONFLICT DO NOTHING",
+            event_id,
+            user_id
+        )
+        .execute(&mut *tx)
+        .await?
+        .rows_affected()
+            == 1;
+        if !claimed {
+            return Ok(false);
+        }
+        if let Some(activity) = activity {
+            Self::create_in(&mut tx, user_id, workspace_id, activity, body, data).await?;
+        }
+        tx.commit().await?;
+        Ok(true)
+    }
+
+    pub async fn forget_deliveries(&self, older_than: chrono::Duration) -> sqlx::Result<()> {
+        sqlx::query!(
+            "DELETE FROM notification_deliveries
+              WHERE delivered_at < NOW() - make_interval(secs => $1)",
+            older_than.as_seconds_f64()
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    async fn create_in(
+        conn: &mut PgConnection,
+        user_id: Uuid,
+        workspace_id: Uuid,
+        notification_type: &NotificationType,
+        body: Option<&str>,
+        data: &NotificationData,
+    ) -> sqlx::Result<Option<Notification>> {
         sqlx::query_as!(
             Notification,
             r#"
@@ -38,7 +99,7 @@ impl NotificationRepo {
             body,
             Json(data) as _
         )
-        .fetch_optional(&self.pool)
+        .fetch_optional(conn)
         .await
     }
 

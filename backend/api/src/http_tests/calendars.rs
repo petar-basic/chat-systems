@@ -931,3 +931,38 @@ async fn a_person_who_chose_japanese_gets_their_status_and_reminders_in_japanese
     assert_eq!(emoji.as_deref(), Some("⛔"));
     assert_eq!(text.as_deref(), Some("不在"));
 }
+
+#[test_macros::db_test(migrations = "../migrations")]
+async fn a_reminder_or_agenda_that_could_not_be_sent_is_tried_again(pool: PgPool) {
+    let s = setup(pool).await;
+    set_up(&s, "google_calendar").await;
+    connect(&s, &s.owner_token, "google_calendar").await;
+    let day = (Utc::now() + Duration::days(1)).date_naive();
+    let at = |h: u32, m: u32| {
+        day.and_time(NaiveTime::from_hms_opt(h, m, 0).expect("time"))
+            .and_utc()
+    };
+    lock(&s.fake).full = vec![
+        meeting("standup", "Standup", at(10, 0), 15),
+        meeting("review", "Review", at(11, 0), 15),
+    ];
+    assert_eq!(tick(&s, at(8, 0)).await.agendas, 0);
+    let reminders = |now| service::reminders(&s.state, now);
+    let agendas = |now| service::agendas(&s.state, now);
+
+    assert_eq!(reminders(at(9, 59)).await.expect("the first reminder"), 1);
+
+    let review = at(10, 59);
+    let failed = without_table(&s.state, "event_outbox", reminders(review)).await;
+    assert_eq!(failed.expect("the round goes on"), 0);
+    assert_eq!(bot_messages(&s, "google_calendar").await.len(), 1);
+    assert_eq!(reminders(review).await.expect("the second try"), 1);
+    assert_eq!(reminders(review).await.expect("nothing left"), 0);
+
+    let morning = at(9, 1);
+    let failed = without_table(&s.state, "event_outbox", agendas(morning)).await;
+    assert_eq!(failed.expect("the round goes on"), 0);
+    assert_eq!(agendas(morning).await.expect("the second try"), 1);
+    assert_eq!(agendas(morning).await.expect("once a day"), 0);
+    assert_eq!(bot_messages(&s, "google_calendar").await.len(), 3);
+}
