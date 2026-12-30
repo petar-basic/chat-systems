@@ -72,12 +72,10 @@ Not chosen that day:
 What this page already leaves out stayed out: Slack Connect, AI, canvases, server-side huddle
 recording, scale by headcount, OCR, and SCIM `/Groups`.
 
-Planned after them on 2026-11-04:
-
-- **Wave 37 — mobile apps**, next, as 5.0.0 (CS-141 – CS-145): every route under `/api/v1`, a spike
-  for Tauri 2 on iOS and Android, signing in from a bundled client, the apps, and a push
-  relay. The major version is for `/api/v1`, which changes every pasted webhook URL. It was
-  Wave 33 until 2026-11-13.
+**Wave 37 — mobile apps** shipped in 5.0.0 (CS-141 – CS-146), planned on 2026-11-04: every
+route under `/api/v1`, signing in from a bundled client, the iOS and Android apps on Tauri 2,
+and a push relay. Each operator signs and publishes their own apps. The major version is for
+`/api/v1`, which changes every pasted webhook URL. It was Wave 33 until 2026-11-13.
 
 Left for much later, decided on 2026-11-04: channels shared with another server (Slack
 Connect), and AI summaries and answers. Each is large on its own, and none is asked for by a
@@ -87,8 +85,8 @@ team using the app today. Recorded clips were on this list too, until they were 
 **Wave 29 — a desktop app** shipped in 4.1.0: CS-106 to CS-110, planned on 2026-11-02 in [native-apps-plan.md](./native-apps-plan.md). One app we
 publish opens any server, built on Tauri 2 around each server's own web app, and updates
 itself from GitHub Releases. Signing it with an Apple Developer ID and a Windows certificate
-is still an [open decision](./native-apps-plan.md#open-decisions). Mobile apps come after it
-and are not ticketed yet.
+is still an [open decision](./native-apps-plan.md#open-decisions). Mobile apps came after it,
+in Wave 37.
 
 Waves 21–23 were chosen in the 2026-10-23 review and shipped together in 3.3.0, before
 4.0.0. Wave 24 came out of the 2026-10-26 review, which walked the app the way a company
@@ -190,4 +188,4 @@ was pencilled in for it was absorbed into 9 and 11.
 - **Versioning the API path (`/api/v1`).** Considered 2026-09-02 and deferred, because it
   breaks every incoming-webhook URL already pasted into somebody's CI for a benefit that
   only comes with a client of another version. The phone apps are that client, so it is
-  now CS-141, in 5.0.0.
+  CS-141, shipped in 5.0.0.
