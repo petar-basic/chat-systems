@@ -66,6 +66,41 @@ describe('HuddleWindow in Japanese', () => {
   });
 });
 
+describe('HuddleWindow with a shared screen', () => {
+  const sharedScreen = {
+    getVideoTracks: () => [],
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  } as unknown as MediaStream;
+
+  beforeEach(() => {
+    useHuddleStore.setState({
+      active: {
+        huddleId: 'h-1',
+        workspaceId: 'ws-1',
+        instanceUrl: 'http://localhost:3000',
+        selfUserId: 'u-me',
+        scope: { kind: 'channel', channelId: 'ch-1' },
+      },
+      participants: {
+        'u-a': { userId: 'u-a', sharing: true, screenStream: sharedScreen } as never,
+        'u-b': participant('u-b'),
+      },
+    });
+  });
+  afterEach(() => {
+    useHuddleStore.setState({ active: null, participants: {} });
+  });
+
+  it('counts the people, not the screen', () => {
+    render(<HuddleWindow controls={controls} />);
+    expect(screen.getByText('Waiting for the screen…')).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Huddle' }).querySelector('span')?.textContent).toBe(
+      'Huddle · 3',
+    );
+  });
+});
+
 describe('HuddleWindow while nobody else is there', () => {
   beforeEach(() => {
     useHuddleStore.setState({

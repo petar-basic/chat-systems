@@ -14,6 +14,7 @@ type VideoTileProps = TileProps & {
   pinned: boolean;
   speakerId: string | null;
   large?: boolean;
+  fill?: boolean;
 };
 
 type SinkAudio = HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> };
@@ -32,6 +33,7 @@ export function VideoTile({
   pinned,
   speakerId,
   large,
+  fill,
 }: VideoTileProps) {
   const { t } = useTranslation('huddle');
   const { getUser } = useUserCache();
@@ -117,7 +119,7 @@ export function VideoTile({
 
   return (
     <div
-      className={`relative ${large ? 'aspect-video' : 'aspect-[4/3]'} rounded-lg overflow-hidden bg-app ring-2 transition ${
+      className={`relative ${fill ? 'h-full' : large ? 'aspect-video' : 'aspect-[4/3]'} rounded-lg overflow-hidden bg-app ring-2 transition ${
         speaking && !muted ? 'ring-green-500/70' : 'ring-transparent'
       }`}
     >

@@ -69,7 +69,7 @@ export function HuddleWindow({ controls }: { controls: HuddleControls }) {
       <div className="flex items-center justify-between">
         <span className="text-sm font-semibold text-fg">
           {t('window.title')}{' '}
-          <span className="text-muted font-normal">{t('window.people', { count: tiles.length })}</span>
+          <span className="text-muted font-normal">{t('window.people', { count: remotes.length + 1 })}</span>
         </span>
         <div className="flex items-center gap-1">
           <button
