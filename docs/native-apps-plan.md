@@ -124,8 +124,8 @@ mobile needs that desktop does not:
 - **A bundled frontend.** A store app that only loads a remote page is likely to be rejected
   in review, so the app carries its own copy of the web client (React Native would mean
   writing the UI again). A bundled client talks to servers of other
-  versions, so the API needs a compatibility policy first: this is when the deferred
-  `/api/v1` decision in the [roadmap](./ROADMAP.md) comes back.
+  versions, so the API needs a compatibility policy first: `/api/v1` and a minimum client
+  version, which CS-141 shipped in 5.0.0.
 - **A push relay.** APNs and FCM accept notifications only from the app's publisher, so a
   self-hosted server cannot reach a phone directly. A relay run by the publisher forwards
   an ID and an encrypted payload; the server never hands it message text in the clear.
