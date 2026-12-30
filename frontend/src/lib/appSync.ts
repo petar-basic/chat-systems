@@ -1,9 +1,11 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { globalEventBus } from './globalEventBus';
+import { recoverWith } from './realtimeBackfill';
 import { QUERY_KEYS } from '@/shared/constants';
 
 export function syncAppFrames(queryClient: QueryClient): Array<() => void> {
   return [
+    recoverWith({ keptByFrames: [QUERY_KEYS.botAppsAll(), QUERY_KEYS.appHomeAll()] }),
     globalEventBus.on('workspace.apps_changed', (event) => {
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.botApps(event.workspace_id) });
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.appHomeAll() });

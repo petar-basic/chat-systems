@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { globalEventBus } from '@/lib/globalEventBus';
+import { recoverWith } from '@/lib/realtimeBackfill';
 import { QUERY_KEYS } from '@/shared/constants';
 import {
   removeComment,
@@ -23,6 +24,7 @@ export function syncListFrames(queryClient: QueryClient): Array<() => void> {
     );
 
   return [
+    recoverWith({ keptByFrames: [QUERY_KEYS.listsAll()] }),
     globalEventBus.on('list.upserted', (event) => {
       setDetail(event.list_id, (detail) => ({ ...detail, list: event.list }));
       queryClient.invalidateQueries({ queryKey: QUERY_KEYS.listsOf(event.list.workspace_id) });

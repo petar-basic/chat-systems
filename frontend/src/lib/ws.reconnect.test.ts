@@ -1,8 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
+const stopWatching = vi.hoisted(() => vi.fn());
+
 vi.mock('./activity', () => ({
   isActive: () => false,
-  watchActivity: () => () => undefined,
+  watchActivity: () => stopWatching,
 }));
 
 class FakeSocket {
@@ -152,6 +154,10 @@ function pinned(streamId: string) {
   };
 }
 
+function pinnedIn(workspaceId: string, streamId: string) {
+  return { ...pinned(streamId), stream_workspace_id: workspaceId };
+}
+
 function replayFinished(lastEventId: string, workspaceId = 'w-1') {
   return { type: 'sync.complete', workspace_id: workspaceId, replayed: 1, last_event_id: lastEventId };
 }
@@ -236,38 +242,87 @@ describe('WebSocketClient noticing a gap', () => {
     expect(refetches).toEqual([]);
   });
 
-  it('refetches when a replay brings back an older state and a live frame overtakes the newer one', async () => {
+  it('keeps a position for each workspace on one socket', async () => {
     const { client, applied, refetches } = await clientAt('100-0');
     client.subscribe('w-2');
-    receiveAll(replayFinished('100-0', 'w-2'), pinned('101-0'), pinned('102-0'));
+    receiveAll(replayFinished('100-0', 'w-2'));
+
+    receiveAll(pinnedIn('w-2', '300-0'), pinnedIn('w-1', '200-0'), pinnedIn('w-2', '200-0'));
+    expect(applied, 'the same id in two workspaces is two events').toEqual([
+      '300-0 message.pinned',
+      '200-0 message.pinned',
+    ]);
 
     client.subscribe('w-1');
-    receiveAll(pinned('101-0'), pinned('200-0'), pinned('102-0'));
-    expect(applied.slice(2)).toEqual(['101-0 message.pinned', '200-0 message.pinned']);
+    expect(resumedFrom('w-1').at(-1)).toMatchObject({ last_event_id: '200-0' });
+    client.subscribe('w-2');
+    expect(resumedFrom('w-2').at(-1)).toMatchObject({ last_event_id: '300-0' });
+    receiveAll(replayFinished('200-0'), replayFinished('300-0', 'w-2'));
     await vi.advanceTimersByTimeAsync(REPORT_MS);
-    expect(refetches).toEqual([]);
+    expect(refetches, 'only the late one in w-2 was a gap').toHaveLength(1);
+  });
 
-    receiveAll(replayFinished('102-0'));
+  it('applies the same position from two workspaces', async () => {
+    const { client, applied, refetches } = await clientAt('100-0');
+    client.subscribe('w-2');
+    receiveAll(replayFinished('100-0', 'w-2'));
+
+    receiveAll(pinnedIn('w-1', '101-0'), pinnedIn('w-2', '101-0'));
     await vi.advanceTimersByTimeAsync(LONG_AFTER_MS);
+
+    expect(applied).toHaveLength(2);
+    expect(refetches).toEqual([]);
+  });
+
+  it('does not move the position of a workspace the socket is not following', async () => {
+    const { client, applied } = await clientAt('100-0');
+    client.subscribe('w-2');
+    receiveAll(replayFinished('100-0', 'w-2'));
+    await reconnect();
+    receiveAll(replayFinished('100-0', 'w-2'));
+
+    receiveAll(pinnedIn('w-1', '105-0'));
+    expect(applied, 'a frame addressed to the person still counts').toEqual(['105-0 message.pinned']);
+
+    client.subscribe('w-1');
+    expect(resumedFrom('w-1')).toEqual([{ type: 'subscribe', workspace_id: 'w-1', last_event_id: '100-0' }]);
+  });
+
+  it('refetches when a replay brings something older than what was already applied', async () => {
+    const { client, applied, refetches } = await clientAt('100-0');
+    client.subscribe('w-2');
+    receiveAll(replayFinished('100-0', 'w-2'));
+    await reconnect();
+    receiveAll(replayFinished('100-0', 'w-2'), pinnedIn('w-1', '105-0'));
+
+    client.subscribe('w-1');
+    receiveAll(pinnedIn('w-1', '103-0'), pinnedIn('w-1', '105-0'), replayFinished('105-0'));
+    await vi.advanceTimersByTimeAsync(REPORT_MS);
+
+    expect(applied).toEqual(['105-0 message.pinned', '103-0 message.pinned']);
     expect(refetches).toEqual(['w-1']);
   });
 
-  it('does not refetch when a replay brings everything back in order', async () => {
-    const { client, applied, refetches } = await clientAt('100-0');
-    client.subscribe('w-2');
-    receiveAll(replayFinished('100-0', 'w-2'), pinned('101-0'), pinned('102-0'));
+  it('never moves a position back when a replay ends behind the live frames', async () => {
+    const { client } = await clientAt('100-0');
+    receiveAll(pinned('101-0'), replayFinished('100-0'));
 
     client.subscribe('w-1');
-    receiveAll(pinned('101-0'), pinned('102-0'), pinned('200-0'), pinned('200-0'), replayFinished('200-0'));
-    receiveAll(pinned('101-0'));
-    await vi.advanceTimersByTimeAsync(LONG_AFTER_MS);
+    expect(resumedFrom('w-1').at(-1)).toMatchObject({ last_event_id: '101-0' });
+  });
 
-    expect(applied.slice(2)).toEqual([
-      '101-0 message.pinned',
-      '102-0 message.pinned',
-      '200-0 message.pinned',
-    ]);
-    expect(refetches).toEqual([]);
+  it('starts afresh in a workspace the person was removed from and let back into', async () => {
+    const { client } = await clientAt('100-0');
+    receiveAll({
+      type: 'workspace.access_revoked',
+      workspace_id: 'w-1',
+      reason: 'removed',
+      stream_id: '101-0',
+      stream_workspace_id: 'w-1',
+    });
+
+    client.subscribe('w-1');
+    expect(resumedFrom('w-1').at(-1)).toEqual({ type: 'subscribe', workspace_id: 'w-1' });
   });
 
   it('does not refetch when a replay only repeats what arrived live while it ran', async () => {
@@ -278,22 +333,6 @@ describe('WebSocketClient noticing a gap', () => {
     await vi.advanceTimersByTimeAsync(LONG_AFTER_MS);
 
     expect(applied).toEqual(['101-0 message.pinned', '102-0 message.pinned']);
-    expect(refetches).toEqual([]);
-  });
-
-  it('forgets that a replay brought something back once that replay is cut off', async () => {
-    const { client, refetches } = await clientAt('100-0');
-    client.subscribe('w-2');
-    receiveAll(replayFinished('100-0', 'w-2'), pinned('101-0'));
-    client.subscribe('w-1');
-    receiveAll(pinned('101-0'));
-    client.disconnect();
-
-    client.connect();
-    await vi.waitFor(() => expect(FakeSocket.all).toHaveLength(2));
-    latestSocket().open();
-    receiveAll(pinned('102-0'), pinned('103-0'), pinned('102-0'), replayFinished('103-0'));
-    await vi.advanceTimersByTimeAsync(LONG_AFTER_MS);
     expect(refetches).toEqual([]);
   });
 
@@ -310,35 +349,32 @@ describe('WebSocketClient noticing a gap', () => {
     expect(refetches, 'the one before it counts as never seen').toEqual(['w-1']);
   });
 
-  it('waits for the replay before refetching what a live frame overtook', async () => {
+  it('puts what a live frame overtook back in order once the replay is in', async () => {
     const { applied, refetches } = await clientAt('100-0');
     await reconnect();
 
     receiveAll(pinned('103-0'), pinned('101-0'), pinned('102-0'), pinned('103-0'));
-    await vi.advanceTimersByTimeAsync(REPORT_MS);
-    expect(refetches).toEqual([]);
+    expect(applied, 'held until the replay ends').toEqual([]);
 
-    receiveAll(replayFinished('103-0'));
-    expect(refetches).toEqual([]);
-    await vi.advanceTimersByTimeAsync(REPORT_MS);
+    receiveAll(replayFinished('102-0'));
+    await vi.advanceTimersByTimeAsync(LONG_AFTER_MS);
 
-    expect(refetches).toEqual(['w-1']);
-    expect(applied).toEqual(['103-0 message.pinned']);
+    expect(applied).toEqual(['101-0 message.pinned', '102-0 message.pinned', '103-0 message.pinned']);
+    expect(refetches).toEqual([]);
   });
 
-  it('reports a replay cut off after the position had moved, once the next one is in', async () => {
-    const { refetches } = await clientAt('100-0');
+  it('asks again from where it was when a replay is cut off halfway', async () => {
+    const { applied, refetches } = await clientAt('100-0');
     await reconnect();
     receiveAll(pinned('103-0'));
 
     await reconnect();
-    expect(resumedFrom('w-1')).toEqual([{ type: 'subscribe', workspace_id: 'w-1', last_event_id: '103-0' }]);
-    await vi.advanceTimersByTimeAsync(REPORT_MS);
-    expect(refetches).toEqual([]);
-
-    receiveAll(replayFinished('103-0'));
+    expect(resumedFrom('w-1')).toEqual([{ type: 'subscribe', workspace_id: 'w-1', last_event_id: '100-0' }]);
+    receiveAll(pinned('101-0'), pinned('103-0'), replayFinished('103-0'));
     await vi.advanceTimersByTimeAsync(LONG_AFTER_MS);
-    expect(refetches).toEqual(['w-1']);
+
+    expect(applied).toEqual(['101-0 message.pinned', '103-0 message.pinned']);
+    expect(refetches).toEqual([]);
   });
 
   it('resumes a replay cut off before anything arrived, without refetching', async () => {
@@ -352,14 +388,26 @@ describe('WebSocketClient noticing a gap', () => {
     expect(refetches).toEqual([]);
   });
 
-  it('refetches anyway when the replay is never reported finished', async () => {
-    const { refetches } = await clientAt('100-0');
+  it('applies what it held and refetches when the replay is never reported finished', async () => {
+    const { applied, refetches } = await clientAt('100-0');
     await reconnect();
     receiveAll(pinned('103-0'), pinned('101-0'));
 
     await vi.advanceTimersByTimeAsync(9_999);
-    expect(refetches).toEqual([]);
+    expect(applied).toEqual([]);
     await vi.advanceTimersByTimeAsync(1);
+    expect(applied).toEqual(['101-0 message.pinned', '103-0 message.pinned']);
+    await vi.advanceTimersByTimeAsync(REPORT_MS);
+    expect(refetches).toEqual(['w-1']);
+  });
+
+  it('stops holding and refetches when more than two thousand frames wait for a replay', async () => {
+    const { applied, refetches } = await clientAt('100-0');
+    await reconnect();
+    for (let n = 1; n <= 2_001; n += 1) receiveAll(pinned(`${100 + n}-0`));
+
+    expect(applied).toHaveLength(2_001);
+    await vi.advanceTimersByTimeAsync(REPORT_MS);
     expect(refetches).toEqual(['w-1']);
   });
 
@@ -373,18 +421,17 @@ describe('WebSocketClient noticing a gap', () => {
     expect(refetches).toEqual(['w-1']);
   });
 
-  it('closes the replay even when a handler of its last frame throws', async () => {
+  it('applies the rest of what it held when a handler of one frame throws', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const { client, refetches } = await clientAt('100-0');
+    const { client, applied } = await clientAt('100-0');
     await reconnect();
-    client.on('sync.complete', () => {
-      throw new Error('broken handler');
+    client.on('message.pinned', (event) => {
+      if (event.stream_id === '101-0') throw new Error('broken handler');
     });
 
-    receiveAll(pinned('103-0'), pinned('101-0'), replayFinished('103-0'));
-    await vi.advanceTimersByTimeAsync(REPORT_MS);
+    receiveAll(pinned('102-0'), pinned('101-0'), replayFinished('102-0'));
 
-    expect(refetches, 'not held until the wait for a replay runs out').toEqual(['w-1']);
+    expect(applied).toEqual(['102-0 message.pinned']);
   });
 
   it('counts the refetch the server asked for even when a handler of it throws', async () => {
@@ -494,22 +541,35 @@ describe('WebSocketClient noticing a gap', () => {
     expect(refetches).toEqual([]);
   });
 
-  it('waits for the replay of a workspace that was left while it ran', async () => {
+  it('waits for every running replay before it refetches', async () => {
     const { client, refetches } = await clientAt('100-0');
     client.subscribe('w-2');
     receiveAll(replayFinished('100-0', 'w-2'));
     client.subscribe('w-1');
-    receiveAll(replayFinished('100-0'));
+    receiveAll(replayFinished('100-0'), pinned('103-0'), pinned('102-0'));
     await reconnect();
 
     client.subscribe('w-2');
-    receiveAll(pinned('103-0'), pinned('102-0'), replayFinished('103-0'));
+    receiveAll(replayFinished('103-0'));
     await vi.advanceTimersByTimeAsync(REPORT_MS);
     expect(refetches).toEqual([]);
 
-    receiveAll(replayFinished('103-0', 'w-2'));
+    receiveAll(replayFinished('100-0', 'w-2'));
     await vi.advanceTimersByTimeAsync(REPORT_MS);
     expect(refetches).toEqual(['w-2']);
+  });
+
+  it('listens to nothing any more once it is disposed of', async () => {
+    const client = await connectedClient();
+    client.dispose();
+    client.dispose();
+
+    window.dispatchEvent(new Event('online'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(LONG_AFTER_MS);
+
+    expect(stopWatching).toHaveBeenCalled();
+    expect(FakeSocket.all).toHaveLength(1);
   });
 });
 
