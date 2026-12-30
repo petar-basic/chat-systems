@@ -17,6 +17,14 @@ instead of building from source (see [Upgrade](docs/RUNBOOK.md#upgrade)).
 
 ## [Unreleased]
 
+## [5.0.1] — 2026-12-30
+
+### Upgrading from 5.0.0
+
+- Set `VERSION=5.0.1`, pull the app images and restart `frontend`. There are no migrations and
+  nothing to configure.
+- The desktop app updates itself.
+
 ### Fixed
 
 - The number beside *Huddle* counts the people in it. Before, a shared screen counted as one
