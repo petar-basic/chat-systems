@@ -17,6 +17,13 @@ instead of building from source (see [Upgrade](docs/RUNBOOK.md#upgrade)).
 
 ## [Unreleased]
 
+### Fixed
+
+- The number beside *Huddle* counts the people in it. Before, a shared screen counted as one
+  more person.
+- In a full-screen huddle, the focus view fits the window. Before, on a wide window, the large
+  tile pushed the other people below the edge.
+
 ## [5.0.0] — 2026-12-30
 
 ### Upgrading from 4.9.0

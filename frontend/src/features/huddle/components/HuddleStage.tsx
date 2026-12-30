@@ -23,16 +23,19 @@ export function HuddleStage({ tiles, self, layout, expanded }: Props) {
   return (
     <div className={`relative ${expanded ? 'flex-1 min-h-0 overflow-y-auto' : ''}`}>
       {layout === 'focus' ? (
-        <div className="flex flex-col gap-2">
-          <VideoTile
-            {...focusTile}
-            speaking={speaking.has(focusTile.userId)}
-            pinned={pinnedUserId === focusTile.userId}
-            speakerId={speakerId}
-            large
-          />
+        <div className={`flex flex-col gap-2 ${expanded ? 'h-full' : ''}`}>
+          <div className={expanded ? 'flex-1 min-h-40' : ''}>
+            <VideoTile
+              {...focusTile}
+              speaking={speaking.has(focusTile.userId)}
+              pinned={pinnedUserId === focusTile.userId}
+              speakerId={speakerId}
+              large
+              fill={expanded}
+            />
+          </div>
           {stripTiles.length > 0 && (
-            <div className="flex gap-2 overflow-x-auto">
+            <div className="flex shrink-0 gap-2 overflow-x-auto">
               {stripTiles.map((t) => (
                 <div key={t.tileId} className="w-28 shrink-0">
                   <VideoTile
