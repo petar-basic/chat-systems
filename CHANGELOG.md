@@ -17,6 +17,8 @@ instead of building from source (see [Upgrade](docs/RUNBOOK.md#upgrade)).
 
 ## [Unreleased]
 
+## [5.0.0] — 2026-12-30
+
 ### Upgrading from 4.9.0
 
 - Calls and huddles need LiveKit. To keep them, `api` needs `LIVEKIT_URL`, `LIVEKIT_API_KEY`
@@ -215,8 +217,7 @@ instead of building from source (see [Upgrade](docs/RUNBOOK.md#upgrade)).
   of the person who started it, as any reply does.
 - When the database fails before the `worker` has started on an event, it tries the event again
   for about five minutes, instead of losing its notifications, outgoing webhooks, workflow runs
-  or custom response. Notifications that fail once some have gone out are still not repeated, so
-  nobody is told twice.
+  or custom response.
 - A message deleted before its notifications or outgoing webhooks go out is no longer sent.
 - After Redis lost its data, a `worker` could stop handling events for every workspace until
   it was restarted. It recovers by itself.

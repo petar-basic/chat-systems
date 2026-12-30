@@ -27,7 +27,7 @@ themes per workspace and the preferences a team from Slack looks for, shipped in
 and emailed sign-in codes, shipped in 4.3.0. Wave 32, analytics for admins, shipped in 4.4.0. Wave 32a,
 which fixes what the 2026-11-10 survey of 4.6.0 found, shipped in 4.7.0. Wave 32b, the emails, shipped
 in 4.7.1 and 4.7.2. Waves 33–36, what Slack has that was chosen on 2026-11-13, shipped in 4.8.0.
-Wave 37 (mobile apps, 5.0.0) comes next.
+Wave 37, mobile apps, shipped in 5.0.0.
 
 Waves are groupings, not gates: you can start the next ticket in a wave before the
 previous one merges, but you should not start a wave before the wave above it is done,
@@ -520,7 +520,7 @@ first: CS-135 – CS-137 and the calendars' messages are written on them.
 
 ### Wave 37 — Mobile apps
 
-Planned on 2026-11-04, to go out as 5.0.0, the major version because CS-141 moves every
+Planned on 2026-11-04, and shipped in 5.0.0, the major version because CS-141 moves every
 route under `/api/v1`. It was Wave 33 with CS-122 – CS-126 until 2026-11-13, when the Slack
 gaps were put ahead of it and it was renumbered. Phone apps on Tauri 2, like the desktop app, as the spike (CS-142)
 confirmed. CS-144 was split into four parts on
